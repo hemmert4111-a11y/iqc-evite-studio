@@ -21,8 +21,8 @@ interface EviteRow {
 export interface EviteRepository {
   getById(id: string): Promise<EviteDesign | null>;
   getRemoteById(id: string): Promise<EviteDesign | null>;
+  checkIsPaid(id: string): Promise<boolean>;
   save(design: EviteDesign): Promise<EviteDesign>;
-  markAsPaid(id: string): Promise<EviteDesign | null>;
 }
 
 export function generateEviteId(): string {
@@ -67,7 +67,11 @@ function fromRow(row: EviteRow): EviteDesign {
 
 function saveLocal(design: EviteDesign): void {
   try {
-    window.localStorage.setItem(`${STORAGE_KEY_PREFIX}${design.id}`, JSON.stringify(design));
+    // Never persist paid/unlocked status in localStorage; Supabase is the sole source of truth.
+    window.localStorage.setItem(
+      `${STORAGE_KEY_PREFIX}${design.id}`,
+      JSON.stringify({ ...design, isPaid: false })
+    );
   } catch {
     // Ignore storage quota errors
   }
@@ -77,7 +81,8 @@ function getLocal(id: string): EviteDesign | null {
   try {
     const raw = window.localStorage.getItem(`${STORAGE_KEY_PREFIX}${id}`);
     if (!raw) return null;
-    return JSON.parse(raw) as EviteDesign;
+    const parsed = JSON.parse(raw) as EviteDesign;
+    return { ...parsed, isPaid: false };
   } catch {
     return null;
   }
@@ -106,6 +111,18 @@ export const eviteService: EviteRepository = {
       return mapped;
     }
     return null;
+  },
+
+  async checkIsPaid(id: string): Promise<boolean> {
+    if (!supabase) return false;
+
+    const { data, error } = await supabase
+      .from('evites')
+      .select('is_paid')
+      .eq('id', id)
+      .single<{ is_paid: boolean }>();
+
+    return !error && data?.is_paid === true;
   },
 
   async getById(id: string): Promise<EviteDesign | null> {
@@ -152,18 +169,6 @@ export const eviteService: EviteRepository = {
     }
 
     return next;
-  },
-
-  async markAsPaid(id: string): Promise<EviteDesign | null> {
-    const existing = await this.getById(id);
-    if (!existing) return null;
-    const updated: EviteDesign = {
-      ...existing,
-      isPaid: true,
-      updatedAt: new Date().toISOString(),
-    };
-    saveLocal(updated);
-    return updated;
   },
 };
 

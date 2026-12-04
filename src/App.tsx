@@ -82,8 +82,10 @@ export default function App() {
   );
 
   // Hydrate latest record from Supabase when opening by ?id=.
-  // NEVER trust ?payment=success to set isPaid = true; only unlock when Supabase row has is_paid === true.
-  // If ?payment=success is present and is_paid is still false, poll every 1.5s for up to 15s.
+  // NEVER set isPaid = true from URL params (?payment=success) or localStorage —
+  // only when `data.is_paid === true` is returned directly from Supabase.
+  // When ?payment=success is present, poll `select('is_paid').eq('id', id).single()`
+  // every 1.5 seconds for up to 15 seconds.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const urlId = params.get('id')?.trim();
@@ -95,11 +97,29 @@ export default function App() {
 
     let cancelled = false;
 
+    const removePaymentParamFromUrl = () => {
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.delete('payment');
+      const cleaned = `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`;
+      window.history.replaceState({}, '', cleaned);
+    };
+
     const syncFromDatabase = async () => {
+      const initialRow = await eviteService.getById(urlId);
+      if (!cancelled && initialRow) {
+        setDesign(initialRow);
+      }
+
       if (!returnedFromPayment) {
-        const remote = await eviteService.getById(urlId);
-        if (!cancelled && remote) {
-          setDesign(remote);
+        return;
+      }
+
+      // If Supabase already returned is_paid === true on initial load, unlock and clean URL
+      if (initialRow?.isPaid === true) {
+        if (!cancelled) {
+          setIsVerifyingPayment(false);
+          setCheckoutNotice(null);
+          removePaymentParamFromUrl();
         }
         return;
       }
@@ -109,20 +129,21 @@ export default function App() {
 
       const pollIntervalMs = 1500;
       const maxDurationMs = 15000;
-      const maxAttempts = Math.floor(maxDurationMs / pollIntervalMs) + 1;
+      const maxAttempts = Math.floor(maxDurationMs / pollIntervalMs);
 
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
         if (cancelled) return;
 
-        // Strictly check Supabase row for server-verified is_paid === true
-        const remote = await eviteService.getRemoteById(urlId);
-        if (!cancelled && remote) {
-          setDesign(remote);
-          if (remote.isPaid === true) {
-            setIsVerifyingPayment(false);
-            setCheckoutNotice(null);
-            return;
-          }
+        // Strictly check Supabase evites table: select('is_paid').eq('id', id).single()
+        const isPaidInSupabase = await eviteService.checkIsPaid(urlId);
+        if (cancelled) return;
+
+        if (isPaidInSupabase === true) {
+          setDesign((prev) => ({ ...prev, isPaid: true }));
+          setIsVerifyingPayment(false);
+          setCheckoutNotice(null);
+          removePaymentParamFromUrl();
+          return;
         }
 
         if (attempt < maxAttempts - 1) {
@@ -131,9 +152,10 @@ export default function App() {
       }
 
       if (!cancelled) {
+        setDesign((prev) => ({ ...prev, isPaid: false }));
         setIsVerifyingPayment(false);
         setCheckoutNotice(
-          'Your payment is still being confirmed by Stripe. Please wait a moment and refresh this page to unlock your download.'
+          'Payment has not been confirmed yet. If you just completed checkout, please wait a moment and refresh.'
         );
       }
     };
@@ -424,7 +446,7 @@ export default function App() {
                     className="flex min-h-[56px] w-full items-center justify-center gap-2.5 rounded-[12px] border border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] px-4 py-3.5 text-[14px] font-medium text-[var(--iqc-text)]"
                   >
                     <Loader2 className="h-4.5 w-4.5 animate-spin text-[var(--iqc-accent-text)]" />
-                    Verifying your payment...
+                    Verifying payment...
                   </div>
                 ) : !design.isPaid ? (
                   <>
