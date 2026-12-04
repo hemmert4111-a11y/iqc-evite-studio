@@ -1,5 +1,5 @@
-export const EVITE_PRICE_CENTS = 999;
-export const EVITE_PRICE_DISPLAY = '$9.99';
+export const EVITE_PRICE_CENTS = 199;
+export const EVITE_PRICE_DISPLAY = '$1.99';
 
 export interface CheckoutSessionResult {
   mode: 'stripe' | 'error';

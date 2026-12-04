@@ -63,7 +63,7 @@ export const handler = async (event) => {
           quantity: 1,
           price_data: {
             currency: 'usd',
-            unit_amount: 999,
+            unit_amount: 199,
             product_data: {
               name: 'Custom Digital E-Vite Unlock',
               description:
