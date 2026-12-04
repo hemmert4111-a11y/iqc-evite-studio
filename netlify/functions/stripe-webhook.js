@@ -16,21 +16,32 @@ export const handler = async (event) => {
 
   const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
-  const supabaseUrl = process.env.VITE_SUPABASE_URL;
+  const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
   const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-  if (!stripeSecretKey || !webhookSecret) {
-    console.error('Missing Stripe webhook environment variables.');
+  const missingVars = [];
+  if (!stripeSecretKey) missingVars.push('STRIPE_SECRET_KEY');
+  if (!webhookSecret) missingVars.push('STRIPE_WEBHOOK_SECRET');
+  if (!supabaseUrl) missingVars.push('VITE_SUPABASE_URL / SUPABASE_URL');
+  if (!supabaseServiceKey) missingVars.push('SUPABASE_SERVICE_ROLE_KEY');
+
+  if (missingVars.length > 0) {
+    console.error(
+      `[stripe-webhook] Missing required environment variables: ${missingVars.join(', ')}`
+    );
     return {
       statusCode: 500,
       headers: JSON_HEADERS,
-      body: JSON.stringify({ error: 'Stripe webhook secrets are not configured.' }),
+      body: JSON.stringify({
+        error: `Missing server environment variables: ${missingVars.join(', ')}`,
+      }),
     };
   }
 
   const sig =
     event.headers?.['stripe-signature'] || event.headers?.['Stripe-Signature'];
   if (!sig) {
+    console.error('[stripe-webhook] Missing stripe-signature header on incoming request.');
     return {
       statusCode: 400,
       headers: JSON_HEADERS,
@@ -48,7 +59,10 @@ export const handler = async (event) => {
   try {
     stripeEvent = stripe.webhooks.constructEvent(rawBody, sig, webhookSecret);
   } catch (err) {
-    console.error('Stripe signature verification failed:', err);
+    console.error(
+      '[stripe-webhook] Stripe signature verification failed:',
+      err instanceof Error ? err.message : err
+    );
     return {
       statusCode: 400,
       headers: JSON_HEADERS,
@@ -61,20 +75,13 @@ export const handler = async (event) => {
     const eviteId = session.metadata?.evite_id || session.client_reference_id;
 
     if (!eviteId) {
-      console.error('checkout.session.completed missing evite_id metadata/client_reference_id.');
+      console.error(
+        `[stripe-webhook] checkout.session.completed (${session.id}) missing metadata.evite_id and client_reference_id.`
+      );
       return {
         statusCode: 400,
         headers: JSON_HEADERS,
         body: JSON.stringify({ error: 'Missing evite_id on Checkout Session.' }),
-      };
-    }
-
-    if (!supabaseUrl || !supabaseServiceKey) {
-      console.error('Missing Supabase admin environment variables.');
-      return {
-        statusCode: 500,
-        headers: JSON_HEADERS,
-        body: JSON.stringify({ error: 'Supabase admin credentials are not configured.' }),
       };
     }
 
@@ -85,21 +92,34 @@ export const handler = async (event) => {
       },
     });
 
-    const { error } = await supabaseAdmin
+    const { data, error } = await supabaseAdmin
       .from('evites')
       .update({
         is_paid: true,
         updated_at: new Date().toISOString(),
       })
-      .eq('id', eviteId);
+      .eq('id', eviteId)
+      .select('id, is_paid');
 
     if (error) {
-      console.error('Failed to unlock evite in Supabase:', error);
+      console.error(
+        `[stripe-webhook] Supabase update failed for evite_id=${eviteId}:`,
+        error.message,
+        error
+      );
       return {
         statusCode: 500,
         headers: JSON_HEADERS,
         body: JSON.stringify({ error: 'Database update failed.' }),
       };
+    }
+
+    if (!data || data.length === 0) {
+      console.error(
+        `[stripe-webhook] No evites row matched id=${eviteId} during checkout.session.completed.`
+      );
+    } else {
+      console.log(`[stripe-webhook] Unlocked evite id=${eviteId} (is_paid=true).`);
     }
   }
 

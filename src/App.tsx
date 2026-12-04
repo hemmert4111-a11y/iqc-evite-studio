@@ -55,6 +55,10 @@ export default function App() {
   const [customTemplates, setCustomTemplates] = useState<EviteTemplate[]>([]);
   const [backdropMode, setBackdropMode] = useState<TextBackdropMode>('auto');
   const [isCheckingOut, setIsCheckingOut] = useState(false);
+  const [isVerifyingPayment, setIsVerifyingPayment] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return Boolean(params.get('id')) && params.get('payment') === 'success';
+  });
   const [checkoutNotice, setCheckoutNotice] = useState<string | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
@@ -77,30 +81,60 @@ export default function App() {
     [design.templateId, allTemplates]
   );
 
-  // Hydrate latest record (including server-verified isPaid) from Supabase when opening by ?id=
-  // If returning from Stripe (?payment=success), briefly poll until the webhook marks is_paid = true.
+  // Hydrate latest record from Supabase when opening by ?id=.
+  // NEVER trust ?payment=success to set isPaid = true; only unlock when Supabase row has is_paid === true.
+  // If ?payment=success is present and is_paid is still false, poll every 1.5s for up to 15s.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const urlId = params.get('id');
+    const urlId = params.get('id')?.trim();
     const returnedFromPayment = params.get('payment') === 'success';
-    if (!urlId) return;
+    if (!urlId) {
+      setIsVerifyingPayment(false);
+      return;
+    }
 
     let cancelled = false;
 
     const syncFromDatabase = async () => {
-      const maxAttempts = returnedFromPayment ? 6 : 1;
-      for (let attempt = 0; attempt < maxAttempts; attempt++) {
-        if (cancelled) return;
+      if (!returnedFromPayment) {
         const remote = await eviteService.getById(urlId);
         if (!cancelled && remote) {
           setDesign(remote);
-          if (remote.isPaid || !returnedFromPayment) {
+        }
+        return;
+      }
+
+      setIsVerifyingPayment(true);
+      setCheckoutNotice(null);
+
+      const pollIntervalMs = 1500;
+      const maxDurationMs = 15000;
+      const maxAttempts = Math.floor(maxDurationMs / pollIntervalMs) + 1;
+
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        if (cancelled) return;
+
+        // Strictly check Supabase row for server-verified is_paid === true
+        const remote = await eviteService.getRemoteById(urlId);
+        if (!cancelled && remote) {
+          setDesign(remote);
+          if (remote.isPaid === true) {
+            setIsVerifyingPayment(false);
+            setCheckoutNotice(null);
             return;
           }
         }
+
         if (attempt < maxAttempts - 1) {
-          await new Promise((resolve) => window.setTimeout(resolve, 1200));
+          await new Promise((resolve) => window.setTimeout(resolve, pollIntervalMs));
         }
+      }
+
+      if (!cancelled) {
+        setIsVerifyingPayment(false);
+        setCheckoutNotice(
+          'Your payment is still being confirmed by Stripe. Please wait a moment and refresh this page to unlock your download.'
+        );
       }
     };
 
@@ -110,13 +144,15 @@ export default function App() {
     };
   }, []);
 
-  // Debounced persist to localStorage + Supabase
+  // Debounced persist to localStorage + Supabase (paused during payment verification
+  // and never overwrites is_paid: true back to false)
   useEffect(() => {
+    if (isVerifyingPayment) return;
     const timer = window.setTimeout(() => {
       void eviteService.save(design);
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [design]);
+  }, [design, isVerifyingPayment]);
 
   const handleUpdateField = useCallback(
     <K extends keyof EviteDesign>(field: K, value: EviteDesign[K]) => {
@@ -379,9 +415,18 @@ export default function App() {
                 backdropMode={backdropMode}
               />
 
-              {/* Checkout or Download Action Area */}
+              {/* Checkout, Verification Loader, or Download Action Area */}
               <div className="mt-5 flex w-full max-w-[356px] flex-col gap-2.5">
-                {!design.isPaid ? (
+                {isVerifyingPayment ? (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="flex min-h-[56px] w-full items-center justify-center gap-2.5 rounded-[12px] border border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] px-4 py-3.5 text-[14px] font-medium text-[var(--iqc-text)]"
+                  >
+                    <Loader2 className="h-4.5 w-4.5 animate-spin text-[var(--iqc-accent-text)]" />
+                    Verifying your payment...
+                  </div>
+                ) : !design.isPaid ? (
                   <>
                     <button
                       type="button"

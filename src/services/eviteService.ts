@@ -20,6 +20,7 @@ interface EviteRow {
 
 export interface EviteRepository {
   getById(id: string): Promise<EviteDesign | null>;
+  getRemoteById(id: string): Promise<EviteDesign | null>;
   save(design: EviteDesign): Promise<EviteDesign>;
   markAsPaid(id: string): Promise<EviteDesign | null>;
 }
@@ -31,10 +32,8 @@ export function generateEviteId(): string {
   return Math.random().toString(36).slice(2, 10);
 }
 
-function toRow(design: EviteDesign): EviteRow {
-  const now = new Date().toISOString();
+function toEditableFields(design: EviteDesign) {
   return {
-    id: design.id,
     template_id: design.templateId,
     title: design.title,
     date_time: design.dateTime,
@@ -42,9 +41,7 @@ function toRow(design: EviteDesign): EviteRow {
     details: design.details,
     font_style: design.fontStyle,
     text_color: design.textColor,
-    is_paid: design.isPaid,
-    created_at: design.createdAt ?? now,
-    updated_at: design.updatedAt ?? now,
+    updated_at: design.updatedAt ?? new Date().toISOString(),
   };
 }
 
@@ -62,7 +59,7 @@ function fromRow(row: EviteRow): EviteDesign {
     details: row.details,
     fontStyle: validFont,
     textColor: row.text_color,
-    isPaid: row.is_paid,
+    isPaid: row.is_paid === true,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -88,38 +85,70 @@ function getLocal(id: string): EviteDesign | null {
 
 /**
  * Automatically syncs with Supabase (`public.evites`) when VITE_SUPABASE_URL
- * and VITE_SUPABASE_ANON_KEY are configured in .env.local, and gracefully
- * falls back to localStorage otherwise.
+ * and VITE_SUPABASE_ANON_KEY are configured, and falls back to localStorage.
+ *
+ * IMPORTANT: `save()` never overwrites `is_paid` on an existing row.
+ * Only the server-side Stripe webhook (using SUPABASE_SERVICE_ROLE_KEY) sets `is_paid = true`.
  */
 export const eviteService: EviteRepository = {
-  async getById(id: string): Promise<EviteDesign | null> {
-    if (supabase) {
-      const { data, error } = await supabase
-        .from('evites')
-        .select('*')
-        .eq('id', id)
-        .maybeSingle<EviteRow>();
+  async getRemoteById(id: string): Promise<EviteDesign | null> {
+    if (!supabase) return null;
 
-      if (!error && data) {
-        const mapped = fromRow(data);
-        saveLocal(mapped);
-        return mapped;
-      }
+    const { data, error } = await supabase
+      .from('evites')
+      .select('*')
+      .eq('id', id)
+      .maybeSingle<EviteRow>();
+
+    if (!error && data) {
+      const mapped = fromRow(data);
+      saveLocal(mapped);
+      return mapped;
     }
+    return null;
+  },
+
+  async getById(id: string): Promise<EviteDesign | null> {
+    const remote = await this.getRemoteById(id);
+    if (remote) return remote;
     return getLocal(id);
   },
 
   async save(design: EviteDesign): Promise<EviteDesign> {
+    const now = new Date().toISOString();
     const next: EviteDesign = {
       ...design,
-      updatedAt: new Date().toISOString(),
+      createdAt: design.createdAt ?? now,
+      updatedAt: now,
     };
     saveLocal(next);
 
     if (supabase) {
-      // Public RLS allows inserting/updating draft fields; Stripe webhook owns is_paid = true.
-      const row = toRow({ ...next, isPaid: false });
-      await supabase.from('evites').upsert(row, { onConflict: 'id' });
+      // Never touch `is_paid` if the invite is already paid
+      if (next.isPaid) {
+        await supabase
+          .from('evites')
+          .update(toEditableFields(next))
+          .eq('id', next.id);
+        return next;
+      }
+
+      // First try updating only editable fields on an existing row (without sending `is_paid`)
+      const { data: updatedRows, error: updateError } = await supabase
+        .from('evites')
+        .update(toEditableFields(next))
+        .eq('id', next.id)
+        .select('id');
+
+      // Only insert with `is_paid: false` if no row exists yet
+      if (!updateError && (!updatedRows || updatedRows.length === 0)) {
+        await supabase.from('evites').insert({
+          id: next.id,
+          ...toEditableFields(next),
+          is_paid: false,
+          created_at: next.createdAt,
+        });
+      }
     }
 
     return next;
