@@ -138,44 +138,8 @@ export const eviteService: EviteRepository = {
   },
 };
 
-export function buildShareableUrl(design: EviteDesign): string {
-  const url = new URL(window.location.href);
-  url.searchParams.set('id', design.id);
-  url.searchParams.set('t', design.templateId);
-  url.searchParams.set('title', design.title);
-  url.searchParams.set('dt', design.dateTime);
-  url.searchParams.set('loc', design.location);
-  url.searchParams.set('det', design.details);
-  url.searchParams.set('font', design.fontStyle);
-  url.searchParams.set('color', design.textColor);
-  if (design.isPaid) {
-    url.searchParams.set('unlocked', '1');
-  } else {
-    url.searchParams.delete('unlocked');
-  }
-  return url.toString();
-}
-
-export function hydrateDesignFromUrl(): Partial<EviteDesign> | null {
+export function getEviteIdFromUrl(): string | null {
   const params = new URLSearchParams(window.location.search);
-  const id = params.get('id');
-  const title = params.get('title');
-  if (!id && !title) return null;
-
-  const font = params.get('font');
-  const validFont = FONT_STYLE_OPTIONS.some((f) => f.id === font)
-    ? (font as FontStyle)
-    : undefined;
-
-  return {
-    ...(id ? { id } : {}),
-    ...(params.get('t') ? { templateId: params.get('t')! } : {}),
-    ...(title !== null ? { title } : {}),
-    ...(params.get('dt') !== null ? { dateTime: params.get('dt')! } : {}),
-    ...(params.get('loc') !== null ? { location: params.get('loc')! } : {}),
-    ...(params.get('det') !== null ? { details: params.get('det')! } : {}),
-    ...(validFont ? { fontStyle: validFont } : {}),
-    ...(params.get('color') ? { textColor: params.get('color')! } : {}),
-    ...(params.get('unlocked') === '1' ? { isPaid: true } : {}),
-  };
+  const id = params.get('id')?.trim();
+  return id || null;
 }

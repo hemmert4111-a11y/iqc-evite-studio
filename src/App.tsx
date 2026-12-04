@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toPng } from 'html-to-image';
 import {
-  Check,
   Download,
   FlaskConical,
-  Link2,
   Loader2,
   Lock,
   Moon,
+  Plus,
   Sun,
   Unlock,
 } from 'lucide-react';
@@ -20,10 +19,9 @@ import {
 } from './data/templates';
 import { loadFontOnDemand } from './services/fontLoader';
 import {
-  buildShareableUrl,
   eviteService,
   generateEviteId,
-  hydrateDesignFromUrl,
+  getEviteIdFromUrl,
 } from './services/eviteService';
 import {
   EVITE_PRICE_DISPLAY,
@@ -37,13 +35,12 @@ type IqcThemePreset = 'night' | 'paper';
 type AppView = 'landing' | 'studio';
 
 function getInitialDesign(): EviteDesign {
-  const fromUrl = hydrateDesignFromUrl();
-  const base = createDefaultDesign(fromUrl?.id ?? generateEviteId());
-  return fromUrl ? { ...base, ...fromUrl } : base;
+  const urlId = getEviteIdFromUrl();
+  return createDefaultDesign(urlId ?? generateEviteId());
 }
 
 function getInitialView(): AppView {
-  return hydrateDesignFromUrl() ? 'studio' : 'landing';
+  return getEviteIdFromUrl() ? 'studio' : 'landing';
 }
 
 function isRunningOnLocalhost(): boolean {
@@ -62,7 +59,6 @@ export default function App() {
   const [checkoutNotice, setCheckoutNotice] = useState<string | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
-  const [copiedLink, setCopiedLink] = useState(false);
 
   const isLocalhost = isRunningOnLocalhost();
   const cardRef = useRef<HTMLDivElement>(null);
@@ -246,20 +242,14 @@ export default function App() {
     }
   };
 
-  const handleCopyShareableLink = async () => {
-    const shareUrl = buildShareableUrl(design);
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-    } catch {
-      const input = document.createElement('input');
-      input.value = shareUrl;
-      document.body.appendChild(input);
-      input.select();
-      document.execCommand('copy');
-      document.body.removeChild(input);
+  const handleCreateAnother = () => {
+    setCheckoutNotice(null);
+    setDownloadError(null);
+    setBackdropMode('auto');
+    setDesign(createDefaultDesign(generateEviteId()));
+    if (window.location.search) {
+      window.history.replaceState({}, '', window.location.pathname);
     }
-    setCopiedLink(true);
-    window.setTimeout(() => setCopiedLink(false), 2400);
   };
 
   if (view === 'landing') {
@@ -435,37 +425,28 @@ export default function App() {
                   </>
                 ) : (
                   <>
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <div className="flex flex-col gap-2.5">
                       <button
                         type="button"
                         onClick={handleDownloadPng}
                         disabled={isDownloading}
-                        className="flex min-h-[48px] items-center justify-center gap-1.5 rounded-[10px] bg-[var(--iqc-accent)] px-3.5 py-3 text-[14px] font-semibold text-[var(--iqc-on-accent)] shadow-[var(--iqc-shadow-cta)] transition-[background-color,transform] duration-200 hover:bg-[var(--iqc-accent-hover)] active:scale-[0.99] disabled:opacity-70"
+                        className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[10px] bg-[var(--iqc-accent)] px-4 py-3 text-[15px] font-semibold text-[var(--iqc-on-accent)] shadow-[var(--iqc-shadow-cta)] transition-[background-color,transform] duration-200 hover:bg-[var(--iqc-accent-hover)] active:scale-[0.99] disabled:opacity-70"
                       >
                         {isDownloading ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
                         ) : (
                           <Download className="h-4 w-4" />
                         )}
-                        {isDownloading ? 'Exporting 3x...' : 'Download PNG'}
+                        {isDownloading ? 'Exporting 3x PNG...' : 'Download High-Res PNG'}
                       </button>
 
                       <button
                         type="button"
-                        onClick={handleCopyShareableLink}
-                        className="flex min-h-[48px] items-center justify-center gap-1.5 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-3.5 py-3 text-[14px] font-semibold text-[var(--iqc-text)] transition-[background-color,border-color] duration-200 hover:border-[var(--iqc-accent)] hover:bg-[var(--iqc-surface-elevated)]"
+                        onClick={handleCreateAnother}
+                        className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-4 py-2.5 text-[14px] font-medium text-[var(--iqc-text)] transition-[background-color,border-color] duration-200 hover:border-[var(--iqc-accent)] hover:bg-[var(--iqc-surface-elevated)]"
                       >
-                        {copiedLink ? (
-                          <>
-                            <Check className="h-4 w-4 text-[var(--iqc-teal-text)]" />
-                            Link copied
-                          </>
-                        ) : (
-                          <>
-                            <Link2 className="h-4 w-4 text-[var(--iqc-accent-text)]" />
-                            Copy Link
-                          </>
-                        )}
+                        <Plus className="h-4 w-4 text-[var(--iqc-accent-text)]" />
+                        Create Another E-Vite
                       </button>
                     </div>
 
