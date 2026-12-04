@@ -1,0 +1,15 @@
+IQC Digital E-Vite Studio — Font License Notices
+
+1. Playfair Display
+   Copyright (c) 2011-2023, Claus Eggers Sørensen
+   Licensed under the SIL Open Font License, Version 1.1
+   https://scripts.sil.org/OFL
+
+2. Montserrat
+   Copyright (c) 2011, Julieta Ulanovsky
+   Licensed under the SIL Open Font License, Version 1.1
+   https://scripts.sil.org/OFL
+
+3. Additional E-Vite Canvas Fonts (loaded on demand via Google Fonts)
+   All 20 selectable invitation canvas fonts are open-source typefaces distributed
+   via Google Fonts under the SIL Open Font License 1.1 or Apache License 2.0.

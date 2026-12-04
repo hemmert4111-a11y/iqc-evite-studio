@@ -1,0 +1,132 @@
+/*
+ * IQC Digital E-Vite Studio — Semantic Brand Theme
+ * Fonts: Playfair Display (Display/Headlines) & Montserrat (Interface/Body)
+ * Both fonts are licensed under the SIL Open Font License, Version 1.1 (see /FONT-LICENSES.txt).
+ */
+
+:root,
+[data-iqc-theme="night"] {
+  color-scheme: dark;
+
+  /* Brand Foundations */
+  --iqc-navy: #0F1C2E;
+  --iqc-gold: #C8A23A;
+  --iqc-cream: #FBF4E8;
+  --iqc-teal: #3F706D;
+  --iqc-oxblood: #783D46;
+
+  /* Night Theme Semantic Surfaces */
+  --iqc-bg: #0F1C2E;
+  --iqc-surface: #142338;
+  --iqc-surface-elevated: #1B2E48;
+  --iqc-surface-stage: #0B1523;
+  --iqc-input-bg: #0E1B2C;
+
+  /* Night Theme Text (WCAG AA >= 4.5:1) */
+  --iqc-text: #FBF4E8;
+  --iqc-text-muted: #B7C3D4;
+  --iqc-text-placeholder: #8A9BB3;
+
+  /* Night Theme Borders & Focus (WCAG >= 3:1) */
+  --iqc-divider: #263A54;
+  --iqc-border: #536884;
+  --iqc-border-strong: #6E85A3;
+  --iqc-focus: #E5C567;
+
+  /* Primary Action (Quill Gold + Deep Ink Navy) */
+  --iqc-accent: #C8A23A;
+  --iqc-accent-hover: #D5B24F;
+  --iqc-accent-text: #E5C567;
+  --iqc-on-accent: #0F1C2E;
+
+  /* Semantic Status (Patina Teal & Oxblood) */
+  --iqc-teal-bg: rgba(63, 112, 109, 0.24);
+  --iqc-teal-border: #63A8A3;
+  --iqc-teal-text: #8FD4CF;
+
+  --iqc-oxblood-bg: rgba(120, 61, 70, 0.28);
+  --iqc-oxblood-border: #CC7E8A;
+  --iqc-oxblood-text: #F3B8C1;
+
+  --iqc-gold-bg: rgba(200, 162, 58, 0.16);
+  --iqc-gold-border: #C8A23A;
+
+  /* Radii & Motion */
+  --iqc-radius-control: 10px;
+  --iqc-radius-card: 16px;
+  --iqc-radius-panel: 24px;
+  --iqc-motion-fast: 160ms;
+  --iqc-motion-base: 200ms;
+  --iqc-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Typography */
+  --iqc-font-display: "Playfair Display", Georgia, "Times New Roman", serif;
+  --iqc-font-ui: "Montserrat", ui-sans-serif, system-ui, -apple-system, sans-serif;
+
+  /* Studio Stage Dot Pattern */
+  --iqc-stage-dot: rgba(251, 244, 232, 0.08);
+  --iqc-shadow-panel: 0 20px 50px -24px rgba(0, 0, 0, 0.65);
+  --iqc-shadow-cta: 0 8px 24px -6px rgba(200, 162, 58, 0.38);
+}
+
+[data-iqc-theme="paper"] {
+  color-scheme: light;
+
+  /* Paper Theme Semantic Surfaces */
+  --iqc-bg: #FBF4E8;
+  --iqc-surface: #FFFDF9;
+  --iqc-surface-elevated: #FFFFFF;
+  --iqc-surface-stage: #F2E8D6;
+  --iqc-input-bg: #FFFFFF;
+
+  /* Paper Theme Text (WCAG AA >= 4.5:1) */
+  --iqc-text: #0F1C2E;
+  --iqc-text-muted: #445368;
+  --iqc-text-placeholder: #647082;
+
+  /* Paper Theme Borders & Focus (WCAG >= 3:1) */
+  --iqc-divider: #DDD1BE;
+  --iqc-border: #877A6A;
+  --iqc-border-strong: #6E6254;
+  --iqc-focus: #0F1C2E;
+
+  /* Primary Action (Quill Gold + Deep Ink Navy) */
+  --iqc-accent: #C8A23A;
+  --iqc-accent-hover: #B68F2B;
+  --iqc-accent-text: #745811;
+  --iqc-on-accent: #0F1C2E;
+
+  /* Semantic Status (Patina Teal & Oxblood) */
+  --iqc-teal-bg: rgba(63, 112, 109, 0.12);
+  --iqc-teal-border: #3F706D;
+  --iqc-teal-text: #274D4A;
+
+  --iqc-oxblood-bg: rgba(120, 61, 70, 0.10);
+  --iqc-oxblood-border: #783D46;
+  --iqc-oxblood-text: #783D46;
+
+  --iqc-gold-bg: rgba(200, 162, 58, 0.16);
+  --iqc-gold-border: #9E7C22;
+
+  /* Studio Stage Dot Pattern */
+  --iqc-stage-dot: rgba(15, 28, 46, 0.09);
+  --iqc-shadow-panel: 0 14px 36px -20px rgba(15, 28, 46, 0.16);
+  --iqc-shadow-cta: 0 8px 20px -6px rgba(15, 28, 46, 0.22);
+}
+
+/* Global Visible Keyboard Focus */
+.iqc-focus:focus-visible,
+[data-iqc-theme] button:focus-visible,
+[data-iqc-theme] input:focus-visible,
+[data-iqc-theme] select:focus-visible,
+[data-iqc-theme] textarea:focus-visible,
+[data-iqc-theme] a:focus-visible {
+  outline: 2px solid var(--iqc-focus);
+  outline-offset: 2px;
+}
+
+.iqc-stage-bg {
+  background-color: var(--iqc-surface-stage);
+  background-image: radial-gradient(var(--iqc-stage-dot) 1px, transparent 1px);
+  background-size: 20px 20px;
+}

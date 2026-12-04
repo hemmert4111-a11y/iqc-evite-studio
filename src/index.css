@@ -1,0 +1,37 @@
+@import "tailwindcss";
+@import "./styles/iqc-theme.css";
+
+@layer base {
+  html,
+  body {
+    font-family: var(--iqc-font-ui);
+    background-color: var(--iqc-bg);
+    color: var(--iqc-text);
+    transition:
+      background-color var(--iqc-motion-base) var(--iqc-ease),
+      color var(--iqc-motion-base) var(--iqc-ease);
+  }
+}
+
+.font-iqc-display {
+  font-family: var(--iqc-font-display);
+}
+
+.font-iqc-ui {
+  font-family: var(--iqc-font-ui);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
