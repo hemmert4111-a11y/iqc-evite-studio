@@ -1,6 +1,7 @@
 import { forwardRef, useRef } from 'react';
 import type {
   BackdropCornerRadius,
+  ElementFinish,
   EviteDesign,
   EviteTemplate,
   PlacedElement,
@@ -774,13 +775,52 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
           </div>
         </div>
 
-        {/* Interactive Placed SVG Elements / Stickers Layer */}
+        {/* Interactive Placed SVG Elements / Stickers Layer (100% borderless) */}
         <div className="pointer-events-none absolute inset-0 z-[15]">
+          {/* Shared Reusable SVG Gradients & Filters for Metallic Foil & Emboss Finishes */}
+          <svg
+            aria-hidden="true"
+            className="pointer-events-none absolute h-0 w-0 overflow-hidden"
+          >
+            <defs>
+              <linearGradient id="iqc-el-gold-foil" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#FFF5C8" />
+                <stop offset="28%" stopColor="#E5C158" />
+                <stop offset="56%" stopColor="#9E7116" />
+                <stop offset="82%" stopColor="#F6DF8E" />
+                <stop offset="100%" stopColor="#C89B30" />
+              </linearGradient>
+              <linearGradient id="iqc-el-rose-gold-foil" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#FDE8E1" />
+                <stop offset="30%" stopColor="#E7ABA0" />
+                <stop offset="58%" stopColor="#A65E55" />
+                <stop offset="84%" stopColor="#F7CFC4" />
+                <stop offset="100%" stopColor="#C98278" />
+              </linearGradient>
+              <linearGradient id="iqc-el-silver-foil" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#FFFFFF" />
+                <stop offset="30%" stopColor="#D9E0E8" />
+                <stop offset="58%" stopColor="#778494" />
+                <stop offset="84%" stopColor="#F1F5F9" />
+                <stop offset="100%" stopColor="#A8B3C2" />
+              </linearGradient>
+              <filter id="iqc-el-wax-emboss" x="-15%" y="-15%" width="130%" height="130%">
+                <feDropShadow dx="0" dy="2" stdDeviation="1.6" floodColor="#000000" floodOpacity="0.38" />
+                <feDropShadow dx="0" dy="-1" stdDeviation="0.6" floodColor="#FFFFFF" floodOpacity="0.55" />
+              </filter>
+            </defs>
+          </svg>
+
           {styleConfig.elements.map((el) => {
             const def = getStickerById(el.stickerId);
             if (!def) return null;
             const isSelected = !isExporting && selectedElementUid === el.uid;
-            const isDivider = def.category === 'Dividers';
+            const finish: ElementFinish = el.finish ?? 'solid';
+            const renderedMarkup = applyFinishToSvgMarkup(def.svgMarkup, finish);
+            const finishStyle = getElementFinishStyle(finish, el.color, isSelected);
+            const effectiveOpacity =
+              finish === 'paper-blend' ? Math.max(0.1, el.opacity * 0.82) : el.opacity;
+
             return (
               <div
                 key={el.uid}
@@ -794,26 +834,21 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                   e.stopPropagation();
                   onSelectElement(el.uid);
                 }}
-                className={`pointer-events-auto absolute touch-none cursor-grab active:cursor-grabbing ${
-                  isSelected
-                    ? isDivider
-                      ? 'drop-shadow-[0_0_8px_rgba(200,162,58,0.85)]'
-                      : 'rounded-lg ring-2 ring-[#C8A23A] ring-offset-2 ring-offset-transparent'
-                    : ''
-                }`}
+                className="pointer-events-auto absolute touch-none cursor-grab border-0 bg-transparent outline-none active:cursor-grabbing"
                 style={{
                   left: `${el.x}%`,
                   top: `${el.y}%`,
                   width: `${def.defaultWidth}px`,
                   color: el.color,
-                  opacity: el.opacity,
+                  opacity: effectiveOpacity,
                   transform: `translate(-50%, -50%) scale(${el.scale}) rotate(${el.rotation}deg)`,
+                  ...finishStyle,
                 }}
               >
                 <svg
                   viewBox={def.viewBox}
                   className="block h-auto w-full overflow-visible"
-                  dangerouslySetInnerHTML={{ __html: def.svgMarkup }}
+                  dangerouslySetInnerHTML={{ __html: renderedMarkup }}
                 />
               </div>
             );
@@ -926,6 +961,49 @@ function hexToRgba(hex: string, alpha: number): string {
   const g = parseInt(clean.slice(2, 4), 16);
   const b = parseInt(clean.slice(4, 6), 16);
   return `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, alpha)).toFixed(3)})`;
+}
+
+function applyFinishToSvgMarkup(svgMarkup: string, finish: ElementFinish): string {
+  if (finish === 'gold-foil') {
+    return svgMarkup.replace(/currentColor/g, 'url(#iqc-el-gold-foil)');
+  }
+  if (finish === 'rose-gold-foil') {
+    return svgMarkup.replace(/currentColor/g, 'url(#iqc-el-rose-gold-foil)');
+  }
+  if (finish === 'silver-foil') {
+    return svgMarkup.replace(/currentColor/g, 'url(#iqc-el-silver-foil)');
+  }
+  return svgMarkup;
+}
+
+function getElementFinishStyle(
+  finish: ElementFinish,
+  color: string,
+  isSelected: boolean
+): React.CSSProperties {
+  const filters: string[] = [];
+
+  if (finish === 'gold-foil' || finish === 'rose-gold-foil' || finish === 'silver-foil') {
+    filters.push('drop-shadow(0 1.5px 2.5px rgba(0,0,0,0.32))');
+  } else if (finish === 'emboss') {
+    filters.push('url(#iqc-el-wax-emboss)');
+  } else if (finish === 'soft-glow') {
+    filters.push(`drop-shadow(0 0 8px ${hexToRgba(color, 0.72)})`);
+    filters.push(`drop-shadow(0 0 16px ${hexToRgba(color, 0.42)})`);
+  }
+
+  if (isSelected) {
+    filters.push('drop-shadow(0 0 8px rgba(200,162,58,0.9))');
+  }
+
+  const style: React.CSSProperties = {};
+  if (filters.length > 0) {
+    style.filter = filters.join(' ');
+  }
+  if (finish === 'paper-blend') {
+    style.mixBlendMode = isLightColor(color) ? 'screen' : 'multiply';
+  }
+  return style;
 }
 
 function isLightColor(hex: string): boolean {

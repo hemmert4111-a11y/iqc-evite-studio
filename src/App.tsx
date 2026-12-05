@@ -14,10 +14,12 @@ import {
 } from 'lucide-react';
 import type {
   ColorThemePreset,
+  ElementFinish,
   EviteDesign,
   EviteTemplate,
   PlacedElement,
   StudioStyleConfig,
+  TextEffectMode,
 } from './types/evite';
 import {
   createDefaultDesign,
@@ -62,6 +64,15 @@ function isRunningOnLocalhost(): boolean {
   if (typeof window === 'undefined') return false;
   const host = window.location.hostname;
   return host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+}
+
+function mapTextEffectToElementFinish(effect: TextEffectMode): ElementFinish {
+  if (effect === 'gold') return 'gold-foil';
+  if (effect === 'rose-gold') return 'rose-gold-foil';
+  if (effect === 'silver') return 'silver-foil';
+  if (effect === 'glow') return 'soft-glow';
+  if (effect === 'letterpress') return 'emboss';
+  return 'solid';
 }
 
 export default function App() {
@@ -441,10 +452,14 @@ export default function App() {
     }));
   }, [allTemplates, design.templateId, setDesign]);
 
-  // Sticker element handlers
+  // Sticker element handlers (auto-match active template's accentColor & textEffect)
   const handleAddElement = useCallback(
     (stickerId: string) => {
       const uid = `el-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const matchedColor =
+        design.styleConfig.accentColor || design.styleConfig.headlineColor || '#C8A23A';
+      const matchedFinish = mapTextEffectToElementFinish(design.styleConfig.textEffect);
+
       const newElement: PlacedElement = {
         uid,
         stickerId,
@@ -452,8 +467,9 @@ export default function App() {
         y: 22,
         scale: 1,
         rotation: 0,
-        color: design.styleConfig.accentColor || '#C8A23A',
+        color: matchedColor,
         opacity: 1,
+        finish: matchedFinish,
       };
       setDesign((prev) => ({
         ...prev,
@@ -464,7 +480,37 @@ export default function App() {
       }));
       setSelectedElementUid(uid);
     },
-    [design.styleConfig.accentColor, setDesign]
+    [
+      design.styleConfig.accentColor,
+      design.styleConfig.headlineColor,
+      design.styleConfig.textEffect,
+      setDesign,
+    ]
+  );
+
+  const handleMatchElementToTheme = useCallback(
+    (uid: string) => {
+      const matchedColor =
+        design.styleConfig.accentColor || design.styleConfig.headlineColor || '#C8A23A';
+      const matchedFinish = mapTextEffectToElementFinish(design.styleConfig.textEffect);
+      setDesign((prev) => ({
+        ...prev,
+        styleConfig: {
+          ...prev.styleConfig,
+          elements: prev.styleConfig.elements.map((el) =>
+            el.uid === uid
+              ? { ...el, color: matchedColor, finish: matchedFinish }
+              : el
+          ),
+        },
+      }));
+    },
+    [
+      design.styleConfig.accentColor,
+      design.styleConfig.headlineColor,
+      design.styleConfig.textEffect,
+      setDesign,
+    ]
   );
 
   const handleUpdateElement = useCallback(
@@ -725,6 +771,7 @@ export default function App() {
               onAddElement={handleAddElement}
               onSelectElement={setSelectedElementUid}
               onUpdateElement={handleUpdateElement}
+              onMatchElementToTheme={handleMatchElementToTheme}
               onDeleteElement={handleDeleteElement}
             />
           </div>

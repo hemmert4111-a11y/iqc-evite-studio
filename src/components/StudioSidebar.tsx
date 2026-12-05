@@ -51,6 +51,7 @@ interface StudioSidebarProps {
     patch: Partial<PlacedElement>,
     options?: { coalesce?: boolean }
   ) => void;
+  onMatchElementToTheme: (uid: string) => void;
   onDeleteElement: (uid: string) => void;
 }
 
@@ -87,6 +88,7 @@ export function StudioSidebar({
   onAddElement,
   onSelectElement,
   onUpdateElement,
+  onMatchElementToTheme,
   onDeleteElement,
 }: StudioSidebarProps) {
   const currentTabMeta =
@@ -189,6 +191,7 @@ export function StudioSidebar({
             onAddElement={onAddElement}
             onSelectElement={onSelectElement}
             onUpdateElement={onUpdateElement}
+            onMatchElementToTheme={onMatchElementToTheme}
             onDeleteElement={onDeleteElement}
           />
         )}

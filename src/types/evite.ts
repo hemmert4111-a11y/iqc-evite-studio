@@ -68,10 +68,21 @@ export type BorderFrameStyle = 'none' | 'solid' | 'double' | 'corners';
 export type TextBackdropMode = 'auto' | 'soft' | 'none';
 
 export type StickerCategory =
-  | 'Dividers'
-  | 'Badges & Stamps'
-  | 'Frames'
-  | 'Celebration Icons';
+  | 'Dividers & Flourishes'
+  | 'Wax Seals & Badges'
+  | 'Weddings & Romance'
+  | 'Holidays & Seasonal'
+  | 'Birthdays & Party'
+  | 'Baby & Boho';
+
+export type ElementFinish =
+  | 'solid'
+  | 'gold-foil'
+  | 'rose-gold-foil'
+  | 'silver-foil'
+  | 'emboss'
+  | 'soft-glow'
+  | 'paper-blend';
 
 export interface PlacedElement {
   uid: string;
@@ -87,6 +98,8 @@ export interface PlacedElement {
   color: string;
   /** Opacity (0.1 - 1) */
   opacity: number;
+  /** Visual finish (solid, metallic foil, emboss, glow, paper blend) */
+  finish?: ElementFinish;
 }
 
 export interface StudioStyleConfig {

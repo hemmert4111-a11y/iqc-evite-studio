@@ -1,6 +1,10 @@
 import { useState } from 'react';
-import { Move, Trash2 } from 'lucide-react';
-import type { PlacedElement, StickerCategory } from '../../types/evite';
+import { Move, Trash2, Wand2 } from 'lucide-react';
+import type {
+  ElementFinish,
+  PlacedElement,
+  StickerCategory,
+} from '../../types/evite';
 import {
   getStickerById,
   STICKER_CATEGORIES,
@@ -20,8 +24,19 @@ interface ElementsTabProps {
     patch: Partial<PlacedElement>,
     options?: { coalesce?: boolean }
   ) => void;
+  onMatchElementToTheme: (uid: string) => void;
   onDeleteElement: (uid: string) => void;
 }
+
+const ELEMENT_FINISH_OPTIONS: { id: ElementFinish; label: string }[] = [
+  { id: 'solid', label: 'Solid Color' },
+  { id: 'gold-foil', label: 'Liquid Gold Foil' },
+  { id: 'rose-gold-foil', label: 'Rose Gold Foil' },
+  { id: 'silver-foil', label: 'Silver Foil' },
+  { id: 'emboss', label: '3D Emboss / Wax' },
+  { id: 'soft-glow', label: 'Soft Glow' },
+  { id: 'paper-blend', label: 'Paper Blend' },
+];
 
 export function ElementsTab({
   elements,
@@ -31,9 +46,10 @@ export function ElementsTab({
   onAddElement,
   onSelectElement,
   onUpdateElement,
+  onMatchElementToTheme,
   onDeleteElement,
 }: ElementsTabProps) {
-  const [category, setCategory] = useState<StickerCategory>('Dividers');
+  const [category, setCategory] = useState<StickerCategory>('Dividers & Flourishes');
 
   const stickersInCategory = STICKER_LIBRARY.filter((s) => s.category === category);
   const selectedElement =
@@ -44,11 +60,16 @@ export function ElementsTab({
 
   return (
     <div className="space-y-4">
-      {/* Sticker Category Tabs */}
+      {/* 6 Category Tabs */}
       <div>
-        <span className="mb-1.5 block text-[14px] font-semibold text-[var(--iqc-text)]">
-          Click to add SVG element
-        </span>
+        <div className="mb-1.5 flex items-center justify-between">
+          <span className="text-[14px] font-semibold text-[var(--iqc-text)]">
+            Click to add SVG element
+          </span>
+          <span className="text-[12px] text-[var(--iqc-text-muted)]">
+            {STICKER_LIBRARY.length} designs
+          </span>
+        </div>
         <div
           role="radiogroup"
           aria-label="Sticker category"
@@ -63,7 +84,7 @@ export function ElementsTab({
                 role="radio"
                 aria-checked={active}
                 onClick={() => setCategory(cat)}
-                className={`min-h-[44px] rounded-[10px] border px-2.5 py-2 text-[12px] font-semibold transition-[background-color,border-color,color] duration-150 ${
+                className={`min-h-[44px] rounded-[10px] border px-2 py-1.5 text-[12px] font-semibold transition-[background-color,border-color,color] duration-150 ${
                   active
                     ? 'border-[var(--iqc-accent)] bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
                     : 'border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] text-[var(--iqc-text-muted)] hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)]'
@@ -76,21 +97,21 @@ export function ElementsTab({
         </div>
       </div>
 
-      {/* Global Borderless Sticker Picker Grid (applies to all current & future categories) */}
-      <div className="grid grid-cols-2 gap-2">
+      {/* Global 100% Borderless Sticker Picker Grid */}
+      <div className="grid max-h-[260px] grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3">
         {stickersInCategory.map((sticker) => (
           <button
             key={sticker.id}
             type="button"
             onClick={() => onAddElement(sticker.id)}
-            className="flex min-h-[72px] flex-col items-center justify-center gap-1.5 rounded-[12px] border-0 bg-transparent p-2.5 text-[var(--iqc-text)] shadow-none outline-none transition-[transform,opacity,background-color] duration-150 hover:scale-105 hover:bg-[var(--iqc-gold-bg)]/35 hover:opacity-85"
+            className="flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-[12px] border-0 bg-transparent p-2 text-[var(--iqc-text)] shadow-none outline-none transition-[transform,opacity,background-color] duration-150 hover:scale-105 hover:bg-[var(--iqc-gold-bg)]/35 hover:opacity-85"
           >
             <svg
               viewBox={sticker.viewBox}
-              className="h-9 max-w-[130px] text-[var(--iqc-accent-text)]"
+              className="h-10 max-w-[120px] text-[var(--iqc-accent-text)]"
               dangerouslySetInnerHTML={{ __html: sticker.svgMarkup }}
             />
-            <span className="text-[12px] font-medium text-[var(--iqc-text-muted)]">
+            <span className="w-full truncate text-center text-[11.5px] font-medium text-[var(--iqc-text-muted)]">
               {sticker.label}
             </span>
           </button>
@@ -113,7 +134,7 @@ export function ElementsTab({
 
         {elements.length === 0 ? (
           <p className="rounded-[12px] border border-dashed border-[var(--iqc-border)] bg-[var(--iqc-input-bg)]/50 px-3.5 py-4 text-center text-[13px] text-[var(--iqc-text-muted)]">
-            Click any sticker above to place it on your invitation. Drag to reposition.
+            Click any element above to place it—color &amp; finish auto-match your active template.
           </p>
         ) : !selectedElement ? (
           <div className="space-y-2">
@@ -137,19 +158,63 @@ export function ElementsTab({
             </div>
           </div>
         ) : (
-          <div className="space-y-3 rounded-[14px] border border-[var(--iqc-accent)]/70 bg-[var(--iqc-input-bg)]/80 p-3.5">
-            <div className="flex items-center justify-between gap-2">
+          <div className="space-y-3.5 rounded-[14px] border border-[var(--iqc-accent)]/70 bg-[var(--iqc-input-bg)]/80 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[13px] font-semibold text-[var(--iqc-text)]">
                 {selectedDef?.label || 'Sticker'}
               </span>
-              <button
-                type="button"
-                onClick={() => onDeleteElement(selectedElement.uid)}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-[var(--iqc-oxblood-border)] bg-[var(--iqc-oxblood-bg)] px-3 py-1.5 text-[12px] font-semibold text-[var(--iqc-oxblood-text)] transition-opacity duration-150 hover:opacity-90"
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onMatchElementToTheme(selectedElement.uid)}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] px-2.5 py-1.5 text-[12px] font-semibold text-[var(--iqc-text)] transition-colors duration-150 hover:border-[var(--iqc-accent)]"
+                >
+                  <Wand2 className="h-3.5 w-3.5 text-[var(--iqc-accent-text)]" />
+                  Match Theme Style
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDeleteElement(selectedElement.uid)}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-[var(--iqc-oxblood-border)] bg-[var(--iqc-oxblood-bg)] px-2.5 py-1.5 text-[12px] font-semibold text-[var(--iqc-oxblood-text)] transition-opacity duration-150 hover:opacity-90"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Delete
+                </button>
+              </div>
+            </div>
+
+            {/* Style Finish Selector */}
+            <div>
+              <span className="mb-1.5 block text-[12px] font-medium text-[var(--iqc-text-muted)]">
+                Style finish
+              </span>
+              <div
+                role="radiogroup"
+                aria-label="Element style finish"
+                className="flex flex-wrap gap-1.5"
               >
-                <Trash2 className="h-3.5 w-3.5" />
-                Delete
-              </button>
+                {ELEMENT_FINISH_OPTIONS.map((opt) => {
+                  const active = (selectedElement.finish ?? 'solid') === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() =>
+                        onUpdateElement(selectedElement.uid, { finish: opt.id })
+                      }
+                      className={`min-h-[38px] rounded-[8px] border px-2.5 py-1 text-[12px] font-medium transition-[background-color,border-color,color] duration-150 ${
+                        active
+                          ? 'border-[var(--iqc-accent)] bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                          : 'border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] text-[var(--iqc-text-muted)] hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
