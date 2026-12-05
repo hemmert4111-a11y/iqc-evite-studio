@@ -1,0 +1,458 @@
+import { useEffect, useState } from 'react';
+import {
+  CheckCircle2,
+  ImagePlus,
+  Loader2,
+  Lock,
+  LogOut,
+  ShieldCheck,
+  Upload,
+  X,
+} from 'lucide-react';
+import type { User } from '@supabase/supabase-js';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { FONT_STYLE_OPTIONS, TEMPLATE_CATEGORIES } from '../data/templates';
+import { uploadAdminTemplate } from '../services/templateService';
+import type {
+  EviteTemplate,
+  FontStyle,
+  TemplateCategory,
+  TextLayoutPreset,
+} from '../types/evite';
+
+interface AdminUploaderModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onTemplateUploaded: (template: EviteTemplate) => void;
+}
+
+export function AdminUploaderModal({
+  isOpen,
+  onClose,
+  onTemplateUploaded,
+}: AdminUploaderModalProps) {
+  const [user, setUser] = useState<User | null>(null);
+  const [checkingAuth, setCheckingAuth] = useState(true);
+
+  // Login state
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  // Upload form state
+  const [name, setName] = useState('');
+  const [category, setCategory] = useState<TemplateCategory>('Holidays');
+  const [defaultFontStyle, setDefaultFontStyle] = useState<FontStyle>('serif');
+  const [defaultTextColor, setDefaultTextColor] = useState('#1B3B2B');
+  const [defaultLayout, setDefaultLayout] = useState<TextLayoutPreset>('classic');
+  const [file, setFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen || !supabase) {
+      setCheckingAuth(false);
+      return;
+    }
+
+    let mounted = true;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (mounted) {
+        setUser(data.session?.user ?? null);
+        setCheckingAuth(false);
+      }
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (mounted) {
+        setUser(session?.user ?? null);
+      }
+    });
+
+    return () => {
+      mounted = false;
+      listener.subscription.unsubscribe();
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!file) {
+      setPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  if (!isOpen) return null;
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!supabase) return;
+    setAuthLoading(true);
+    setAuthError(null);
+
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      if (error) {
+        setAuthError(error.message);
+      } else {
+        setPassword('');
+      }
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    if (!supabase) return;
+    await supabase.auth.signOut();
+    setUser(null);
+  };
+
+  const handleUploadSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!file || !name.trim()) {
+      setUploadError('Please enter a template name and select a background image.');
+      return;
+    }
+
+    setUploading(true);
+    setUploadError(null);
+    setUploadSuccess(null);
+
+    try {
+      const created = await uploadAdminTemplate({
+        name: name.trim(),
+        category,
+        defaultFontStyle,
+        defaultTextColor,
+        defaultLayout,
+        file,
+      });
+      onTemplateUploaded(created);
+      setUploadSuccess(`Uploaded "${created.name}" to ${created.category}.`);
+      setName('');
+      setFile(null);
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'Failed to upload template.'
+      );
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="admin-uploader-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+    >
+      <div className="relative max-h-[92vh] w-full max-w-[540px] overflow-y-auto rounded-[24px] border border-[var(--iqc-border)] bg-[var(--iqc-surface)] p-5 shadow-[var(--iqc-shadow-panel)] sm:p-6">
+        {/* Header */}
+        <div className="mb-5 flex items-start justify-between gap-3 border-b border-[var(--iqc-divider)] pb-4">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-[var(--iqc-gold-bg)] text-[var(--iqc-accent-text)]">
+              <ShieldCheck className="h-5 w-5" />
+            </span>
+            <div>
+              <h2
+                id="admin-uploader-title"
+                className="font-iqc-display text-[20px] font-semibold text-[var(--iqc-text)]"
+              >
+                Admin Template Uploader
+              </h2>
+              <p className="text-[13px] text-[var(--iqc-text-muted)]">
+                Uploads to Supabase Storage (template-backgrounds) &amp; public.templates
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close admin panel"
+            className="flex h-11 w-11 items-center justify-center rounded-[10px] border border-[var(--iqc-border)] text-[var(--iqc-text-muted)] transition-colors duration-150 hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)]"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {!isSupabaseConfigured ? (
+          <div
+            role="alert"
+            className="rounded-[12px] border border-[var(--iqc-oxblood-border)] bg-[var(--iqc-oxblood-bg)] p-4 text-[14px] text-[var(--iqc-oxblood-text)]"
+          >
+            Supabase is not configured. Add <code>VITE_SUPABASE_URL</code> and{' '}
+            <code>VITE_SUPABASE_ANON_KEY</code> to <code>.env.local</code> first.
+          </div>
+        ) : checkingAuth ? (
+          <div className="flex items-center justify-center gap-2 py-10 text-[14px] text-[var(--iqc-text-muted)]">
+            <Loader2 className="h-4 w-4 animate-spin text-[var(--iqc-accent-text)]" />
+            Checking admin session...
+          </div>
+        ) : !user ? (
+          /* Supabase Owner Login Form */
+          <form onSubmit={handleLogin} className="space-y-4">
+            <p className="text-[14px] text-[var(--iqc-text-muted)]">
+              Sign in with your Supabase Auth owner account to upload new studio templates.
+            </p>
+
+            <div>
+              <label
+                htmlFor="admin-email"
+                className="mb-1 block text-[14px] font-medium text-[var(--iqc-text)]"
+              >
+                Admin email
+              </label>
+              <input
+                id="admin-email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="owner@iqcstudio.com"
+                className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3.5 py-2 text-[15px] text-[var(--iqc-text)] placeholder:text-[var(--iqc-text-placeholder)]"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="admin-password"
+                className="mb-1 block text-[14px] font-medium text-[var(--iqc-text)]"
+              >
+                Password
+              </label>
+              <input
+                id="admin-password"
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3.5 py-2 text-[15px] text-[var(--iqc-text)] placeholder:text-[var(--iqc-text-placeholder)]"
+              />
+            </div>
+
+            {authError && (
+              <div
+                role="alert"
+                className="rounded-[12px] border border-[var(--iqc-oxblood-border)] bg-[var(--iqc-oxblood-bg)] px-3.5 py-2.5 text-[13px] text-[var(--iqc-oxblood-text)]"
+              >
+                {authError}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={authLoading}
+              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[10px] bg-[var(--iqc-accent)] px-4 py-3 text-[15px] font-semibold text-[var(--iqc-on-accent)] shadow-[var(--iqc-shadow-cta)] transition-[background-color] duration-150 hover:bg-[var(--iqc-accent-hover)] disabled:opacity-70"
+            >
+              {authLoading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Lock className="h-4 w-4" />
+              )}
+              Sign In to Admin Uploader
+            </button>
+          </form>
+        ) : (
+          /* Authenticated Template Upload Form */
+          <form onSubmit={handleUploadSubmit} className="space-y-4">
+            <div className="flex items-center justify-between rounded-[12px] border border-[var(--iqc-teal-border)] bg-[var(--iqc-teal-bg)] px-3.5 py-2 text-[13px] text-[var(--iqc-teal-text)]">
+              <span className="truncate">Signed in as {user.email}</span>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="inline-flex min-h-[36px] shrink-0 items-center gap-1 font-semibold underline-offset-2 hover:underline"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                Sign out
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="admin-tpl-name"
+                  className="mb-1 block text-[13px] font-medium text-[var(--iqc-text)]"
+                >
+                  Template name
+                </label>
+                <input
+                  id="admin-tpl-name"
+                  type="text"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Golden Winter Wreath"
+                  className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3 py-2 text-[14px] text-[var(--iqc-text)]"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="admin-tpl-category"
+                  className="mb-1 block text-[13px] font-medium text-[var(--iqc-text)]"
+                >
+                  Category
+                </label>
+                <select
+                  id="admin-tpl-category"
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value as TemplateCategory)}
+                  className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3 py-2 text-[14px] text-[var(--iqc-text)]"
+                >
+                  {TEMPLATE_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <label
+                  htmlFor="admin-tpl-font"
+                  className="mb-1 block text-[13px] font-medium text-[var(--iqc-text)]"
+                >
+                  Default font
+                </label>
+                <select
+                  id="admin-tpl-font"
+                  value={defaultFontStyle}
+                  onChange={(e) => setDefaultFontStyle(e.target.value as FontStyle)}
+                  className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-2.5 py-2 text-[13px] text-[var(--iqc-text)]"
+                >
+                  {FONT_STYLE_OPTIONS.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="admin-tpl-layout"
+                  className="mb-1 block text-[13px] font-medium text-[var(--iqc-text)]"
+                >
+                  Default layout
+                </label>
+                <select
+                  id="admin-tpl-layout"
+                  value={defaultLayout}
+                  onChange={(e) => setDefaultLayout(e.target.value as TextLayoutPreset)}
+                  className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-2.5 py-2 text-[13px] text-[var(--iqc-text)]"
+                >
+                  <option value="classic">Classic Centered</option>
+                  <option value="editorial-split">Editorial Split</option>
+                  <option value="modern-left">Modern Left</option>
+                  <option value="arched-header">Arched Header</option>
+                  <option value="ticket">Ticket / Pass</option>
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="admin-tpl-color"
+                  className="mb-1 block text-[13px] font-medium text-[var(--iqc-text)]"
+                >
+                  Default color
+                </label>
+                <div className="flex min-h-[44px] items-center gap-2 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-2.5">
+                  <input
+                    id="admin-tpl-color"
+                    type="color"
+                    value={defaultTextColor}
+                    onChange={(e) => setDefaultTextColor(e.target.value)}
+                    className="h-6 w-6 cursor-pointer rounded border-0 bg-transparent p-0"
+                  />
+                  <span className="font-mono text-[12px] uppercase text-[var(--iqc-text)]">
+                    {defaultTextColor}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="admin-tpl-file"
+                className="mb-1 block text-[13px] font-medium text-[var(--iqc-text)]"
+              >
+                Background image (PNG / JPG / WebP)
+              </label>
+              <label
+                htmlFor="admin-tpl-file"
+                className="flex min-h-[110px] cursor-pointer items-center justify-center gap-4 rounded-[12px] border border-dashed border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] p-3 transition-colors duration-150 hover:border-[var(--iqc-accent)]"
+              >
+                {previewUrl ? (
+                  <img
+                    src={previewUrl}
+                    alt="Template preview"
+                    className="h-24 w-auto rounded-[8px] object-cover"
+                  />
+                ) : (
+                  <ImagePlus className="h-6 w-6 text-[var(--iqc-accent-text)]" />
+                )}
+                <div className="text-[13px] text-[var(--iqc-text-muted)]">
+                  {file ? file.name : 'Click to choose background artwork'}
+                </div>
+                <input
+                  id="admin-tpl-file"
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                  className="sr-only"
+                />
+              </label>
+            </div>
+
+            {uploadError && (
+              <div
+                role="alert"
+                className="rounded-[12px] border border-[var(--iqc-oxblood-border)] bg-[var(--iqc-oxblood-bg)] px-3.5 py-2.5 text-[13px] text-[var(--iqc-oxblood-text)]"
+              >
+                {uploadError}
+              </div>
+            )}
+
+            {uploadSuccess && (
+              <div
+                role="status"
+                className="flex items-center gap-2 rounded-[12px] border border-[var(--iqc-teal-border)] bg-[var(--iqc-teal-bg)] px-3.5 py-2.5 text-[13px] text-[var(--iqc-teal-text)]"
+              >
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                {uploadSuccess}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={uploading || !file || !name.trim()}
+              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[10px] bg-[var(--iqc-accent)] px-4 py-3 text-[15px] font-semibold text-[var(--iqc-on-accent)] shadow-[var(--iqc-shadow-cta)] transition-[background-color] duration-150 hover:bg-[var(--iqc-accent-hover)] disabled:opacity-60"
+            >
+              {uploading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Upload className="h-4 w-4" />
+              )}
+              {uploading ? 'Uploading to Supabase...' : 'Publish Template to Studio'}
+            </button>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}

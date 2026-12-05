@@ -1,5 +1,7 @@
--- Run this in your Supabase SQL Editor to create the evites table
--- matching the IQC Digital E-Vite Studio data model.
+-- Run this in your Supabase SQL Editor to set up:
+-- 1) public.evites (customer e-vite drafts & Stripe-verified paid state)
+-- 2) public.templates (admin-managed background templates)
+-- 3) template-backgrounds storage bucket policies
 
 create table if not exists public.evites (
   id text primary key,
@@ -11,28 +13,89 @@ create table if not exists public.evites (
   font_style text not null default 'serif',
   text_color text not null default '#1B3B2B',
   is_paid boolean not null default false,
+  style_config jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 
+-- Safe migration if public.evites already exists without style_config
+alter table public.evites
+  add column if not exists style_config jsonb not null default '{}'::jsonb;
+
 alter table public.evites enable row level security;
 
--- Allow anyone with an e-vite ID to read it (needed for shareable links & preview)
+drop policy if exists "Public can read evites by id" on public.evites;
 create policy "Public can read evites by id"
   on public.evites
   for select
   using (true);
 
--- Allow creating a draft e-vite (locked by default)
+drop policy if exists "Public can insert draft evites" on public.evites;
 create policy "Public can insert draft evites"
   on public.evites
   for insert
   with check (is_paid = false);
 
--- Allow updating draft details without self-marking is_paid = true
--- (Your Netlify Stripe webhook should use the Supabase Service Role key to set is_paid = true)
+drop policy if exists "Public can update draft evite fields" on public.evites;
 create policy "Public can update draft evite fields"
   on public.evites
   for update
   using (true)
   with check (is_paid = false);
+
+-- ------------------------------------------------------------
+-- Admin-managed background templates table
+-- ------------------------------------------------------------
+create table if not exists public.templates (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  category text not null default 'Minimalist',
+  image_url text not null,
+  default_text_color text not null default '#1B3B2B',
+  default_font_style text not null default 'serif',
+  default_layout text not null default 'classic',
+  recommended_backdrop text not null default 'none',
+  created_at timestamptz not null default now()
+);
+
+alter table public.templates enable row level security;
+
+drop policy if exists "Public can read templates" on public.templates;
+create policy "Public can read templates"
+  on public.templates
+  for select
+  using (true);
+
+drop policy if exists "Authenticated admin can insert templates" on public.templates;
+create policy "Authenticated admin can insert templates"
+  on public.templates
+  for insert
+  to authenticated
+  with check (true);
+
+drop policy if exists "Authenticated admin can delete templates" on public.templates;
+create policy "Authenticated admin can delete templates"
+  on public.templates
+  for delete
+  to authenticated
+  using (true);
+
+-- ------------------------------------------------------------
+-- Public storage bucket for template backgrounds
+-- ------------------------------------------------------------
+insert into storage.buckets (id, name, public)
+values ('template-backgrounds', 'template-backgrounds', true)
+on conflict (id) do nothing;
+
+drop policy if exists "Public read template-backgrounds" on storage.objects;
+create policy "Public read template-backgrounds"
+  on storage.objects
+  for select
+  using (bucket_id = 'template-backgrounds');
+
+drop policy if exists "Authenticated upload template-backgrounds" on storage.objects;
+create policy "Authenticated upload template-backgrounds"
+  on storage.objects
+  for insert
+  to authenticated
+  with check (bucket_id = 'template-backgrounds');

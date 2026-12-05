@@ -6,10 +6,20 @@ import {
   Loader2,
   Lock,
   Moon,
+  Redo2,
+  ShieldCheck,
   Sun,
+  Undo2,
   Unlock,
 } from 'lucide-react';
-import type { EviteDesign, EviteTemplate, TextBackdropMode } from './types/evite';
+import type {
+  ColorThemePreset,
+  EviteDesign,
+  EviteTemplate,
+  PlacedElement,
+  StudioStyleConfig,
+  TextBackdropMode,
+} from './types/evite';
 import {
   createDefaultDesign,
   EVITE_TEMPLATES,
@@ -22,16 +32,23 @@ import {
   generateEviteId,
   getEviteIdFromUrl,
 } from './services/eviteService';
+import { fetchTemplatesWithFallback } from './services/templateService';
 import {
   EVITE_PRICE_DISPLAY,
   startStripeCheckout,
 } from './services/checkoutService';
-import { CustomizationForm } from './components/CustomizationForm';
+import { useHistoryState } from './hooks/useHistoryState';
+import { StudioSidebar, type StudioTabId } from './components/StudioSidebar';
 import { EvitePreviewCard } from './components/EvitePreviewCard';
 import { LandingPage } from './components/LandingPage';
+import { AdminUploaderModal } from './components/AdminUploaderModal';
 
 type IqcThemePreset = 'night' | 'paper';
 type AppView = 'landing' | 'studio';
+
+function isAdminPath(): boolean {
+  return window.location.pathname.replace(/\/+$/, '') === '/admin';
+}
 
 function getInitialDesign(): EviteDesign {
   const urlId = getEviteIdFromUrl();
@@ -39,7 +56,7 @@ function getInitialDesign(): EviteDesign {
 }
 
 function getInitialView(): AppView {
-  return getEviteIdFromUrl() ? 'studio' : 'landing';
+  return getEviteIdFromUrl() || isAdminPath() ? 'studio' : 'landing';
 }
 
 function isRunningOnLocalhost(): boolean {
@@ -51,9 +68,23 @@ function isRunningOnLocalhost(): boolean {
 export default function App() {
   const [view, setView] = useState<AppView>(getInitialView);
   const [theme, setTheme] = useState<IqcThemePreset>('night');
-  const [design, setDesign] = useState<EviteDesign>(getInitialDesign);
+  const [activeTab, setActiveTab] = useState<StudioTabId>('templates');
+  const [isAdminOpen, setIsAdminOpen] = useState<boolean>(isAdminPath);
+
+  const {
+    state: design,
+    setState: setDesign,
+    undo,
+    redo,
+    canUndo,
+    canRedo,
+  } = useHistoryState<EviteDesign>(getInitialDesign);
+
+  const [remoteTemplates, setRemoteTemplates] = useState<EviteTemplate[]>(EVITE_TEMPLATES);
   const [customTemplates, setCustomTemplates] = useState<EviteTemplate[]>([]);
   const [backdropMode, setBackdropMode] = useState<TextBackdropMode>('auto');
+  const [selectedElementUid, setSelectedElementUid] = useState<string | null>(null);
+
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [isVerifyingPayment, setIsVerifyingPayment] = useState(() => {
     const params = new URLSearchParams(window.location.search);
@@ -66,14 +97,48 @@ export default function App() {
   const isLocalhost = isRunningOnLocalhost();
   const cardRef = useRef<HTMLDivElement>(null);
 
-  // Sync data-iqc-theme on the document root
+  // Sync data-iqc-theme on document root
   useEffect(() => {
     document.documentElement.dataset.iqcTheme = theme;
   }, [theme]);
 
+  // Fetch templates from Supabase `public.templates` with built-in fallback
+  useEffect(() => {
+    let active = true;
+    void fetchTemplatesWithFallback().then((list) => {
+      if (active) setRemoteTemplates(list);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Keyboard shortcuts for Undo / Redo (Ctrl/Cmd+Z, Ctrl/Cmd+Y, Ctrl/Cmd+Shift+Z)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isTextInput =
+        target?.tagName === 'INPUT' ||
+        target?.tagName === 'TEXTAREA' ||
+        target?.isContentEditable;
+      if (isTextInput) return;
+
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        undo();
+      } else if ((mod && e.key.toLowerCase() === 'y') || (mod && e.shiftKey && e.key.toLowerCase() === 'z')) {
+        e.preventDefault();
+        redo();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [undo, redo]);
+
   const allTemplates = useMemo(
-    () => [...EVITE_TEMPLATES, ...customTemplates],
-    [customTemplates]
+    () => [...remoteTemplates, ...customTemplates],
+    [remoteTemplates, customTemplates]
   );
 
   const activeTemplate = useMemo(
@@ -107,14 +172,13 @@ export default function App() {
     const syncFromDatabase = async () => {
       const initialRow = await eviteService.getById(urlId);
       if (!cancelled && initialRow) {
-        setDesign(initialRow);
+        setDesign(initialRow, { record: false });
       }
 
       if (!returnedFromPayment) {
         return;
       }
 
-      // If Supabase already returned is_paid === true on initial load, unlock and clean URL
       if (initialRow?.isPaid === true) {
         if (!cancelled) {
           setIsVerifyingPayment(false);
@@ -134,12 +198,11 @@ export default function App() {
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
         if (cancelled) return;
 
-        // Strictly check Supabase evites table: select('is_paid').eq('id', id).single()
         const isPaidInSupabase = await eviteService.checkIsPaid(urlId);
         if (cancelled) return;
 
         if (isPaidInSupabase === true) {
-          setDesign((prev) => ({ ...prev, isPaid: true }));
+          setDesign((prev) => ({ ...prev, isPaid: true }), { record: false });
           setIsVerifyingPayment(false);
           setCheckoutNotice(null);
           removePaymentParamFromUrl();
@@ -152,7 +215,7 @@ export default function App() {
       }
 
       if (!cancelled) {
-        setDesign((prev) => ({ ...prev, isPaid: false }));
+        setDesign((prev) => ({ ...prev, isPaid: false }), { record: false });
         setIsVerifyingPayment(false);
         setCheckoutNotice(
           'Payment has not been confirmed yet. If you just completed checkout, please wait a moment and refresh.'
@@ -164,7 +227,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [setDesign]);
 
   // Debounced persist to localStorage + Supabase (paused during payment verification
   // and never overwrites is_paid: true back to false)
@@ -177,10 +240,51 @@ export default function App() {
   }, [design, isVerifyingPayment]);
 
   const handleUpdateField = useCallback(
-    <K extends keyof EviteDesign>(field: K, value: EviteDesign[K]) => {
-      setDesign((prev) => ({ ...prev, [field]: value }));
+    <K extends keyof EviteDesign>(
+      field: K,
+      value: EviteDesign[K],
+      options?: { coalesce?: boolean }
+    ) => {
+      setDesign((prev) => ({ ...prev, [field]: value }), options);
     },
-    []
+    [setDesign]
+  );
+
+  const handleUpdateStyle = useCallback(
+    <K extends keyof StudioStyleConfig>(
+      key: K,
+      value: StudioStyleConfig[K],
+      options?: { coalesce?: boolean }
+    ) => {
+      setDesign(
+        (prev) => ({
+          ...prev,
+          ...(key === 'headlineColor' ? { textColor: value as string } : {}),
+          styleConfig: {
+            ...prev.styleConfig,
+            [key]: value,
+          },
+        }),
+        options
+      );
+    },
+    [setDesign]
+  );
+
+  const handleApplyColorPreset = useCallback(
+    (preset: ColorThemePreset) => {
+      setDesign((prev) => ({
+        ...prev,
+        textColor: preset.headlineColor,
+        styleConfig: {
+          ...prev.styleConfig,
+          headlineColor: preset.headlineColor,
+          bodyColor: preset.bodyColor,
+          accentColor: preset.accentColor,
+        },
+      }));
+    },
+    [setDesign]
   );
 
   const handleSelectTemplate = useCallback(
@@ -190,62 +294,163 @@ export default function App() {
         ...prev,
         templateId: tpl.id,
         textColor: tpl.defaultTextColor,
+        ...(tpl.defaultFontStyle ? { fontStyle: tpl.defaultFontStyle } : {}),
+        styleConfig: {
+          ...prev.styleConfig,
+          headlineColor: tpl.defaultTextColor,
+          bodyColor: tpl.defaultTextColor,
+          ...(tpl.defaultLayout ? { layoutPreset: tpl.defaultLayout } : {}),
+        },
       }));
     },
-    [allTemplates]
+    [allTemplates, setDesign]
   );
 
-  const handleUploadTemplate = useCallback((file: File) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result !== 'string') return;
-      const baseName = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim();
-      const newTemplate: EviteTemplate = {
-        id: `custom-${Date.now().toString(36)}`,
-        name: baseName || 'Custom Upload',
-        imageUrl: reader.result,
-        defaultTextColor: '#FFFDF8',
-        recommendedBackdrop: 'soft',
-        isCustom: true,
+  const handleUploadTemplate = useCallback(
+    (file: File) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result !== 'string') return;
+        const baseName = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim();
+        const newTemplate: EviteTemplate = {
+          id: `custom-${Date.now().toString(36)}`,
+          name: baseName || 'Custom Upload',
+          category: 'Minimalist',
+          imageUrl: reader.result,
+          defaultTextColor: '#FFFDF8',
+          recommendedBackdrop: 'soft',
+          isCustom: true,
+        };
+        setCustomTemplates((prev) => [...prev, newTemplate]);
+        setDesign((prev) => ({
+          ...prev,
+          templateId: newTemplate.id,
+          textColor: newTemplate.defaultTextColor,
+          styleConfig: {
+            ...prev.styleConfig,
+            headlineColor: newTemplate.defaultTextColor,
+            bodyColor: newTemplate.defaultTextColor,
+          },
+        }));
       };
-      setCustomTemplates((prev) => [...prev, newTemplate]);
-      setDesign((prev) => ({
-        ...prev,
-        templateId: newTemplate.id,
-        textColor: newTemplate.defaultTextColor,
-      }));
-    };
-    reader.readAsDataURL(file);
-  }, []);
+      reader.readAsDataURL(file);
+    },
+    [setDesign]
+  );
 
-  const handleRemoveCustomTemplate = useCallback((templateId: string) => {
-    setCustomTemplates((prev) => prev.filter((t) => t.id !== templateId));
-    setDesign((prev) => {
-      if (prev.templateId !== templateId) return prev;
-      const fallback = EVITE_TEMPLATES[0];
-      return {
-        ...prev,
-        templateId: fallback.id,
-        textColor: fallback.defaultTextColor,
-      };
-    });
-  }, []);
+  const handleRemoveCustomTemplate = useCallback(
+    (templateId: string) => {
+      setCustomTemplates((prev) => prev.filter((t) => t.id !== templateId));
+      setDesign((prev) => {
+        if (prev.templateId !== templateId) return prev;
+        const fallback = remoteTemplates[0] ?? EVITE_TEMPLATES[0];
+        return {
+          ...prev,
+          templateId: fallback.id,
+          textColor: fallback.defaultTextColor,
+          styleConfig: {
+            ...prev.styleConfig,
+            headlineColor: fallback.defaultTextColor,
+            bodyColor: fallback.defaultTextColor,
+          },
+        };
+      });
+    },
+    [remoteTemplates, setDesign]
+  );
 
   const handleReset = useCallback(() => {
+    const tpl = getTemplateById(design.templateId, allTemplates);
     setDesign((prev) => ({
       ...createDefaultDesign(prev.id),
       templateId: prev.templateId,
-      textColor: getTemplateById(prev.templateId, allTemplates).defaultTextColor,
+      textColor: tpl.defaultTextColor,
       isPaid: prev.isPaid,
+      styleConfig: {
+        ...prev.styleConfig,
+        headlineColor: tpl.defaultTextColor,
+        bodyColor: tpl.defaultTextColor,
+      },
     }));
     setBackdropMode('auto');
-  }, [allTemplates]);
+  }, [allTemplates, design.templateId, setDesign]);
+
+  // Sticker element handlers
+  const handleAddElement = useCallback(
+    (stickerId: string) => {
+      const uid = `el-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const newElement: PlacedElement = {
+        uid,
+        stickerId,
+        x: 50,
+        y: 22,
+        scale: 1,
+        rotation: 0,
+        color: design.styleConfig.accentColor || '#C8A23A',
+        opacity: 1,
+      };
+      setDesign((prev) => ({
+        ...prev,
+        styleConfig: {
+          ...prev.styleConfig,
+          elements: [...prev.styleConfig.elements, newElement],
+        },
+      }));
+      setSelectedElementUid(uid);
+    },
+    [design.styleConfig.accentColor, setDesign]
+  );
+
+  const handleUpdateElement = useCallback(
+    (uid: string, patch: Partial<PlacedElement>, options?: { coalesce?: boolean }) => {
+      setDesign(
+        (prev) => ({
+          ...prev,
+          styleConfig: {
+            ...prev.styleConfig,
+            elements: prev.styleConfig.elements.map((el) =>
+              el.uid === uid ? { ...el, ...patch } : el
+            ),
+          },
+        }),
+        options
+      );
+    },
+    [setDesign]
+  );
+
+  const handleMoveElement = useCallback(
+    (uid: string, x: number, y: number) => {
+      handleUpdateElement(uid, { x, y }, { coalesce: true });
+    },
+    [handleUpdateElement]
+  );
+
+  const handleDeleteElement = useCallback(
+    (uid: string) => {
+      setDesign((prev) => ({
+        ...prev,
+        styleConfig: {
+          ...prev.styleConfig,
+          elements: prev.styleConfig.elements.filter((el) => el.uid !== uid),
+        },
+      }));
+      setSelectedElementUid((curr) => (curr === uid ? null : curr));
+    },
+    [setDesign]
+  );
+
+  const handleSelectElementFromCanvas = useCallback((uid: string | null) => {
+    setSelectedElementUid(uid);
+    if (uid) {
+      setActiveTab('elements');
+    }
+  }, []);
 
   const handleStripeCheckout = async () => {
     setIsCheckingOut(true);
     setCheckoutNotice(null);
     try {
-      // Save current draft to Supabase first so the webhook has a valid eviteId row to unlock
       const saved = await eviteService.save(design);
       const result = await startStripeCheckout(saved.id);
       if (result.mode === 'stripe' && result.checkoutUrl) {
@@ -261,19 +466,26 @@ export default function App() {
   const handleToggleSandboxPayment = () => {
     setCheckoutNotice(null);
     setDownloadError(null);
-    setDesign((prev) => ({ ...prev, isPaid: !prev.isPaid }));
+    setDesign((prev) => ({ ...prev, isPaid: !prev.isPaid }), { record: false });
   };
 
   const handleDownloadPng = async () => {
     if (!cardRef.current || !design.isPaid) return;
     setIsDownloading(true);
     setDownloadError(null);
+    setSelectedElementUid(null);
 
     try {
-      await loadFontOnDemand(getFontStyleOption(design.fontStyle));
+      await Promise.all([
+        loadFontOnDemand(getFontStyleOption(design.fontStyle)),
+        loadFontOnDemand(getFontStyleOption(design.styleConfig.bodyFontStyle)),
+      ]);
       if (document.fonts && document.fonts.ready) {
         await document.fonts.ready;
       }
+
+      // Let React clear any element selection ring before rasterizing
+      await new Promise((resolve) => window.requestAnimationFrame(resolve));
 
       const dataUrl = await toPng(cardRef.current, {
         pixelRatio: 3,
@@ -292,11 +504,23 @@ export default function App() {
       link.click();
     } catch {
       setDownloadError(
-        'Could not export the image. Please try again once the background finishes loading.'
+        'Could not export the image. Please verify the background image allows CORS and try again.'
       );
     } finally {
       setIsDownloading(false);
     }
+  };
+
+  const handleCloseAdmin = () => {
+    setIsAdminOpen(false);
+    if (isAdminPath()) {
+      window.history.replaceState({}, '', '/');
+    }
+  };
+
+  const handleAdminTemplateUploaded = (newTemplate: EviteTemplate) => {
+    setRemoteTemplates((prev) => [newTemplate, ...prev]);
+    handleSelectTemplate(newTemplate.id);
   };
 
   if (view === 'landing') {
@@ -310,7 +534,7 @@ export default function App() {
     >
       {/* Compact Branded Studio Header */}
       <header className="sticky top-0 z-30 border-b border-[var(--iqc-divider)] bg-[var(--iqc-bg)]/95 backdrop-blur-sm">
-        <div className="mx-auto flex min-h-[60px] max-w-[1360px] flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6 lg:px-8">
+        <div className="mx-auto flex min-h-[60px] max-w-[1380px] flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -330,9 +554,10 @@ export default function App() {
             </span>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             {/* Written Status Indicator */}
-            <div className="hidden items-center gap-1.5 rounded-[10px] border px-3 py-1.5 text-[13px] font-medium md:inline-flex"
+            <div
+              className="hidden items-center gap-1.5 rounded-[10px] border px-3 py-1.5 text-[13px] font-medium md:inline-flex"
               style={
                 design.isPaid
                   ? {
@@ -359,6 +584,16 @@ export default function App() {
                 </>
               )}
             </div>
+
+            {/* Admin Template Uploader Button */}
+            <button
+              type="button"
+              onClick={() => setIsAdminOpen(true)}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-[var(--iqc-border)] bg-[var(--iqc-surface)] px-3 text-[13px] font-medium text-[var(--iqc-text-muted)] transition-[border-color,color] duration-150 hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)]"
+            >
+              <ShieldCheck className="h-4 w-4 text-[var(--iqc-accent-text)]" />
+              <span className="hidden sm:inline">Admin</span>
+            </button>
 
             {/* Night / Paper Workspace Preset Toggle */}
             <div
@@ -399,46 +634,84 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Single-Page Two-Column Studio Workspace */}
-      <main className="mx-auto max-w-[1360px] px-4 py-4 sm:px-6 lg:px-8 lg:py-5">
-        <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12 lg:gap-6">
-          {/* Left Column: Customization Form */}
-          <div className="rounded-[24px] border border-[var(--iqc-border)] bg-[var(--iqc-surface)] p-4 shadow-[var(--iqc-shadow-panel)] sm:p-6 lg:col-span-6">
-            <div className="mb-4">
-              <h1 className="font-iqc-display text-[26px] font-semibold leading-tight tracking-[-0.015em] text-[var(--iqc-text)]">
-                Customize your invitation
-              </h1>
-              <p className="mt-1 text-[14px] text-[var(--iqc-text-muted)]">
-                Choose a background, personalize your event details, and preview updates live.
-              </p>
-            </div>
-
-            <CustomizationForm
+      {/* Main 5-Tab Studio Workspace */}
+      <main className="mx-auto max-w-[1380px] px-4 py-4 sm:px-6 lg:px-8 lg:py-5">
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12 lg:gap-6">
+          {/* Left Column: 5-Tab Studio Sidebar */}
+          <div className="lg:col-span-6">
+            <StudioSidebar
+              activeTab={activeTab}
+              onChangeTab={setActiveTab}
               design={design}
               templates={allTemplates}
               backdropMode={backdropMode}
+              selectedElementUid={selectedElementUid}
               onUpdateField={handleUpdateField}
+              onUpdateStyle={handleUpdateStyle}
+              onApplyColorPreset={handleApplyColorPreset}
               onSelectTemplate={handleSelectTemplate}
               onUploadTemplate={handleUploadTemplate}
               onRemoveCustomTemplate={handleRemoveCustomTemplate}
               onChangeBackdropMode={setBackdropMode}
               onReset={handleReset}
+              onAddElement={handleAddElement}
+              onSelectElement={setSelectedElementUid}
+              onUpdateElement={handleUpdateElement}
+              onDeleteElement={handleDeleteElement}
             />
           </div>
 
-          {/* Right Column: Live E-Vite Preview & Actions */}
-          <div className="lg:col-span-6">
-            <div className="iqc-stage-bg flex h-full flex-col items-center justify-center rounded-[24px] border border-[var(--iqc-border)] px-5 py-5 sm:px-6 sm:py-6">
-              {/* Live 5:7 Portrait E-Vite Canvas (Customer artwork stays independent of app palette) */}
+          {/* Right Column: Studio Toolbar + Live Canvas + Checkout/Download */}
+          <div className="lg:sticky lg:top-20 lg:col-span-6">
+            <div className="iqc-stage-bg flex flex-col items-center rounded-[24px] border border-[var(--iqc-border)] px-4 py-4 sm:px-6 sm:py-5">
+              {/* Studio Toolbar above Canvas: Undo / Redo + Ratio Indicator */}
+              <div className="mb-4 flex w-full max-w-[420px] items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={undo}
+                    disabled={!canUndo}
+                    aria-label="Undo last change"
+                    title="Undo (Ctrl+Z)"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-[var(--iqc-border)] bg-[var(--iqc-surface)] px-3 text-[13px] font-medium text-[var(--iqc-text)] transition-[border-color,opacity] duration-150 hover:border-[var(--iqc-accent)] disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    <Undo2 className="h-4 w-4" />
+                    Undo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={redo}
+                    disabled={!canRedo}
+                    aria-label="Redo last change"
+                    title="Redo (Ctrl+Y)"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-[var(--iqc-border)] bg-[var(--iqc-surface)] px-3 text-[13px] font-medium text-[var(--iqc-text)] transition-[border-color,opacity] duration-150 hover:border-[var(--iqc-accent)] disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    <Redo2 className="h-4 w-4" />
+                    Redo
+                  </button>
+                </div>
+
+                <span className="rounded-[10px] border border-[var(--iqc-divider)] bg-[var(--iqc-surface)]/80 px-3 py-2 text-[12px] font-medium text-[var(--iqc-text-muted)]">
+                  {design.styleConfig.aspectRatio === '9:16'
+                    ? '9:16 Story'
+                    : '5:7 Invite'}
+                </span>
+              </div>
+
+              {/* Live E-Vite Canvas */}
               <EvitePreviewCard
                 ref={cardRef}
                 design={design}
                 template={activeTemplate}
                 backdropMode={backdropMode}
+                selectedElementUid={selectedElementUid}
+                isExporting={isDownloading}
+                onSelectElement={handleSelectElementFromCanvas}
+                onMoveElement={handleMoveElement}
               />
 
               {/* Checkout, Verification Loader, or Download Action Area */}
-              <div className="mt-5 flex w-full max-w-[356px] flex-col gap-2.5">
+              <div className="mt-5 flex w-full max-w-[376px] flex-col gap-2.5">
                 {isVerifyingPayment ? (
                   <div
                     role="status"
@@ -526,6 +799,13 @@ export default function App() {
           </div>
         </div>
       </main>
+
+      {/* Admin Template Uploader Modal (accessible via /admin or header Admin button) */}
+      <AdminUploaderModal
+        isOpen={isAdminOpen}
+        onClose={handleCloseAdmin}
+        onTemplateUploaded={handleAdminTemplateUploaded}
+      />
     </div>
   );
 }

@@ -1,0 +1,198 @@
+import { RotateCcw } from 'lucide-react';
+import type {
+  EviteDesign,
+  StudioStyleConfig,
+  TextLayoutPreset,
+} from '../../types/evite';
+
+interface DetailsTabProps {
+  design: EviteDesign;
+  onUpdateField: <K extends keyof EviteDesign>(
+    field: K,
+    value: EviteDesign[K],
+    options?: { coalesce?: boolean }
+  ) => void;
+  onUpdateStyle: <K extends keyof StudioStyleConfig>(
+    key: K,
+    value: StudioStyleConfig[K],
+    options?: { coalesce?: boolean }
+  ) => void;
+  onReset: () => void;
+}
+
+const LAYOUT_PRESETS: {
+  id: TextLayoutPreset;
+  label: string;
+  description: string;
+}[] = [
+  {
+    id: 'classic',
+    label: 'Classic Centered',
+    description: 'Traditional centered hierarchy',
+  },
+  {
+    id: 'editorial-split',
+    label: 'Editorial Split',
+    description: '2-column date & location',
+  },
+  {
+    id: 'modern-left',
+    label: 'Modern Left',
+    description: 'Crisp flush-left magazine grid',
+  },
+  {
+    id: 'arched-header',
+    label: 'Arched Header',
+    description: 'Curved SVG title arc',
+  },
+  {
+    id: 'ticket',
+    label: 'Ticket / Pass',
+    description: 'Boarding-pass stub & divider',
+  },
+];
+
+export function DetailsTab({
+  design,
+  onUpdateField,
+  onUpdateStyle,
+  onReset,
+}: DetailsTabProps) {
+  return (
+    <div className="space-y-5">
+      {/* Event Input Fields */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-[14px] font-semibold text-[var(--iqc-text)]">
+            Event copy
+          </h2>
+          <button
+            type="button"
+            onClick={onReset}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] px-2 text-[13px] font-medium text-[var(--iqc-text-muted)] transition-colors duration-150 hover:text-[var(--iqc-accent-text)]"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Reset sample text
+          </button>
+        </div>
+
+        <div>
+          <label
+            htmlFor="evite-title"
+            className="mb-1 block text-[14px] font-medium text-[var(--iqc-text)]"
+          >
+            Event title
+          </label>
+          <input
+            id="evite-title"
+            type="text"
+            value={design.title}
+            onChange={(e) =>
+              onUpdateField('title', e.target.value, { coalesce: true })
+            }
+            placeholder="Sarah's 30th Birthday"
+            maxLength={80}
+            className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3.5 py-2 text-[15px] text-[var(--iqc-text)] placeholder:text-[var(--iqc-text-placeholder)] transition-[border-color] duration-200 hover:border-[var(--iqc-accent)]"
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor="evite-datetime"
+            className="mb-1 block text-[14px] font-medium text-[var(--iqc-text)]"
+          >
+            Date and time
+          </label>
+          <input
+            id="evite-datetime"
+            type="text"
+            value={design.dateTime}
+            onChange={(e) =>
+              onUpdateField('dateTime', e.target.value, { coalesce: true })
+            }
+            placeholder="Saturday, October 24 at 7:00 PM"
+            maxLength={90}
+            className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3.5 py-2 text-[15px] text-[var(--iqc-text)] placeholder:text-[var(--iqc-text-placeholder)] transition-[border-color] duration-200 hover:border-[var(--iqc-accent)]"
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor="evite-location"
+            className="mb-1 block text-[14px] font-medium text-[var(--iqc-text)]"
+          >
+            Location or address
+          </label>
+          <input
+            id="evite-location"
+            type="text"
+            value={design.location}
+            onChange={(e) =>
+              onUpdateField('location', e.target.value, { coalesce: true })
+            }
+            placeholder="The Garden Conservatory, 123 Main St"
+            maxLength={120}
+            className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3.5 py-2 text-[15px] text-[var(--iqc-text)] placeholder:text-[var(--iqc-text-placeholder)] transition-[border-color] duration-200 hover:border-[var(--iqc-accent)]"
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor="evite-details"
+            className="mb-1 block text-[14px] font-medium text-[var(--iqc-text)]"
+          >
+            Additional details or RSVP note
+          </label>
+          <textarea
+            id="evite-details"
+            rows={2}
+            value={design.details}
+            onChange={(e) =>
+              onUpdateField('details', e.target.value, { coalesce: true })
+            }
+            placeholder="RSVP to 555-0199 by Oct 10"
+            maxLength={180}
+            className="min-h-[64px] w-full resize-none rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3.5 py-2 text-[15px] text-[var(--iqc-text)] placeholder:text-[var(--iqc-text-placeholder)] transition-[border-color] duration-200 hover:border-[var(--iqc-accent)]"
+          />
+        </div>
+      </div>
+
+      {/* Text Layout Presets */}
+      <div className="border-t border-[var(--iqc-divider)] pt-4">
+        <span className="mb-2 block text-[14px] font-semibold text-[var(--iqc-text)]">
+          Text layout preset
+        </span>
+        <div
+          role="radiogroup"
+          aria-label="Text layout preset"
+          className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+        >
+          {LAYOUT_PRESETS.map((preset) => {
+            const active = design.styleConfig.layoutPreset === preset.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => onUpdateStyle('layoutPreset', preset.id)}
+                className={`flex min-h-[48px] flex-col justify-center rounded-[10px] border px-3.5 py-2 text-left transition-[background-color,border-color] duration-150 ${
+                  active
+                    ? 'border-[var(--iqc-accent)] bg-[var(--iqc-gold-bg)] text-[var(--iqc-text)]'
+                    : 'border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] text-[var(--iqc-text-muted)] hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)]'
+                }`}
+              >
+                <span className="text-[13px] font-semibold text-[var(--iqc-text)]">
+                  {preset.label}
+                </span>
+                <span className="text-[12px] text-[var(--iqc-text-muted)]">
+                  {preset.description}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}

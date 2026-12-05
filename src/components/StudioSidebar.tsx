@@ -1,0 +1,189 @@
+import { FileText, Image, Palette, Sparkles, Type } from 'lucide-react';
+import type {
+  ColorThemePreset,
+  EviteDesign,
+  EviteTemplate,
+  PlacedElement,
+  StudioStyleConfig,
+  TextBackdropMode,
+} from '../types/evite';
+import { TemplatesTab } from './tabs/TemplatesTab';
+import { DetailsTab } from './tabs/DetailsTab';
+import { TypographyTab } from './tabs/TypographyTab';
+import { ColorFrameTab } from './tabs/ColorFrameTab';
+import { ElementsTab } from './tabs/ElementsTab';
+
+export type StudioTabId =
+  | 'templates'
+  | 'details'
+  | 'typography'
+  | 'colors'
+  | 'elements';
+
+interface StudioSidebarProps {
+  activeTab: StudioTabId;
+  onChangeTab: (tab: StudioTabId) => void;
+  design: EviteDesign;
+  templates: EviteTemplate[];
+  backdropMode: TextBackdropMode;
+  selectedElementUid: string | null;
+  onUpdateField: <K extends keyof EviteDesign>(
+    field: K,
+    value: EviteDesign[K],
+    options?: { coalesce?: boolean }
+  ) => void;
+  onUpdateStyle: <K extends keyof StudioStyleConfig>(
+    key: K,
+    value: StudioStyleConfig[K],
+    options?: { coalesce?: boolean }
+  ) => void;
+  onApplyColorPreset: (preset: ColorThemePreset) => void;
+  onSelectTemplate: (templateId: string) => void;
+  onUploadTemplate: (file: File) => void;
+  onRemoveCustomTemplate: (templateId: string) => void;
+  onChangeBackdropMode: (mode: TextBackdropMode) => void;
+  onReset: () => void;
+  onAddElement: (stickerId: string) => void;
+  onSelectElement: (uid: string | null) => void;
+  onUpdateElement: (
+    uid: string,
+    patch: Partial<PlacedElement>,
+    options?: { coalesce?: boolean }
+  ) => void;
+  onDeleteElement: (uid: string) => void;
+}
+
+const STUDIO_TABS: {
+  id: StudioTabId;
+  shortLabel: string;
+  fullLabel: string;
+  icon: typeof Image;
+}[] = [
+  { id: 'templates', shortLabel: 'Templates', fullLabel: 'Templates & Canvas', icon: Image },
+  { id: 'details', shortLabel: 'Details', fullLabel: 'Event Details & Layouts', icon: FileText },
+  { id: 'typography', shortLabel: 'Type', fullLabel: 'Typography', icon: Type },
+  { id: 'colors', shortLabel: 'Colors', fullLabel: 'Color Wheel & Frame', icon: Palette },
+  { id: 'elements', shortLabel: 'Elements', fullLabel: 'Elements & Stickers', icon: Sparkles },
+];
+
+export function StudioSidebar({
+  activeTab,
+  onChangeTab,
+  design,
+  templates,
+  backdropMode,
+  selectedElementUid,
+  onUpdateField,
+  onUpdateStyle,
+  onApplyColorPreset,
+  onSelectTemplate,
+  onUploadTemplate,
+  onRemoveCustomTemplate,
+  onChangeBackdropMode,
+  onReset,
+  onAddElement,
+  onSelectElement,
+  onUpdateElement,
+  onDeleteElement,
+}: StudioSidebarProps) {
+  const currentTabMeta =
+    STUDIO_TABS.find((t) => t.id === activeTab) ?? STUDIO_TABS[0];
+
+  return (
+    <div className="flex flex-col rounded-[24px] border border-[var(--iqc-border)] bg-[var(--iqc-surface)] shadow-[var(--iqc-shadow-panel)]">
+      {/* 5-Tab Bar */}
+      <div
+        role="tablist"
+        aria-label="Design studio sections"
+        className="grid grid-cols-5 gap-1 border-b border-[var(--iqc-divider)] p-2"
+      >
+        {STUDIO_TABS.map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              id={`tab-${tab.id}`}
+              aria-selected={active}
+              aria-controls={`panel-${tab.id}`}
+              onClick={() => onChangeTab(tab.id)}
+              className={`flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-[12px] px-1 py-1.5 text-[12px] font-semibold transition-[background-color,color] duration-150 ${
+                active
+                  ? 'bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                  : 'text-[var(--iqc-text-muted)] hover:bg-[var(--iqc-surface-elevated)] hover:text-[var(--iqc-text)]'
+              }`}
+            >
+              <Icon className="h-4 w-4 shrink-0" />
+              <span className="truncate">{tab.shortLabel}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Active Tab Panel */}
+      <div
+        role="tabpanel"
+        id={`panel-${activeTab}`}
+        aria-labelledby={`tab-${activeTab}`}
+        className="p-4 sm:p-5"
+      >
+        <div className="mb-4">
+          <h1 className="font-iqc-display text-[22px] font-semibold leading-tight tracking-[-0.015em] text-[var(--iqc-text)]">
+            {currentTabMeta.fullLabel}
+          </h1>
+        </div>
+
+        {activeTab === 'templates' && (
+          <TemplatesTab
+            design={design}
+            templates={templates}
+            onSelectTemplate={onSelectTemplate}
+            onUploadTemplate={onUploadTemplate}
+            onRemoveCustomTemplate={onRemoveCustomTemplate}
+            onUpdateStyle={onUpdateStyle}
+          />
+        )}
+
+        {activeTab === 'details' && (
+          <DetailsTab
+            design={design}
+            onUpdateField={onUpdateField}
+            onUpdateStyle={onUpdateStyle}
+            onReset={onReset}
+          />
+        )}
+
+        {activeTab === 'typography' && (
+          <TypographyTab
+            design={design}
+            backdropMode={backdropMode}
+            onUpdateField={onUpdateField}
+            onUpdateStyle={onUpdateStyle}
+            onChangeBackdropMode={onChangeBackdropMode}
+          />
+        )}
+
+        {activeTab === 'colors' && (
+          <ColorFrameTab
+            design={design}
+            onUpdateStyle={onUpdateStyle}
+            onApplyColorPreset={onApplyColorPreset}
+          />
+        )}
+
+        {activeTab === 'elements' && (
+          <ElementsTab
+            elements={design.styleConfig.elements}
+            selectedElementUid={selectedElementUid}
+            onAddElement={onAddElement}
+            onSelectElement={onSelectElement}
+            onUpdateElement={onUpdateElement}
+            onDeleteElement={onDeleteElement}
+          />
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,39 +1,112 @@
 export type FontStyle =
   | 'serif'
-  | 'sans'
-  | 'script'
   | 'cormorant'
-  | 'cinzel'
-  | 'abril'
-  | 'fraunces'
   | 'libre-baskerville'
-  | 'bodoni'
   | 'lora'
+  | 'sans'
+  | 'montserrat'
+  | 'josefin-sans'
+  | 'quicksand'
+  | 'script'
   | 'alex-brush'
   | 'allura'
   | 'dancing-script'
+  | 'pinyon-script'
+  | 'cinzel'
+  | 'abril'
+  | 'fraunces'
+  | 'bodoni'
   | 'parisienne'
   | 'sacramento'
-  | 'pinyon-script'
-  | 'caveat'
-  | 'montserrat'
-  | 'josefin-sans'
-  | 'quicksand';
+  | 'caveat';
+
+export type FontCategory = 'Serif' | 'Modern Sans' | 'Script' | 'Display';
+
+export type TemplateCategory =
+  | 'Holidays'
+  | 'Weddings & Bridal'
+  | 'Birthdays'
+  | 'Baby Showers'
+  | 'Dinner & Cocktail'
+  | 'Minimalist';
+
+export type AspectRatioMode = '5:7' | '9:16';
+
+export type TextLayoutPreset =
+  | 'classic'
+  | 'editorial-split'
+  | 'modern-left'
+  | 'arched-header'
+  | 'ticket';
+
+export type TextEffectMode = 'none' | 'gold' | 'shadow';
+
+export type BorderFrameStyle = 'none' | 'solid' | 'double' | 'corners';
 
 export type TextBackdropMode = 'auto' | 'soft' | 'none';
+
+export type StickerCategory =
+  | 'Dividers'
+  | 'Badges & Stamps'
+  | 'Frames'
+  | 'Celebration Icons';
+
+export interface PlacedElement {
+  uid: string;
+  stickerId: string;
+  /** Percentage from left edge of canvas (0-100) */
+  x: number;
+  /** Percentage from top edge of canvas (0-100) */
+  y: number;
+  /** Scale multiplier (0.4 - 2.4) */
+  scale: number;
+  /** Degrees (-180 to 180) */
+  rotation: number;
+  color: string;
+  /** Opacity (0.1 - 1) */
+  opacity: number;
+}
+
+export interface StudioStyleConfig {
+  aspectRatio: AspectRatioMode;
+  /** Background dark overlay dimmer (0 - 50 %) */
+  bgDimmer: number;
+  layoutPreset: TextLayoutPreset;
+  bodyFontStyle: FontStyle;
+  /** Title scale percentage (70 - 150) */
+  titleSize: number;
+  /** Body scale percentage (80 - 130) */
+  bodySize: number;
+  /** Letter spacing in em (-0.04 to 0.2) */
+  letterSpacing: number;
+  /** Line height multiplier (1.1 to 2.0) */
+  lineHeight: number;
+  /** Vertical text offset in px (-80 to 80) */
+  verticalOffset: number;
+  textEffect: TextEffectMode;
+  headlineColor: string;
+  bodyColor: string;
+  accentColor: string;
+  borderFrame: BorderFrameStyle;
+  elements: PlacedElement[];
+}
 
 export interface EviteTemplate {
   id: string;
   name: string;
+  category: TemplateCategory;
   imageUrl: string;
   defaultTextColor: string;
+  defaultFontStyle?: FontStyle;
+  defaultLayout?: TextLayoutPreset;
   recommendedBackdrop: TextBackdropMode;
   isCustom?: boolean;
+  fromSupabase?: boolean;
 }
 
 /**
- * Core persistence model designed to map 1:1 to a Supabase table row
- * or Cloud Firestore document, and to be verified by a Stripe webhook.
+ * Core persistence model mapped to `public.evites` in Supabase
+ * and verified by the Netlify Stripe webhook.
  */
 export interface EviteDesign {
   id: string;
@@ -45,6 +118,7 @@ export interface EviteDesign {
   fontStyle: FontStyle;
   textColor: string;
   isPaid: boolean;
+  styleConfig: StudioStyleConfig;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -52,7 +126,7 @@ export interface EviteDesign {
 export interface FontStyleOption {
   id: FontStyle;
   label: string;
-  category: 'Classic Serif' | 'Calligraphy & Script' | 'Luxury & Vintage' | 'Modern Sans';
+  category: FontCategory;
   googleFamily: string;
   titleFontFamily: string;
   bodyFontFamily: string;
@@ -64,4 +138,12 @@ export interface FontStyleOption {
 export interface ColorSwatch {
   label: string;
   value: string;
+}
+
+export interface ColorThemePreset {
+  id: string;
+  label: string;
+  headlineColor: string;
+  bodyColor: string;
+  accentColor: string;
 }

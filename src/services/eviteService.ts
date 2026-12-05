@@ -1,5 +1,5 @@
-import type { EviteDesign, FontStyle } from '../types/evite';
-import { FONT_STYLE_OPTIONS } from '../data/templates';
+import type { EviteDesign, FontStyle, StudioStyleConfig } from '../types/evite';
+import { createDefaultStyleConfig, FONT_STYLE_OPTIONS } from '../data/templates';
 import { supabase } from '../lib/supabase';
 
 const STORAGE_KEY_PREFIX = 'iqc_evite_';
@@ -14,6 +14,7 @@ interface EviteRow {
   font_style: string;
   text_color: string;
   is_paid: boolean;
+  style_config?: Partial<StudioStyleConfig> | null;
   created_at: string;
   updated_at: string;
 }
@@ -32,7 +33,23 @@ export function generateEviteId(): string {
   return Math.random().toString(36).slice(2, 10);
 }
 
-function toEditableFields(design: EviteDesign) {
+function mergeStyleConfig(
+  raw: Partial<StudioStyleConfig> | null | undefined,
+  fallbackColor: string,
+  fallbackFont: FontStyle
+): StudioStyleConfig {
+  const base = createDefaultStyleConfig(fallbackColor);
+  if (!raw || typeof raw !== 'object') {
+    return { ...base, bodyFontStyle: fallbackFont };
+  }
+  return {
+    ...base,
+    ...raw,
+    elements: Array.isArray(raw.elements) ? raw.elements : [],
+  };
+}
+
+function toCoreEditableFields(design: EviteDesign) {
   return {
     template_id: design.templateId,
     title: design.title,
@@ -60,6 +77,7 @@ function fromRow(row: EviteRow): EviteDesign {
     fontStyle: validFont,
     textColor: row.text_color,
     isPaid: row.is_paid === true,
+    styleConfig: mergeStyleConfig(row.style_config, row.text_color, validFont),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -81,19 +99,35 @@ function getLocal(id: string): EviteDesign | null {
   try {
     const raw = window.localStorage.getItem(`${STORAGE_KEY_PREFIX}${id}`);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as EviteDesign;
-    return { ...parsed, isPaid: false };
+    const parsed = JSON.parse(raw) as Partial<EviteDesign>;
+    const textColor = parsed.textColor || '#1B3B2B';
+    const fontStyle = (parsed.fontStyle as FontStyle) || 'serif';
+    return {
+      id: parsed.id || id,
+      templateId: parsed.templateId || 'invite-bg',
+      title: parsed.title ?? '',
+      dateTime: parsed.dateTime ?? '',
+      location: parsed.location ?? '',
+      details: parsed.details ?? '',
+      fontStyle,
+      textColor,
+      isPaid: false,
+      styleConfig: mergeStyleConfig(parsed.styleConfig, textColor, fontStyle),
+      createdAt: parsed.createdAt,
+      updatedAt: parsed.updatedAt,
+    };
   } catch {
     return null;
   }
 }
 
 /**
- * Automatically syncs with Supabase (`public.evites`) when VITE_SUPABASE_URL
- * and VITE_SUPABASE_ANON_KEY are configured, and falls back to localStorage.
+ * Automatically syncs with Supabase (`public.evites`) when configured,
+ * falling back cleanly to localStorage.
  *
- * IMPORTANT: `save()` never overwrites `is_paid` on an existing row.
- * Only the server-side Stripe webhook (using SUPABASE_SERVICE_ROLE_KEY) sets `is_paid = true`.
+ * IMPORTANT:
+ * - `save()` never overwrites `is_paid` on an existing row.
+ * - `checkIsPaid()` strictly queries Supabase `select('is_paid').eq('id', id).single()`.
  */
 export const eviteService: EviteRepository = {
   async getRemoteById(id: string): Promise<EviteDesign | null> {
@@ -135,36 +169,58 @@ export const eviteService: EviteRepository = {
     const now = new Date().toISOString();
     const next: EviteDesign = {
       ...design,
+      textColor: design.styleConfig.headlineColor,
       createdAt: design.createdAt ?? now,
       updatedAt: now,
     };
     saveLocal(next);
 
     if (supabase) {
-      // Never touch `is_paid` if the invite is already paid
+      const coreFields = toCoreEditableFields(next);
+      const extendedFields = { ...coreFields, style_config: next.styleConfig };
+
       if (next.isPaid) {
-        await supabase
+        const { error } = await supabase
           .from('evites')
-          .update(toEditableFields(next))
+          .update(extendedFields)
           .eq('id', next.id);
+        if (error) {
+          await supabase.from('evites').update(coreFields).eq('id', next.id);
+        }
         return next;
       }
 
       // First try updating only editable fields on an existing row (without sending `is_paid`)
-      const { data: updatedRows, error: updateError } = await supabase
+      let updateRes = await supabase
         .from('evites')
-        .update(toEditableFields(next))
+        .update(extendedFields)
         .eq('id', next.id)
         .select('id');
 
+      if (updateRes.error) {
+        updateRes = await supabase
+          .from('evites')
+          .update(coreFields)
+          .eq('id', next.id)
+          .select('id');
+      }
+
       // Only insert with `is_paid: false` if no row exists yet
-      if (!updateError && (!updatedRows || updatedRows.length === 0)) {
-        await supabase.from('evites').insert({
+      if (!updateRes.error && (!updateRes.data || updateRes.data.length === 0)) {
+        const insertRes = await supabase.from('evites').insert({
           id: next.id,
-          ...toEditableFields(next),
+          ...extendedFields,
           is_paid: false,
           created_at: next.createdAt,
         });
+        if (insertRes.error) {
+          await supabase.from('evites').insert({
+            id: next.id,
+            ...coreFields,
+            is_paid: false,
+            created_at: next.createdAt,
+          });
+        }
       }
     }
 

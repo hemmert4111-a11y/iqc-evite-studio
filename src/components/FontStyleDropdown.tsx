@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, Search } from 'lucide-react';
-import type { FontStyle, FontStyleOption } from '../types/evite';
+import type { FontCategory, FontStyle, FontStyleOption } from '../types/evite';
 import { FONT_STYLE_OPTIONS, getFontStyleOption } from '../data/templates';
 import { loadFontOnDemand, loadFontsBatch } from '../services/fontLoader';
 
@@ -8,16 +8,22 @@ interface FontStyleDropdownProps {
   id?: string;
   value: FontStyle;
   onChange: (fontStyle: FontStyle) => void;
+  openDirection?: 'up' | 'down';
 }
 
-const CATEGORY_ORDER: FontStyleOption['category'][] = [
-  'Classic Serif',
-  'Calligraphy & Script',
-  'Luxury & Vintage',
+const CATEGORY_ORDER: FontCategory[] = [
+  'Serif',
   'Modern Sans',
+  'Script',
+  'Display',
 ];
 
-export function FontStyleDropdown({ id, value, onChange }: FontStyleDropdownProps) {
+export function FontStyleDropdown({
+  id,
+  value,
+  onChange,
+  openDirection = 'down',
+}: FontStyleDropdownProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
   const containerRef = useRef<HTMLDivElement>(null);
@@ -102,7 +108,7 @@ export function FontStyleDropdown({ id, value, onChange }: FontStyleDropdownProp
           >
             {selected.label}
           </span>
-          <span className="shrink-0 text-[13px] text-[var(--iqc-text-muted)]">
+          <span className="shrink-0 text-[12px] text-[var(--iqc-text-muted)]">
             {selected.category}
           </span>
         </div>
@@ -117,9 +123,10 @@ export function FontStyleDropdown({ id, value, onChange }: FontStyleDropdownProp
         <div
           role="listbox"
           aria-label="Choose e-vite font style"
-          className="absolute bottom-full left-0 right-0 z-40 mb-2 overflow-hidden rounded-[16px] border border-[var(--iqc-border)] bg-[var(--iqc-surface-elevated)] shadow-[var(--iqc-shadow-panel)]"
+          className={`absolute left-0 right-0 z-40 overflow-hidden rounded-[16px] border border-[var(--iqc-border)] bg-[var(--iqc-surface-elevated)] shadow-[var(--iqc-shadow-panel)] ${
+            openDirection === 'up' ? 'bottom-full mb-2' : 'top-full mt-2'
+          }`}
         >
-          {/* Quick Filter Input */}
           <div className="border-b border-[var(--iqc-divider)] p-2.5">
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--iqc-text-muted)]" />
@@ -128,15 +135,14 @@ export function FontStyleDropdown({ id, value, onChange }: FontStyleDropdownProp
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search 20 e-vite fonts..."
+                placeholder="Search 16 curated fonts..."
                 aria-label="Search e-vite fonts"
                 className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)] py-2 pl-9 pr-3 text-[14px] text-[var(--iqc-text)] placeholder:text-[var(--iqc-text-placeholder)]"
               />
             </div>
           </div>
 
-          {/* Scrollable Live-Preview Font List */}
-          <div className="max-h-[280px] overflow-y-auto py-1.5">
+          <div className="max-h-[260px] overflow-y-auto py-1.5">
             {filteredByCategory.length === 0 ? (
               <p className="px-4 py-6 text-center text-[13px] text-[var(--iqc-text-muted)]">
                 No fonts match "{query}".

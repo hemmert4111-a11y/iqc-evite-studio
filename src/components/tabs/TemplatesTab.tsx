@@ -1,0 +1,251 @@
+import { useRef, useState } from 'react';
+import { Check, ImagePlus, RectangleVertical, Smartphone, X } from 'lucide-react';
+import type {
+  AspectRatioMode,
+  EviteDesign,
+  EviteTemplate,
+  StudioStyleConfig,
+  TemplateCategory,
+} from '../../types/evite';
+import { TEMPLATE_CATEGORIES } from '../../data/templates';
+
+interface TemplatesTabProps {
+  design: EviteDesign;
+  templates: EviteTemplate[];
+  onSelectTemplate: (templateId: string) => void;
+  onUploadTemplate: (file: File) => void;
+  onRemoveCustomTemplate: (templateId: string) => void;
+  onUpdateStyle: <K extends keyof StudioStyleConfig>(
+    key: K,
+    value: StudioStyleConfig[K],
+    options?: { coalesce?: boolean }
+  ) => void;
+}
+
+export function TemplatesTab({
+  design,
+  templates,
+  onSelectTemplate,
+  onUploadTemplate,
+  onRemoveCustomTemplate,
+  onUpdateStyle,
+}: TemplatesTabProps) {
+  const [selectedCategory, setSelectedCategory] = useState<'All' | TemplateCategory>('All');
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const filteredTemplates =
+    selectedCategory === 'All'
+      ? templates
+      : templates.filter((t) => t.category === selectedCategory || t.isCustom);
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      onUploadTemplate(file);
+      e.target.value = '';
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Category Filter & Upload */}
+      <div className="space-y-3">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex-1">
+            <label
+              htmlFor="template-category-filter"
+              className="mb-1 block text-[13px] font-medium text-[var(--iqc-text-muted)]"
+            >
+              Template category
+            </label>
+            <select
+              id="template-category-filter"
+              value={selectedCategory}
+              onChange={(e) =>
+                setSelectedCategory(e.target.value as 'All' | TemplateCategory)
+              }
+              className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3 py-2 text-[14px] font-medium text-[var(--iqc-text)] transition-[border-color] duration-200 hover:border-[var(--iqc-accent)]"
+            >
+              <option value="All">All Categories ({templates.length})</option>
+              {TEMPLATE_CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="sm:self-end">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3.5 py-2 text-[13px] font-medium text-[var(--iqc-text)] transition-[border-color,background-color] duration-200 hover:border-[var(--iqc-accent)] hover:bg-[var(--iqc-surface-elevated)] sm:w-auto"
+            >
+              <ImagePlus className="h-4 w-4 text-[var(--iqc-accent-text)]" />
+              Upload My Own Background
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              onChange={handleFileChange}
+              className="sr-only"
+              aria-label="Upload my own background image"
+            />
+          </div>
+        </div>
+
+        {/* Template Grid */}
+        {filteredTemplates.length === 0 ? (
+          <div className="rounded-[12px] border border-dashed border-[var(--iqc-border)] bg-[var(--iqc-input-bg)]/50 px-4 py-6 text-center text-[13px] text-[var(--iqc-text-muted)]">
+            No templates in {selectedCategory} yet. Upload your own background or switch categories.
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+            {filteredTemplates.map((tpl) => {
+              const isSelected = design.templateId === tpl.id;
+              return (
+                <div
+                  key={tpl.id}
+                  className={`group relative flex flex-col items-start rounded-[12px] p-1.5 text-left transition-[border-color,box-shadow,background-color] duration-200 ${
+                    isSelected
+                      ? 'bg-[var(--iqc-gold-bg)] ring-2 ring-[var(--iqc-accent)]'
+                      : 'bg-[var(--iqc-input-bg)] ring-1 ring-[var(--iqc-border)] hover:ring-[var(--iqc-accent)]'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => onSelectTemplate(tpl.id)}
+                    className="flex min-h-[44px] w-full flex-col items-start rounded-[10px] text-left"
+                  >
+                    <div className="relative aspect-[5/7] w-full overflow-hidden rounded-[8px] bg-[var(--iqc-surface-stage)]">
+                      <img
+                        src={tpl.imageUrl}
+                        alt={tpl.name}
+                        crossOrigin="anonymous"
+                        className="h-full w-full object-cover transition-transform duration-200 ease-out group-hover:scale-[1.03]"
+                        draggable={false}
+                      />
+                      {isSelected && (
+                        <span className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)] shadow-sm">
+                          <Check className="h-3 w-3 stroke-[2.75]" />
+                        </span>
+                      )}
+                    </div>
+                    <span className="mt-1.5 w-full truncate px-0.5 text-[13px] font-medium text-[var(--iqc-text)]">
+                      {tpl.name}
+                    </span>
+                    <span className="w-full truncate px-0.5 text-[12px] text-[var(--iqc-text-muted)]">
+                      {tpl.category}
+                    </span>
+                  </button>
+
+                  {tpl.isCustom && (
+                    <button
+                      type="button"
+                      aria-label={`Remove ${tpl.name}`}
+                      title="Remove uploaded background"
+                      onClick={() => onRemoveCustomTemplate(tpl.id)}
+                      className="absolute left-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-[var(--iqc-navy)]/85 text-[var(--iqc-cream)] transition-colors duration-150 hover:bg-[var(--iqc-oxblood)]"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Canvas Controls: Aspect Ratio & Background Dimmer */}
+      <div className="space-y-4 border-t border-[var(--iqc-divider)] pt-4">
+        <div>
+          <span className="mb-1.5 block text-[14px] font-medium text-[var(--iqc-text)]">
+            Canvas aspect ratio
+          </span>
+          <div
+            role="radiogroup"
+            aria-label="Canvas aspect ratio"
+            className="grid grid-cols-2 gap-2"
+          >
+            {(
+              [
+                {
+                  id: '5:7',
+                  label: '5:7 Invite',
+                  sub: 'Classic card',
+                  icon: RectangleVertical,
+                },
+                {
+                  id: '9:16',
+                  label: '9:16 Story',
+                  sub: 'Text / Social',
+                  icon: Smartphone,
+                },
+              ] as const
+            ).map((opt) => {
+              const Icon = opt.icon;
+              const active = design.styleConfig.aspectRatio === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => onUpdateStyle('aspectRatio', opt.id as AspectRatioMode)}
+                  className={`flex min-h-[48px] items-center gap-2.5 rounded-[10px] border px-3 py-2 text-left transition-[background-color,border-color] duration-150 ${
+                    active
+                      ? 'border-[var(--iqc-accent)] bg-[var(--iqc-gold-bg)] text-[var(--iqc-text)]'
+                      : 'border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] text-[var(--iqc-text-muted)] hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)]'
+                  }`}
+                >
+                  <Icon
+                    className={`h-4.5 w-4.5 shrink-0 ${
+                      active ? 'text-[var(--iqc-accent-text)]' : 'text-[var(--iqc-text-muted)]'
+                    }`}
+                  />
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-semibold leading-tight text-[var(--iqc-text)]">
+                      {opt.label}
+                    </div>
+                    <div className="text-[12px] text-[var(--iqc-text-muted)]">{opt.sub}</div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div>
+          <div className="mb-1.5 flex items-center justify-between">
+            <label
+              htmlFor="bg-dimmer-slider"
+              className="text-[14px] font-medium text-[var(--iqc-text)]"
+            >
+              Background dimmer / overlay
+            </label>
+            <span className="tabular-nums text-[13px] font-medium text-[var(--iqc-accent-text)]">
+              {design.styleConfig.bgDimmer}%
+            </span>
+          </div>
+          <input
+            id="bg-dimmer-slider"
+            type="range"
+            min={0}
+            max={50}
+            step={1}
+            value={design.styleConfig.bgDimmer}
+            onChange={(e) =>
+              onUpdateStyle('bgDimmer', Number(e.target.value), { coalesce: true })
+            }
+            className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
+          />
+          <p className="mt-1 text-[12px] text-[var(--iqc-text-muted)]">
+            Softly darkens busy photos so light invitation typography stands out.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
