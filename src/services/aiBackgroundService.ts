@@ -76,7 +76,7 @@ export interface GenerateBackgroundResponse {
 export async function generateAiBackground(
   req: GenerateBackgroundRequest
 ): Promise<GenerateBackgroundResponse> {
-  const response = await fetch('/.netlify/functions/generate-background', {
+  const response = await fetch('/.netlify/functions/create-ai-bg', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(req),
@@ -102,6 +102,6 @@ export async function generateAiBackground(
   }
 
   throw new Error(
-    `AI Background endpoint (/.netlify/functions/generate-background) returned HTTP ${response.status}. Deploy to Netlify or run with \`netlify dev\` and set GEMINI_API_KEY.`
+    `AI Background endpoint (/.netlify/functions/create-ai-bg) returned HTTP ${response.status}. Deploy to Netlify or run with \`netlify dev\` and set GEMINI_API_KEY.`
   );
 }

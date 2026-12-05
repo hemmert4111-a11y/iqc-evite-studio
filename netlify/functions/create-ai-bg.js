@@ -61,7 +61,7 @@ async function callGeminiImageApi(apiKey, prompt, aspectRatio) {
       // Keep raw response text if not JSON
     }
     console.error(
-      `[generate-background] Gemini API error (${response.status}):`,
+      `[create-ai-bg] Gemini API error (${response.status}):`,
       parsedMessage
     );
     const apiErr = new Error(`Gemini API error (${response.status}): ${parsedMessage}`);
@@ -74,7 +74,7 @@ async function callGeminiImageApi(apiKey, prompt, aspectRatio) {
   const imagePart = parts.find((part) => part?.inlineData?.data);
 
   if (!imagePart?.inlineData?.data) {
-    console.error('[generate-background] Gemini response missing inlineData image:', JSON.stringify(data).slice(0, 400));
+    console.error('[create-ai-bg] Gemini response missing inlineData image:', JSON.stringify(data).slice(0, 400));
     throw new Error('Gemini API did not return an image. Please try a different motif.');
   }
 
@@ -95,7 +95,7 @@ export const handler = async (event) => {
 
   const apiKey = process.env.GEMINI_API_KEY || process.env.IMAGE_GEN_API_KEY;
   if (!apiKey) {
-    console.error('[generate-background] Missing GEMINI_API_KEY environment variable.');
+    console.error('[create-ai-bg] Missing GEMINI_API_KEY environment variable.');
     return {
       statusCode: 500,
       headers: JSON_HEADERS,
@@ -181,7 +181,7 @@ export const handler = async (event) => {
         });
 
       if (uploadError) {
-        console.error('[generate-background] Supabase Storage upload error:', uploadError);
+        console.error('[create-ai-bg] Supabase Storage upload error:', uploadError);
         throw new Error(`Storage upload failed: ${uploadError.message}`);
       }
 
@@ -207,7 +207,7 @@ export const handler = async (event) => {
       }),
     };
   } catch (err) {
-    console.error('[generate-background] Generation failed:', err);
+    console.error('[create-ai-bg] Generation failed:', err);
     const statusCode =
       typeof err?.statusCode === 'number' && err.statusCode >= 400 && err.statusCode < 600
         ? err.statusCode
