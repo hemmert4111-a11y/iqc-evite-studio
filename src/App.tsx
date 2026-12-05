@@ -27,6 +27,7 @@ import {
   getFontStyleOption,
   getTemplateById,
 } from './data/templates';
+import { getStickerById } from './data/stickers';
 import { loadFontOnDemand } from './services/fontLoader';
 import {
   eviteService,
@@ -455,10 +456,15 @@ export default function App() {
   // Sticker element handlers (auto-match active template's accentColor & textEffect)
   const handleAddElement = useCallback(
     (stickerId: string) => {
+      const def = getStickerById(stickerId);
       const uid = `el-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-      const matchedColor =
-        design.styleConfig.accentColor || design.styleConfig.headlineColor || '#C8A23A';
-      const matchedFinish = mapTextEffectToElementFinish(design.styleConfig.textEffect);
+      const isComic = Boolean(def?.preserveInkOutline);
+      const matchedColor = isComic
+        ? '#FDE047'
+        : design.styleConfig.accentColor || design.styleConfig.headlineColor || '#C8A23A';
+      const matchedFinish = isComic
+        ? 'solid'
+        : mapTextEffectToElementFinish(design.styleConfig.textEffect);
 
       const newElement: PlacedElement = {
         uid,
@@ -470,6 +476,7 @@ export default function App() {
         color: matchedColor,
         opacity: 1,
         finish: matchedFinish,
+        ...(def?.editableText ? { customText: def.defaultLabel ?? '' } : {}),
       };
       setDesign((prev) => ({
         ...prev,

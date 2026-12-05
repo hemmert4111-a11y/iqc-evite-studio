@@ -67,13 +67,21 @@ export type BorderFrameStyle = 'none' | 'solid' | 'double' | 'corners';
 
 export type TextBackdropMode = 'auto' | 'soft' | 'none';
 
+export type ElementArtStyle =
+  | 'Retro'
+  | 'Vintage'
+  | 'Comic Book'
+  | 'Boho'
+  | 'Art Deco'
+  | 'Minimalist';
+
 export type StickerCategory =
-  | 'Dividers & Flourishes'
-  | 'Wax Seals & Badges'
-  | 'Weddings & Romance'
-  | 'Holidays & Seasonal'
-  | 'Birthdays & Party'
-  | 'Baby & Boho';
+  | 'Dividers'
+  | 'Badges & Stamps'
+  | 'Holidays'
+  | 'Weddings'
+  | 'Birthdays'
+  | 'Baby & Kids';
 
 export type ElementFinish =
   | 'solid'
@@ -100,6 +108,8 @@ export interface PlacedElement {
   opacity: number;
   /** Visual finish (solid, metallic foil, emboss, glow, paper blend) */
   finish?: ElementFinish;
+  /** Optional buyer-edited text inside editable badges / speech bubbles */
+  customText?: string;
 }
 
 export interface StudioStyleConfig {

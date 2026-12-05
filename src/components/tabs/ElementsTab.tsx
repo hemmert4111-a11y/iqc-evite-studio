@@ -1,12 +1,15 @@
-import { useState } from 'react';
-import { Move, Trash2, Wand2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Move, Trash2, Type, Wand2 } from 'lucide-react';
 import type {
+  ElementArtStyle,
   ElementFinish,
   PlacedElement,
   StickerCategory,
 } from '../../types/evite';
 import {
+  ELEMENT_ART_STYLES,
   getStickerById,
+  renderStickerSvgMarkup,
   STICKER_CATEGORIES,
   STICKER_LIBRARY,
 } from '../../data/stickers';
@@ -49,9 +52,21 @@ export function ElementsTab({
   onMatchElementToTheme,
   onDeleteElement,
 }: ElementsTabProps) {
-  const [category, setCategory] = useState<StickerCategory>('Dividers & Flourishes');
+  const [selectedStyle, setSelectedStyle] = useState<'All Styles' | ElementArtStyle>(
+    'All Styles'
+  );
+  const [selectedCategory, setSelectedCategory] = useState<'All' | StickerCategory>('All');
 
-  const stickersInCategory = STICKER_LIBRARY.filter((s) => s.category === category);
+  const filteredStickers = useMemo(() => {
+    return STICKER_LIBRARY.filter((s) => {
+      const styleMatch =
+        selectedStyle === 'All Styles' || s.artStyle === selectedStyle;
+      const catMatch =
+        selectedCategory === 'All' || s.category === selectedCategory;
+      return styleMatch && catMatch;
+    });
+  }, [selectedCategory, selectedStyle]);
+
   const selectedElement =
     elements.find((el) => el.uid === selectedElementUid) ?? null;
   const selectedDef = selectedElement
@@ -60,63 +75,98 @@ export function ElementsTab({
 
   return (
     <div className="space-y-4">
-      {/* 6 Category Tabs */}
-      <div>
-        <div className="mb-1.5 flex items-center justify-between">
+      {/* Dual Filter Dropdowns: Art Style & Category */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
           <span className="text-[14px] font-semibold text-[var(--iqc-text)]">
             Click to add SVG element
           </span>
           <span className="text-[12px] text-[var(--iqc-text-muted)]">
-            {STICKER_LIBRARY.length} designs
+            {filteredStickers.length} of {STICKER_LIBRARY.length}
           </span>
         </div>
-        <div
-          role="radiogroup"
-          aria-label="Sticker category"
-          className="grid grid-cols-2 gap-1.5"
-        >
-          {STICKER_CATEGORIES.map((cat) => {
-            const active = category === cat;
-            return (
-              <button
-                key={cat}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                onClick={() => setCategory(cat)}
-                className={`min-h-[44px] rounded-[10px] border px-2 py-1.5 text-[12px] font-semibold transition-[background-color,border-color,color] duration-150 ${
-                  active
-                    ? 'border-[var(--iqc-accent)] bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
-                    : 'border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] text-[var(--iqc-text-muted)] hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)]'
-                }`}
-              >
-                {cat}
-              </button>
-            );
-          })}
+
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div>
+            <label
+              htmlFor="element-style-filter"
+              className="mb-1 block text-[12px] font-medium text-[var(--iqc-text-muted)]"
+            >
+              Art style
+            </label>
+            <select
+              id="element-style-filter"
+              value={selectedStyle}
+              onChange={(e) =>
+                setSelectedStyle(e.target.value as 'All Styles' | ElementArtStyle)
+              }
+              className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3 py-2 text-[13px] font-medium text-[var(--iqc-text)] transition-[border-color] duration-150 hover:border-[var(--iqc-accent)]"
+            >
+              <option value="All Styles">All Styles</option>
+              {ELEMENT_ART_STYLES.map((style) => (
+                <option key={style} value={style}>
+                  {style}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="element-category-filter"
+              className="mb-1 block text-[12px] font-medium text-[var(--iqc-text-muted)]"
+            >
+              Category
+            </label>
+            <select
+              id="element-category-filter"
+              value={selectedCategory}
+              onChange={(e) =>
+                setSelectedCategory(e.target.value as 'All' | StickerCategory)
+              }
+              className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3 py-2 text-[13px] font-medium text-[var(--iqc-text)] transition-[border-color] duration-150 hover:border-[var(--iqc-accent)]"
+            >
+              <option value="All">All Categories</option>
+              {STICKER_CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
       </div>
 
       {/* Global 100% Borderless Sticker Picker Grid */}
-      <div className="grid max-h-[260px] grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3">
-        {stickersInCategory.map((sticker) => (
-          <button
-            key={sticker.id}
-            type="button"
-            onClick={() => onAddElement(sticker.id)}
-            className="flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-[12px] border-0 bg-transparent p-2 text-[var(--iqc-text)] shadow-none outline-none transition-[transform,opacity,background-color] duration-150 hover:scale-105 hover:bg-[var(--iqc-gold-bg)]/35 hover:opacity-85"
-          >
-            <svg
-              viewBox={sticker.viewBox}
-              className="h-10 max-w-[120px] text-[var(--iqc-accent-text)]"
-              dangerouslySetInnerHTML={{ __html: sticker.svgMarkup }}
-            />
-            <span className="w-full truncate text-center text-[11.5px] font-medium text-[var(--iqc-text-muted)]">
-              {sticker.label}
-            </span>
-          </button>
-        ))}
-      </div>
+      {filteredStickers.length === 0 ? (
+        <div className="rounded-[12px] border border-dashed border-[var(--iqc-border)] bg-[var(--iqc-input-bg)]/50 px-4 py-6 text-center text-[13px] text-[var(--iqc-text-muted)]">
+          No elements match {selectedStyle} + {selectedCategory}. Switch either dropdown to "All".
+        </div>
+      ) : (
+        <div className="grid max-h-[260px] grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3">
+          {filteredStickers.map((sticker) => (
+            <button
+              key={sticker.id}
+              type="button"
+              onClick={() => onAddElement(sticker.id)}
+              className="flex min-h-[78px] flex-col items-center justify-center gap-1.5 rounded-[12px] border-0 bg-transparent p-2 text-[var(--iqc-text)] shadow-none outline-none transition-[transform,opacity,background-color] duration-150 hover:scale-105 hover:bg-[var(--iqc-gold-bg)]/35 hover:opacity-85"
+            >
+              <svg
+                viewBox={sticker.viewBox}
+                className="h-10 max-w-[125px] text-[var(--iqc-accent-text)]"
+                dangerouslySetInnerHTML={{
+                  __html: renderStickerSvgMarkup(sticker, {
+                    uid: `picker-${sticker.id}`,
+                  }),
+                }}
+              />
+              <span className="w-full truncate text-center text-[11.5px] font-medium text-[var(--iqc-text-muted)]">
+                {sticker.label}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Placed Elements Inspector */}
       <div className="border-t border-[var(--iqc-divider)] pt-4">
@@ -134,7 +184,7 @@ export function ElementsTab({
 
         {elements.length === 0 ? (
           <p className="rounded-[12px] border border-dashed border-[var(--iqc-border)] bg-[var(--iqc-input-bg)]/50 px-3.5 py-4 text-center text-[13px] text-[var(--iqc-text-muted)]">
-            Click any element above to place it—color &amp; finish auto-match your active template.
+            Click any element above to place it—badges &amp; speech bubbles support custom editable text.
           </p>
         ) : !selectedElement ? (
           <div className="space-y-2">
@@ -182,6 +232,34 @@ export function ElementsTab({
                 </button>
               </div>
             </div>
+
+            {/* Editable Badge / Speech Bubble Text Input */}
+            {selectedDef?.editableText && (
+              <div>
+                <label
+                  htmlFor="el-custom-text-input"
+                  className="mb-1 flex items-center gap-1.5 text-[12px] font-semibold text-[var(--iqc-accent-text)]"
+                >
+                  <Type className="h-3.5 w-3.5" />
+                  Badge / Bubble Text
+                </label>
+                <input
+                  id="el-custom-text-input"
+                  type="text"
+                  maxLength={24}
+                  value={selectedElement.customText ?? selectedDef.defaultLabel ?? ''}
+                  onChange={(e) =>
+                    onUpdateElement(
+                      selectedElement.uid,
+                      { customText: e.target.value },
+                      { coalesce: true }
+                    )
+                  }
+                  placeholder={selectedDef.defaultLabel || 'PARTY!'}
+                  className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-3 py-2 text-[14px] font-semibold text-[var(--iqc-text)] placeholder:text-[var(--iqc-text-placeholder)]"
+                />
+              </div>
+            )}
 
             {/* Style Finish Selector */}
             <div>

@@ -8,7 +8,7 @@ import type {
   TextEffectMode,
 } from '../types/evite';
 import { getFontStyleOption } from '../data/templates';
-import { getStickerById } from '../data/stickers';
+import { getStickerById, renderStickerSvgMarkup } from '../data/stickers';
 
 interface EvitePreviewCardProps {
   design: EviteDesign;
@@ -816,7 +816,11 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
             if (!def) return null;
             const isSelected = !isExporting && selectedElementUid === el.uid;
             const finish: ElementFinish = el.finish ?? 'solid';
-            const renderedMarkup = applyFinishToSvgMarkup(def.svgMarkup, finish);
+            const renderedMarkup = renderStickerSvgMarkup(def, {
+              customText: el.customText,
+              finish,
+              uid: el.uid,
+            });
             const finishStyle = getElementFinishStyle(finish, el.color, isSelected);
             const effectiveOpacity =
               finish === 'paper-blend' ? Math.max(0.1, el.opacity * 0.82) : el.opacity;
@@ -961,19 +965,6 @@ function hexToRgba(hex: string, alpha: number): string {
   const g = parseInt(clean.slice(2, 4), 16);
   const b = parseInt(clean.slice(4, 6), 16);
   return `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, alpha)).toFixed(3)})`;
-}
-
-function applyFinishToSvgMarkup(svgMarkup: string, finish: ElementFinish): string {
-  if (finish === 'gold-foil') {
-    return svgMarkup.replace(/currentColor/g, 'url(#iqc-el-gold-foil)');
-  }
-  if (finish === 'rose-gold-foil') {
-    return svgMarkup.replace(/currentColor/g, 'url(#iqc-el-rose-gold-foil)');
-  }
-  if (finish === 'silver-foil') {
-    return svgMarkup.replace(/currentColor/g, 'url(#iqc-el-silver-foil)');
-  }
-  return svgMarkup;
 }
 
 function getElementFinishStyle(

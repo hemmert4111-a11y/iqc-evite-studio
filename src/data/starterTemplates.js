@@ -1198,4 +1198,142 @@ export const STARTER_TEMPLATES = [
       '#F8F4EC'
     ),
   },
+
+  // =========================================================================
+  // 7. SIGNATURE STYLE ADDITIONS (Comic Book, 70s Retro, Atomic, Desert Boho)
+  // =========================================================================
+  {
+    id: 'birthday-comic-book-pop-art',
+    name: 'Comic Book Pop Art',
+    category: 'Birthdays',
+    headlineFont: 'oswald',
+    bodyFont: 'space-grotesk',
+    defaultFontStyle: 'oswald',
+    headlineColor: '#111827',
+    bodyColor: '#1E293B',
+    accentColor: '#EF4444',
+    defaultTextColor: '#111827',
+    defaultEffect: 'shadow',
+    defaultLayout: 'classic',
+    recommendedBackdrop: 'none',
+    imageUrl: makeSvgUri(
+      `
+      <defs>
+        <pattern id="benday" width="24" height="24" patternUnits="userSpaceOnUse">
+          <circle cx="12" cy="12" r="4.2" fill="#06B6D4" opacity="0.35"/>
+        </pattern>
+      </defs>
+      <rect width="1000" height="1400" fill="#FDE047"/>
+      <g fill="#FEF08A" opacity="0.7">
+        <polygon points="500,700 0,0 240,0"/><polygon points="500,700 440,0 640,0"/>
+        <polygon points="500,700 840,0 1000,120"/><polygon points="500,700 1000,480 1000,780"/>
+        <polygon points="500,700 1000,1180 760,1400"/><polygon points="500,700 540,1400 320,1400"/>
+        <polygon points="500,700 140,1400 0,1180"/><polygon points="500,700 0,760 0,460"/>
+      </g>
+      <rect width="1000" height="1400" fill="url(#benday)"/>
+      <rect x="44" y="44" width="912" height="1312" fill="none" stroke="#111827" stroke-width="14"/>
+      <rect x="86" y="136" width="828" height="1128" fill="#FFFDF5" stroke="#111827" stroke-width="10"/>
+      <rect x="102" y="152" width="828" height="1128" fill="none" stroke="#111827" stroke-width="4" opacity="0.2"/>
+      `,
+      '#FDE047'
+    ),
+  },
+  {
+    id: 'birthday-70s-groovy-retro',
+    name: '70s Groovy Retro',
+    category: 'Birthdays',
+    headlineFont: 'abril',
+    bodyFont: 'dm-sans',
+    defaultFontStyle: 'abril',
+    headlineColor: '#3B2314',
+    bodyColor: '#523421',
+    accentColor: '#D96B27',
+    defaultTextColor: '#3B2314',
+    defaultEffect: 'none',
+    defaultLayout: 'arched-header',
+    recommendedBackdrop: 'none',
+    imageUrl: makeSvgUri(
+      `
+      <rect width="1000" height="1400" fill="#FBF3E4"/>
+      <path d="M0 160 Q280 40 540 160 T1000 130 V0 H0 Z" fill="#D96B27"/>
+      <path d="M0 215 Q280 95 540 215 T1000 185 V130 Q760 220 540 160 Q280 40 0 160 Z" fill="#E5A93B"/>
+      <path d="M0 265 Q280 145 540 265 T1000 235 V185 Q760 275 540 215 Q280 95 0 215 Z" fill="#7D8E4E"/>
+      <path d="M0 1240 Q280 1360 540 1240 T1000 1270 V1400 H0 Z" fill="#D96B27"/>
+      <path d="M0 1185 Q280 1305 540 1185 T1000 1215 V1270 Q760 1180 540 1240 Q280 1360 0 1240 Z" fill="#E5A93B"/>
+      <path d="M0 1135 Q280 1255 540 1135 T1000 1165 V1215 Q760 1125 540 1185 Q280 1305 0 1185 Z" fill="#7D8E4E"/>
+      `,
+      '#FBF3E4'
+    ),
+  },
+  {
+    id: 'dinner-mid-century-atomic-lounge',
+    name: 'Mid-Century Atomic Lounge',
+    category: 'Dinner & Cocktail',
+    headlineFont: 'poiret-one',
+    bodyFont: 'josefin-sans',
+    defaultFontStyle: 'poiret-one',
+    headlineColor: '#F4E4B5',
+    bodyColor: '#E8E3D5',
+    accentColor: '#E5B95C',
+    defaultTextColor: '#F4E4B5',
+    defaultEffect: 'gold',
+    defaultLayout: 'editorial-split',
+    recommendedBackdrop: 'none',
+    imageUrl: makeSvgUri(
+      `
+      <defs>
+        <linearGradient id="mcal" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#133337"/>
+          <stop offset="55%" stop-color="#1A2C32"/>
+          <stop offset="100%" stop-color="#0E1D21"/>
+        </linearGradient>
+      </defs>
+      <rect width="1000" height="1400" fill="url(#mcal)"/>
+      <g fill="#E5B95C" opacity="0.82">
+        <path d="M140 120 L146 168 L194 174 L146 180 L140 228 L134 180 L86 174 L134 168 Z"/>
+        <path d="M860 1160 L865 1200 L905 1205 L865 1210 L860 1250 L855 1210 L815 1205 L855 1200 Z"/>
+        <path d="M770 110 C820 90,875 110,900 165 C865 140,820 135,770 155 C785 135,785 122,770 110 Z" opacity="0.65"/>
+        <path d="M100 1235 C150 1215,205 1235,230 1290 C195 1265,150 1260,100 1280 C115 1260,115 1247,100 1235 Z" opacity="0.65"/>
+      </g>
+      <rect x="52" y="52" width="896" height="1296" rx="18" fill="none" stroke="#E5B95C" stroke-width="2" opacity="0.55"/>
+      `,
+      '#162B30'
+    ),
+  },
+  {
+    id: 'wedding-desert-boho-sun-pampas',
+    name: 'Desert Boho Sun & Pampas',
+    category: 'Weddings & Bridal',
+    headlineFont: 'cormorant',
+    bodyFont: 'montserrat',
+    defaultFontStyle: 'cormorant',
+    headlineColor: '#4A2F24',
+    bodyColor: '#614335',
+    accentColor: '#C57B57',
+    defaultTextColor: '#4A2F24',
+    defaultEffect: 'none',
+    defaultLayout: 'arched-header',
+    recommendedBackdrop: 'none',
+    imageUrl: makeSvgUri(
+      `
+      <rect width="1000" height="1400" fill="#EBD8C3"/>
+      <path d="M110 1310 V520 A390 390 0 0 1 890 520 V1310 Z" fill="#FAF3EA"/>
+      <path d="M110 1310 V520 A390 390 0 0 1 890 520 V1310 Z" fill="none" stroke="#C57B57" stroke-width="3.5" opacity="0.75"/>
+      <g stroke="#C57B57" stroke-width="2.5" stroke-linecap="round" opacity="0.65">
+        <line x1="500" y1="88" x2="500" y2="36"/>
+        <line x1="370" y1="115" x2="342" y2="66"/>
+        <line x1="630" y1="115" x2="658" y2="66"/>
+        <line x1="255" y1="185" x2="215" y2="146"/>
+        <line x1="745" y1="185" x2="785" y2="146"/>
+      </g>
+      <g stroke="#B88766" fill="#D9BE9F" opacity="0.85">
+        <path d="M100 1370 Q135 1210 185 1090" fill="none" stroke-width="4"/>
+        <ellipse cx="185" cy="1090" rx="20" ry="56" transform="rotate(16 185 1090)"/>
+        <path d="M900 1370 Q865 1210 815 1090" fill="none" stroke-width="4"/>
+        <ellipse cx="815" cy="1090" rx="20" ry="56" transform="rotate(-16 815 1090)"/>
+      </g>
+      `,
+      '#EBD8C3'
+    ),
+  },
 ];
