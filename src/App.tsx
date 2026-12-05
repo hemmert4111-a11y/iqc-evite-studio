@@ -638,8 +638,29 @@ export default function App() {
   };
 
   const handleAdminTemplateUploaded = (newTemplate: EviteTemplate) => {
-    setRemoteTemplates((prev) => [newTemplate, ...prev]);
-    handleSelectTemplate(newTemplate.id);
+    setRemoteTemplates((prev) => [
+      newTemplate,
+      ...prev.filter((t) => t.id !== newTemplate.id),
+    ]);
+    // Apply newly published template immediately (using its exact metadata)
+    setDesign((prev) => ({
+      ...prev,
+      templateId: newTemplate.id,
+      fontStyle: newTemplate.headlineFont ?? newTemplate.defaultFontStyle ?? 'serif',
+      textColor: newTemplate.headlineColor ?? newTemplate.defaultTextColor,
+      styleConfig: {
+        ...prev.styleConfig,
+        bodyFontStyle: newTemplate.bodyFont ?? 'montserrat',
+        headlineColor: newTemplate.headlineColor ?? newTemplate.defaultTextColor,
+        bodyColor: newTemplate.bodyColor ?? newTemplate.defaultTextColor,
+        accentColor: newTemplate.accentColor ?? newTemplate.defaultTextColor,
+        frameColor: newTemplate.accentColor ?? newTemplate.defaultTextColor,
+        textEffect: newTemplate.defaultEffect ?? 'none',
+        layoutPreset: newTemplate.defaultLayout ?? 'classic',
+      },
+    }));
+    // Refresh from Supabase public.templates to guarantee full list sync
+    void fetchTemplatesWithFallback().then((list) => setRemoteTemplates(list));
   };
 
   if (view === 'landing') {

@@ -13,8 +13,12 @@ interface TemplateRow {
   name: string;
   category: string;
   image_url: string;
-  default_text_color?: string | null;
+  default_font?: string | null;
+  default_color?: string | null;
+  recommended_layout?: string | null;
+  // Legacy fallback fields if older rows exist
   default_font_style?: string | null;
+  default_text_color?: string | null;
   default_layout?: string | null;
   recommended_backdrop?: string | null;
 }
@@ -52,9 +56,21 @@ function normalizeLayout(raw?: string | null): TextLayoutPreset {
   return 'classic';
 }
 
+function formatSupabaseError(
+  prefix: string,
+  error: { message?: string; details?: string | null; hint?: string | null } | null
+): string {
+  if (!error) return `${prefix}: No row returned from public.templates.`;
+  const parts = [error.message, error.details, error.hint].filter(Boolean);
+  return `${prefix}: ${parts.join(' — ') || 'Unknown Supabase error'}`;
+}
+
 function mapTemplateRow(row: TemplateRow): EviteTemplate {
-  const defaultColor = row.default_text_color || '#1B3B2B';
-  const defaultFont = (row.default_font_style as FontStyle) || 'serif';
+  const defaultColor = row.default_color || row.default_text_color || '#1B3B2B';
+  const defaultFont =
+    ((row.default_font || row.default_font_style) as FontStyle) || 'serif';
+  const layout = normalizeLayout(row.recommended_layout || row.default_layout);
+
   return {
     id: row.id,
     name: row.name,
@@ -68,15 +84,16 @@ function mapTemplateRow(row: TemplateRow): EviteTemplate {
     bodyColor: defaultColor,
     accentColor: defaultColor,
     defaultEffect: 'none',
-    defaultLayout: normalizeLayout(row.default_layout),
+    defaultLayout: layout,
     recommendedBackdrop: normalizeBackdrop(row.recommended_backdrop),
     fromSupabase: true,
   };
 }
 
 /**
- * Fetches templates from Supabase `public.templates` and merges them with the
- * built-in fallback templates so the editor always has curated backgrounds available.
+ * Fetches templates from Supabase `public.templates` ordered newest-first
+ * and merges them directly ahead of the built-in starter catalog so newly
+ * published templates appear immediately in their active category list.
  */
 export async function fetchTemplatesWithFallback(): Promise<EviteTemplate[]> {
   if (!supabase) return EVITE_TEMPLATES;
@@ -87,7 +104,12 @@ export async function fetchTemplatesWithFallback(): Promise<EviteTemplate[]> {
       .select('*')
       .order('created_at', { ascending: false });
 
-    if (error || !data || data.length === 0) {
+    if (error) {
+      console.error('[templateService] Failed to fetch public.templates:', error.message);
+      return EVITE_TEMPLATES;
+    }
+
+    if (!data || data.length === 0) {
       return EVITE_TEMPLATES;
     }
 
@@ -95,20 +117,24 @@ export async function fetchTemplatesWithFallback(): Promise<EviteTemplate[]> {
     const remoteIds = new Set(remoteTemplates.map((t) => t.id));
     const fallbackRemaining = EVITE_TEMPLATES.filter((t) => !remoteIds.has(t.id));
     return [...remoteTemplates, ...fallbackRemaining];
-  } catch {
+  } catch (err) {
+    console.error('[templateService] Unexpected error fetching templates:', err);
     return EVITE_TEMPLATES;
   }
 }
 
 /**
  * Uploads a background image to the `template-backgrounds` Supabase Storage bucket
- * and inserts a new row into `public.templates` (requires authenticated Supabase user).
+ * and inserts a new row into `public.templates` matching exact schema columns:
+ * (name, category, image_url, default_font, default_color, recommended_layout).
  */
 export async function uploadAdminTemplate(
   input: UploadTemplateInput
 ): Promise<EviteTemplate> {
   if (!supabase) {
-    throw new Error('Supabase is not configured. Check VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.');
+    throw new Error(
+      'Supabase is not configured. Check VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.'
+    );
   }
 
   const ext = input.file.name.split('.').pop()?.toLowerCase() || 'png';
@@ -117,7 +143,9 @@ export async function uploadAdminTemplate(
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
     .slice(0, 40);
-  const filePath = `${input.category.toLowerCase().replace(/[^a-z0-9]+/g, '-')}/${Date.now()}-${safeSlug || 'template'}.${ext}`;
+  const filePath = `${input.category
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')}/${Date.now()}-${safeSlug || 'template'}.${ext}`;
 
   const { error: uploadError } = await supabase.storage
     .from('template-backgrounds')
@@ -128,6 +156,7 @@ export async function uploadAdminTemplate(
     });
 
   if (uploadError) {
+    console.error('[templateService] Storage upload failed:', uploadError);
     throw new Error(`Storage upload failed: ${uploadError.message}`);
   }
 
@@ -139,22 +168,22 @@ export async function uploadAdminTemplate(
 
   const { data: inserted, error: insertError } = await supabase
     .from('templates')
-    .insert({
-      name: input.name.trim(),
-      category: input.category,
-      image_url: imageUrl,
-      default_text_color: input.defaultTextColor,
-      default_font_style: input.defaultFontStyle,
-      default_layout: input.defaultLayout,
-      recommended_backdrop: 'none',
-    })
+    .insert([
+      {
+        name: input.name.trim(),
+        category: input.category,
+        image_url: imageUrl,
+        default_font: input.defaultFontStyle,
+        default_color: input.defaultTextColor,
+        recommended_layout: input.defaultLayout,
+      },
+    ])
     .select('*')
     .single<TemplateRow>();
 
   if (insertError || !inserted) {
-    throw new Error(
-      `Database insert failed: ${insertError?.message || 'No row returned from public.templates'}`
-    );
+    console.error('[templateService] public.templates insert failed:', insertError);
+    throw new Error(formatSupabaseError('Database insert failed', insertError));
   }
 
   return mapTemplateRow(inserted);
@@ -184,22 +213,22 @@ export async function publishTemplateUrl(
 
   const { data: inserted, error } = await supabase
     .from('templates')
-    .insert({
-      name: input.name.trim(),
-      category: input.category,
-      image_url: input.imageUrl,
-      default_text_color: input.defaultTextColor,
-      default_font_style: input.defaultFontStyle,
-      default_layout: input.defaultLayout,
-      recommended_backdrop: 'none',
-    })
+    .insert([
+      {
+        name: input.name.trim(),
+        category: input.category,
+        image_url: input.imageUrl,
+        default_font: input.defaultFontStyle,
+        default_color: input.defaultTextColor,
+        recommended_layout: input.defaultLayout,
+      },
+    ])
     .select('*')
     .single<TemplateRow>();
 
   if (error || !inserted) {
-    throw new Error(
-      `Database insert failed: ${error?.message || 'No row returned from public.templates'}`
-    );
+    console.error('[templateService] public.templates insert failed:', error);
+    throw new Error(formatSupabaseError('Database insert failed', error));
   }
 
   return mapTemplateRow(inserted);

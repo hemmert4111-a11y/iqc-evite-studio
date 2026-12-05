@@ -51,10 +51,9 @@ create table if not exists public.templates (
   name text not null,
   category text not null default 'Minimalist',
   image_url text not null,
-  default_text_color text not null default '#1B3B2B',
-  default_font_style text not null default 'serif',
-  default_layout text not null default 'classic',
-  recommended_backdrop text not null default 'none',
+  default_font text not null default 'serif',
+  default_color text not null default '#1B3B2B',
+  recommended_layout text not null default 'classic',
   created_at timestamptz not null default now()
 );
 
