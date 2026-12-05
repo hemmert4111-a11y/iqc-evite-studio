@@ -780,6 +780,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
             const def = getStickerById(el.stickerId);
             if (!def) return null;
             const isSelected = !isExporting && selectedElementUid === el.uid;
+            const isDivider = def.category === 'Dividers';
             return (
               <div
                 key={el.uid}
@@ -795,7 +796,9 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                 }}
                 className={`pointer-events-auto absolute touch-none cursor-grab active:cursor-grabbing ${
                   isSelected
-                    ? 'rounded-lg ring-2 ring-[#C8A23A] ring-offset-2 ring-offset-transparent'
+                    ? isDivider
+                      ? 'drop-shadow-[0_0_8px_rgba(200,162,58,0.85)]'
+                      : 'rounded-lg ring-2 ring-[#C8A23A] ring-offset-2 ring-offset-transparent'
                     : ''
                 }`}
                 style={{

@@ -78,23 +78,30 @@ export function ElementsTab({
 
       {/* Sticker Picker Grid */}
       <div className="grid grid-cols-2 gap-2">
-        {stickersInCategory.map((sticker) => (
-          <button
-            key={sticker.id}
-            type="button"
-            onClick={() => onAddElement(sticker.id)}
-            className="flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-[12px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)] p-2.5 text-[var(--iqc-text)] transition-[border-color,background-color] duration-150 hover:border-[var(--iqc-accent)] hover:bg-[var(--iqc-gold-bg)]"
-          >
-            <svg
-              viewBox={sticker.viewBox}
-              className="h-9 max-w-[110px] text-[var(--iqc-accent-text)]"
-              dangerouslySetInnerHTML={{ __html: sticker.svgMarkup }}
-            />
-            <span className="text-[12px] font-medium text-[var(--iqc-text-muted)]">
-              {sticker.label}
-            </span>
-          </button>
-        ))}
+        {stickersInCategory.map((sticker) => {
+          const isDivider = sticker.category === 'Dividers';
+          return (
+            <button
+              key={sticker.id}
+              type="button"
+              onClick={() => onAddElement(sticker.id)}
+              className={
+                isDivider
+                  ? 'flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-[12px] border-none bg-transparent p-2.5 text-[var(--iqc-text)] transition-[opacity,background-color] duration-150 hover:bg-[var(--iqc-gold-bg)]/40 hover:opacity-90'
+                  : 'flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-[12px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)] p-2.5 text-[var(--iqc-text)] transition-[border-color,background-color] duration-150 hover:border-[var(--iqc-accent)] hover:bg-[var(--iqc-gold-bg)]'
+              }
+            >
+              <svg
+                viewBox={sticker.viewBox}
+                className="h-9 max-w-[130px] text-[var(--iqc-accent-text)]"
+                dangerouslySetInnerHTML={{ __html: sticker.svgMarkup }}
+              />
+              <span className="text-[12px] font-medium text-[var(--iqc-text-muted)]">
+                {sticker.label}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Placed Elements Inspector */}
