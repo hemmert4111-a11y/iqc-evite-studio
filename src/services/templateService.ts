@@ -53,13 +53,21 @@ function normalizeLayout(raw?: string | null): TextLayoutPreset {
 }
 
 function mapTemplateRow(row: TemplateRow): EviteTemplate {
+  const defaultColor = row.default_text_color || '#1B3B2B';
+  const defaultFont = (row.default_font_style as FontStyle) || 'serif';
   return {
     id: row.id,
     name: row.name,
     category: normalizeCategory(row.category),
     imageUrl: row.image_url,
-    defaultTextColor: row.default_text_color || '#1B3B2B',
-    defaultFontStyle: (row.default_font_style as FontStyle) || 'serif',
+    defaultTextColor: defaultColor,
+    defaultFontStyle: defaultFont,
+    headlineFont: defaultFont,
+    bodyFont: 'montserrat',
+    headlineColor: defaultColor,
+    bodyColor: defaultColor,
+    accentColor: defaultColor,
+    defaultEffect: 'none',
     defaultLayout: normalizeLayout(row.default_layout),
     recommendedBackdrop: normalizeBackdrop(row.recommended_backdrop),
     fromSupabase: true,

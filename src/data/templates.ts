@@ -21,8 +21,8 @@ export const TEMPLATE_CATEGORIES: TemplateCategory[] = [
 export const EVITE_TEMPLATES: EviteTemplate[] = STARTER_TEMPLATES;
 
 /**
- * 16 Curated Google Fonts grouped cleanly by Serif, Modern Sans, Script, and Display
- * for Headline and Body typography controls.
+ * 18 Curated Google Fonts grouped cleanly by Serif, Modern Sans, Script, and Display
+ * for Headline and Body typography pairings (preloaded in index.html).
  */
 export const FONT_STYLE_OPTIONS: FontStyleOption[] = [
   // Serif (4)
@@ -30,7 +30,7 @@ export const FONT_STYLE_OPTIONS: FontStyleOption[] = [
     id: 'serif',
     label: 'Playfair Display',
     category: 'Serif',
-    googleFamily: 'Playfair+Display:wght@500;600;700',
+    googleFamily: 'Playfair+Display:wght@400;500;600;700',
     titleFontFamily: '"Playfair Display", Georgia, serif',
     bodyFontFamily: '"Playfair Display", Georgia, serif',
     preloaded: true,
@@ -40,9 +40,10 @@ export const FONT_STYLE_OPTIONS: FontStyleOption[] = [
     id: 'cormorant',
     label: 'Cormorant Garamond',
     category: 'Serif',
-    googleFamily: 'Cormorant+Garamond:wght@500;600;700',
+    googleFamily: 'Cormorant+Garamond:wght@400;500;600;700',
     titleFontFamily: '"Cormorant Garamond", Georgia, serif',
     bodyFontFamily: '"Cormorant Garamond", Georgia, serif',
+    preloaded: true,
     titleTrackingClass: 'tracking-[-0.01em]',
   },
   {
@@ -52,6 +53,7 @@ export const FONT_STYLE_OPTIONS: FontStyleOption[] = [
     googleFamily: 'Libre+Baskerville:wght@400;700',
     titleFontFamily: '"Libre Baskerville", Georgia, serif',
     bodyFontFamily: '"Libre Baskerville", Georgia, serif',
+    preloaded: true,
     titleTrackingClass: 'tracking-[-0.015em]',
   },
   {
@@ -61,10 +63,11 @@ export const FONT_STYLE_OPTIONS: FontStyleOption[] = [
     googleFamily: 'Lora:wght@400;500;600;700',
     titleFontFamily: '"Lora", Georgia, serif',
     bodyFontFamily: '"Lora", Georgia, serif',
+    preloaded: true,
     titleTrackingClass: 'tracking-[-0.01em]',
   },
 
-  // Modern Sans (4)
+  // Modern Sans (6)
   {
     id: 'montserrat',
     label: 'Montserrat',
@@ -76,13 +79,34 @@ export const FONT_STYLE_OPTIONS: FontStyleOption[] = [
     titleTrackingClass: 'tracking-[0.02em]',
   },
   {
+    id: 'dm-sans',
+    label: 'DM Sans',
+    category: 'Modern Sans',
+    googleFamily: 'DM+Sans:wght@400;500;600;700',
+    titleFontFamily: '"DM Sans", ui-sans-serif, system-ui, sans-serif',
+    bodyFontFamily: '"DM Sans", ui-sans-serif, system-ui, sans-serif',
+    preloaded: true,
+    titleTrackingClass: 'tracking-[-0.015em]',
+  },
+  {
     id: 'sans',
     label: 'Plus Jakarta Sans',
     category: 'Modern Sans',
     googleFamily: 'Plus+Jakarta+Sans:wght@400;500;600;700',
     titleFontFamily: '"Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif',
     bodyFontFamily: '"Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif',
+    preloaded: true,
     titleTrackingClass: 'tracking-[-0.02em]',
+  },
+  {
+    id: 'raleway',
+    label: 'Raleway',
+    category: 'Modern Sans',
+    googleFamily: 'Raleway:wght@400;500;600;700',
+    titleFontFamily: '"Raleway", ui-sans-serif, system-ui, sans-serif',
+    bodyFontFamily: '"Raleway", ui-sans-serif, system-ui, sans-serif',
+    preloaded: true,
+    titleTrackingClass: 'tracking-[0.02em]',
   },
   {
     id: 'josefin-sans',
@@ -91,16 +115,18 @@ export const FONT_STYLE_OPTIONS: FontStyleOption[] = [
     googleFamily: 'Josefin+Sans:wght@400;500;600;700',
     titleFontFamily: '"Josefin Sans", ui-sans-serif, system-ui, sans-serif',
     bodyFontFamily: '"Josefin Sans", ui-sans-serif, system-ui, sans-serif',
+    preloaded: true,
     titleTrackingClass: 'tracking-[0.03em]',
   },
   {
-    id: 'quicksand',
-    label: 'Quicksand',
+    id: 'space-grotesk',
+    label: 'Space Grotesk',
     category: 'Modern Sans',
-    googleFamily: 'Quicksand:wght@500;600;700',
-    titleFontFamily: '"Quicksand", ui-sans-serif, system-ui, sans-serif',
-    bodyFontFamily: '"Quicksand", ui-sans-serif, system-ui, sans-serif',
-    titleTrackingClass: 'tracking-[-0.01em]',
+    googleFamily: 'Space+Grotesk:wght@400;500;600;700',
+    titleFontFamily: '"Space Grotesk", ui-sans-serif, system-ui, sans-serif',
+    bodyFontFamily: '"Space Grotesk", ui-sans-serif, system-ui, sans-serif',
+    preloaded: true,
+    titleTrackingClass: 'tracking-[-0.02em]',
   },
 
   // Script (4)
@@ -110,7 +136,7 @@ export const FONT_STYLE_OPTIONS: FontStyleOption[] = [
     category: 'Script',
     googleFamily: 'Great+Vibes',
     titleFontFamily: '"Great Vibes", cursive',
-    bodyFontFamily: '"Playfair Display", Georgia, serif',
+    bodyFontFamily: '"Cormorant Garamond", Georgia, serif',
     isScript: true,
     preloaded: true,
     titleTrackingClass: 'tracking-normal',
@@ -121,28 +147,31 @@ export const FONT_STYLE_OPTIONS: FontStyleOption[] = [
     category: 'Script',
     googleFamily: 'Alex+Brush',
     titleFontFamily: '"Alex Brush", cursive',
-    bodyFontFamily: '"Playfair Display", Georgia, serif',
+    bodyFontFamily: '"Lora", Georgia, serif',
     isScript: true,
+    preloaded: true,
     titleTrackingClass: 'tracking-normal',
   },
   {
-    id: 'dancing-script',
-    label: 'Dancing Script',
+    id: 'sacramento',
+    label: 'Sacramento',
     category: 'Script',
-    googleFamily: 'Dancing+Script:wght@500;600;700',
-    titleFontFamily: '"Dancing Script", cursive',
-    bodyFontFamily: '"Montserrat", sans-serif',
+    googleFamily: 'Sacramento',
+    titleFontFamily: '"Sacramento", cursive',
+    bodyFontFamily: '"Libre Baskerville", Georgia, serif',
     isScript: true,
+    preloaded: true,
     titleTrackingClass: 'tracking-normal',
   },
   {
-    id: 'pinyon-script',
-    label: 'Pinyon Script',
+    id: 'parisienne',
+    label: 'Parisienne',
     category: 'Script',
-    googleFamily: 'Pinyon+Script',
-    titleFontFamily: '"Pinyon Script", cursive',
-    bodyFontFamily: '"Playfair Display", Georgia, serif',
+    googleFamily: 'Parisienne',
+    titleFontFamily: '"Parisienne", cursive',
+    bodyFontFamily: '"Cormorant Garamond", Georgia, serif',
     isScript: true,
+    preloaded: true,
     titleTrackingClass: 'tracking-normal',
   },
 
@@ -151,9 +180,10 @@ export const FONT_STYLE_OPTIONS: FontStyleOption[] = [
     id: 'cinzel',
     label: 'Cinzel',
     category: 'Display',
-    googleFamily: 'Cinzel:wght@500;600;700',
+    googleFamily: 'Cinzel:wght@400;500;600;700',
     titleFontFamily: '"Cinzel", Georgia, serif',
-    bodyFontFamily: '"Playfair Display", Georgia, serif',
+    bodyFontFamily: '"Montserrat", sans-serif',
+    preloaded: true,
     titleTrackingClass: 'tracking-[0.04em]',
   },
   {
@@ -163,25 +193,28 @@ export const FONT_STYLE_OPTIONS: FontStyleOption[] = [
     googleFamily: 'Abril+Fatface',
     titleFontFamily: '"Abril Fatface", Georgia, serif',
     bodyFontFamily: '"Montserrat", sans-serif',
+    preloaded: true,
     titleTrackingClass: 'tracking-normal',
   },
   {
-    id: 'fraunces',
-    label: 'Fraunces',
+    id: 'poiret-one',
+    label: 'Poiret One',
     category: 'Display',
-    googleFamily: 'Fraunces:wght@500;600;700',
-    titleFontFamily: '"Fraunces", Georgia, serif',
-    bodyFontFamily: '"Fraunces", Georgia, serif',
-    titleTrackingClass: 'tracking-[-0.02em]',
+    googleFamily: 'Poiret+One',
+    titleFontFamily: '"Poiret One", ui-sans-serif, sans-serif',
+    bodyFontFamily: '"Josefin Sans", sans-serif',
+    preloaded: true,
+    titleTrackingClass: 'tracking-[0.04em]',
   },
   {
-    id: 'bodoni',
-    label: 'Bodoni Moda',
+    id: 'oswald',
+    label: 'Oswald',
     category: 'Display',
-    googleFamily: 'Bodoni+Moda:wght@500;600;700',
-    titleFontFamily: '"Bodoni Moda", Georgia, serif',
-    bodyFontFamily: '"Playfair Display", Georgia, serif',
-    titleTrackingClass: 'tracking-[-0.01em]',
+    googleFamily: 'Oswald:wght@400;500;600;700',
+    titleFontFamily: '"Oswald", ui-sans-serif, sans-serif',
+    bodyFontFamily: '"DM Sans", sans-serif',
+    preloaded: true,
+    titleTrackingClass: 'tracking-[0.02em]',
   },
 ];
 
@@ -280,7 +313,11 @@ export function createDefaultStyleConfig(textColor = '#1B3B2B'): StudioStyleConf
 export function createDefaultDesign(id: string): EviteDesign {
   const now = new Date().toISOString();
   const first = EVITE_TEMPLATES[0];
-  const defaultColor = first?.defaultTextColor ?? '#1B3B2B';
+  const headlineColor = first?.headlineColor ?? first?.defaultTextColor ?? '#1F3A2E';
+  const bodyColor = first?.bodyColor ?? headlineColor;
+  const accentColor = first?.accentColor ?? '#C8A23A';
+  const headlineFont = first?.headlineFont ?? first?.defaultFontStyle ?? 'serif';
+  const bodyFont = first?.bodyFont ?? 'lora';
   return {
     id,
     templateId: first?.id ?? 'holiday-vintage-holly-gold',
@@ -288,10 +325,19 @@ export function createDefaultDesign(id: string): EviteDesign {
     dateTime: 'Saturday, October 24 at 7:00 PM',
     location: 'The Garden Conservatory, 123 Main St',
     details: 'RSVP to 555-0199 by Oct 10',
-    fontStyle: first?.defaultFontStyle ?? 'serif',
-    textColor: defaultColor,
+    fontStyle: headlineFont,
+    textColor: headlineColor,
     isPaid: false,
-    styleConfig: createDefaultStyleConfig(defaultColor),
+    styleConfig: {
+      ...createDefaultStyleConfig(headlineColor),
+      bodyFontStyle: bodyFont,
+      headlineColor,
+      bodyColor,
+      accentColor,
+      frameColor: accentColor,
+      textEffect: first?.defaultEffect ?? 'none',
+      layoutPreset: first?.defaultLayout ?? 'classic',
+    },
     createdAt: now,
     updatedAt: now,
   };

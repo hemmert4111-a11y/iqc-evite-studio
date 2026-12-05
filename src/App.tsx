@@ -315,16 +315,28 @@ export default function App() {
   const handleSelectTemplate = useCallback(
     (templateId: string) => {
       const tpl = getTemplateById(templateId, allTemplates);
+      const nextHeadlineFont = tpl.headlineFont ?? tpl.defaultFontStyle ?? 'serif';
+      const nextBodyFont = tpl.bodyFont ?? 'montserrat';
+      const nextHeadlineColor = tpl.headlineColor ?? tpl.defaultTextColor;
+      const nextBodyColor = tpl.bodyColor ?? tpl.defaultTextColor;
+      const nextAccentColor = tpl.accentColor ?? tpl.defaultTextColor;
+      const nextEffect = tpl.defaultEffect ?? 'none';
+      const nextLayout = tpl.defaultLayout ?? 'classic';
+
       setDesign((prev) => ({
         ...prev,
         templateId: tpl.id,
-        textColor: tpl.defaultTextColor,
-        ...(tpl.defaultFontStyle ? { fontStyle: tpl.defaultFontStyle } : {}),
+        fontStyle: nextHeadlineFont,
+        textColor: nextHeadlineColor,
         styleConfig: {
           ...prev.styleConfig,
-          headlineColor: tpl.defaultTextColor,
-          bodyColor: tpl.defaultTextColor,
-          ...(tpl.defaultLayout ? { layoutPreset: tpl.defaultLayout } : {}),
+          bodyFontStyle: nextBodyFont,
+          headlineColor: nextHeadlineColor,
+          bodyColor: nextBodyColor,
+          accentColor: nextAccentColor,
+          frameColor: nextAccentColor,
+          textEffect: nextEffect,
+          layoutPreset: nextLayout,
         },
       }));
     },

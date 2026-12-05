@@ -71,7 +71,7 @@ export function TypographyTab({
             >
               Headline font
             </label>
-            <span className="text-[12px] text-[var(--iqc-text-muted)]">16 curated fonts</span>
+            <span className="text-[12px] text-[var(--iqc-text-muted)]">18 curated fonts</span>
           </div>
           <FontStyleDropdown
             id="evite-headline-font"

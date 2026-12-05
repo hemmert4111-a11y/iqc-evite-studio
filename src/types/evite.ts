@@ -5,19 +5,24 @@ export type FontStyle =
   | 'lora'
   | 'sans'
   | 'montserrat'
+  | 'dm-sans'
+  | 'raleway'
   | 'josefin-sans'
+  | 'space-grotesk'
   | 'quicksand'
   | 'script'
   | 'alex-brush'
+  | 'sacramento'
+  | 'parisienne'
   | 'allura'
   | 'dancing-script'
   | 'pinyon-script'
   | 'cinzel'
   | 'abril'
+  | 'poiret-one'
+  | 'oswald'
   | 'fraunces'
   | 'bodoni'
-  | 'parisienne'
-  | 'sacramento'
   | 'caveat';
 
 export type FontCategory = 'Serif' | 'Modern Sans' | 'Script' | 'Display';
@@ -126,6 +131,12 @@ export interface EviteTemplate {
   defaultTextColor: string;
   defaultFontStyle?: FontStyle;
   defaultLayout?: TextLayoutPreset;
+  headlineFont?: FontStyle;
+  bodyFont?: FontStyle;
+  headlineColor?: string;
+  bodyColor?: string;
+  accentColor?: string;
+  defaultEffect?: TextEffectMode;
   recommendedBackdrop: TextBackdropMode;
   isCustom?: boolean;
   fromSupabase?: boolean;

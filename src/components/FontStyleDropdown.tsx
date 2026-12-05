@@ -135,7 +135,7 @@ export function FontStyleDropdown({
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search 16 curated fonts..."
+                placeholder="Search 18 curated fonts..."
                 aria-label="Search e-vite fonts"
                 className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)] py-2 pl-9 pr-3 text-[14px] text-[var(--iqc-text)] placeholder:text-[var(--iqc-text-placeholder)]"
               />
