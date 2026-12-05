@@ -45,6 +45,7 @@ function mergeStyleConfig(
   return {
     ...base,
     ...raw,
+    frameColor: raw.frameColor ?? raw.accentColor ?? base.frameColor,
     elements: Array.isArray(raw.elements) ? raw.elements : [],
   };
 }

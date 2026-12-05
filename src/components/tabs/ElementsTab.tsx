@@ -6,10 +6,13 @@ import {
   STICKER_CATEGORIES,
   STICKER_LIBRARY,
 } from '../../data/stickers';
+import { SpectrumColorPicker } from '../SpectrumColorPicker';
 
 interface ElementsTabProps {
   elements: PlacedElement[];
   selectedElementUid: string | null;
+  recentColors: string[];
+  onRecordRecentColor: (hex: string) => void;
   onAddElement: (stickerId: string) => void;
   onSelectElement: (uid: string | null) => void;
   onUpdateElement: (
@@ -23,6 +26,8 @@ interface ElementsTabProps {
 export function ElementsTab({
   elements,
   selectedElementUid,
+  recentColors,
+  onRecordRecentColor,
   onAddElement,
   onSelectElement,
   onUpdateElement,
@@ -147,14 +152,14 @@ export function ElementsTab({
               </button>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
                 <div className="mb-1 flex items-center justify-between">
                   <label
                     htmlFor="el-scale-slider"
                     className="text-[12px] font-medium text-[var(--iqc-text)]"
                   >
-                    Size / scale
+                    Size
                   </label>
                   <span className="tabular-nums text-[12px] text-[var(--iqc-accent-text)]">
                     {Math.round(selectedElement.scale * 100)}%
@@ -184,7 +189,7 @@ export function ElementsTab({
                     htmlFor="el-rotation-slider"
                     className="text-[12px] font-medium text-[var(--iqc-text)]"
                   >
-                    Rotation
+                    Rotate
                   </label>
                   <span className="tabular-nums text-[12px] text-[var(--iqc-accent-text)]">
                     {selectedElement.rotation}°
@@ -237,34 +242,19 @@ export function ElementsTab({
                   className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
                 />
               </div>
-
-              <div>
-                <label
-                  htmlFor="el-color-picker"
-                  className="mb-1 block text-[12px] font-medium text-[var(--iqc-text)]"
-                >
-                  Element color
-                </label>
-                <div className="flex min-h-[44px] items-center gap-2 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-2.5">
-                  <input
-                    id="el-color-picker"
-                    type="color"
-                    value={selectedElement.color}
-                    onChange={(e) =>
-                      onUpdateElement(
-                        selectedElement.uid,
-                        { color: e.target.value },
-                        { coalesce: true }
-                      )
-                    }
-                    className="h-6 w-6 cursor-pointer rounded border-0 bg-transparent p-0"
-                  />
-                  <span className="font-mono text-[12px] uppercase text-[var(--iqc-text)]">
-                    {selectedElement.color}
-                  </span>
-                </div>
-              </div>
             </div>
+
+            {/* Full-Spectrum Element Color Picker */}
+            <SpectrumColorPicker
+              compact
+              value={selectedElement.color}
+              onChange={(hex, opts) =>
+                onUpdateElement(selectedElement.uid, { color: hex }, opts)
+              }
+              recentColors={recentColors}
+              onRecordRecent={onRecordRecentColor}
+              label="Element Color"
+            />
           </div>
         )}
       </div>

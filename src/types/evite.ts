@@ -87,6 +87,7 @@ export interface StudioStyleConfig {
   headlineColor: string;
   bodyColor: string;
   accentColor: string;
+  frameColor: string;
   borderFrame: BorderFrameStyle;
   elements: PlacedElement[];
 }

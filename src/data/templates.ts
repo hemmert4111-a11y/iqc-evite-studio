@@ -305,6 +305,7 @@ export function createDefaultStyleConfig(textColor = '#1B3B2B'): StudioStyleConf
     headlineColor: textColor,
     bodyColor: textColor,
     accentColor: '#9E7B2F',
+    frameColor: '#9E7B2F',
     borderFrame: 'none',
     elements: [],
   };

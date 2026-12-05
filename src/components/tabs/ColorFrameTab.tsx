@@ -1,29 +1,34 @@
 import { useState } from 'react';
-import { Check } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import type {
   BorderFrameStyle,
   ColorThemePreset,
   EviteDesign,
   StudioStyleConfig,
 } from '../../types/evite';
-import { COLOR_THEME_PRESETS, TEXT_COLOR_SWATCHES } from '../../data/templates';
+import { COLOR_THEME_PRESETS } from '../../data/templates';
+import { SpectrumColorPicker } from '../SpectrumColorPicker';
 
 interface ColorFrameTabProps {
   design: EviteDesign;
+  recentColors: string[];
+  onRecordRecentColor: (hex: string) => void;
   onUpdateStyle: <K extends keyof StudioStyleConfig>(
     key: K,
     value: StudioStyleConfig[K],
     options?: { coalesce?: boolean }
   ) => void;
+  onSyncAllTextColors: (hex: string) => void;
   onApplyColorPreset: (preset: ColorThemePreset) => void;
 }
 
-type ColorTarget = 'headlineColor' | 'bodyColor' | 'accentColor';
+type ColorTarget = 'headlineColor' | 'bodyColor' | 'accentColor' | 'frameColor';
 
 const COLOR_TARGETS: { id: ColorTarget; label: string }[] = [
   { id: 'headlineColor', label: 'Headline' },
   { id: 'bodyColor', label: 'Body Text' },
-  { id: 'accentColor', label: 'Accent & Frame' },
+  { id: 'accentColor', label: 'Accent / Divider' },
+  { id: 'frameColor', label: 'Border Frame' },
 ];
 
 const FRAME_OPTIONS: { id: BorderFrameStyle; label: string }[] = [
@@ -35,35 +40,59 @@ const FRAME_OPTIONS: { id: BorderFrameStyle; label: string }[] = [
 
 export function ColorFrameTab({
   design,
+  recentColors,
+  onRecordRecentColor,
   onUpdateStyle,
+  onSyncAllTextColors,
   onApplyColorPreset,
 }: ColorFrameTabProps) {
   const [activeTarget, setActiveTarget] = useState<ColorTarget>('headlineColor');
-  const activeHex = design.styleConfig[activeTarget];
+  const activeHex =
+    activeTarget === 'frameColor'
+      ? design.styleConfig.frameColor || design.styleConfig.accentColor
+      : design.styleConfig[activeTarget];
 
-  const handleHexInput = (raw: string) => {
-    const cleaned = raw.startsWith('#') ? raw : `#${raw}`;
-    if (/^#[0-9A-Fa-f]{0,6}$/.test(cleaned)) {
-      if (cleaned.length === 7) {
-        onUpdateStyle(activeTarget, cleaned);
-      }
-    }
+  const activeTargetLabel =
+    COLOR_TARGETS.find((t) => t.id === activeTarget)?.label ?? 'Headline';
+
+  const handleSyncClick = () => {
+    const sourceHex =
+      activeTarget === 'headlineColor' || activeTarget === 'bodyColor'
+        ? activeHex
+        : design.styleConfig.headlineColor;
+    onSyncAllTextColors(sourceHex);
+    onRecordRecentColor(sourceHex);
   };
 
   return (
-    <div className="space-y-5">
-      {/* Independent Color Target Selector */}
+    <div className="space-y-4">
+      {/* Independent 4-Target Selector */}
       <div>
-        <span className="mb-1.5 block text-[14px] font-semibold text-[var(--iqc-text)]">
-          Choose element to color
-        </span>
+        <div className="mb-1.5 flex items-center justify-between gap-2">
+          <span className="text-[14px] font-semibold text-[var(--iqc-text)]">
+            Choose element to color
+          </span>
+          <button
+            type="button"
+            onClick={handleSyncClick}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-2.5 py-1 text-[12px] font-medium text-[var(--iqc-text)] transition-[border-color,background-color] duration-150 hover:border-[var(--iqc-accent)] hover:bg-[var(--iqc-surface-elevated)]"
+          >
+            <RefreshCw className="h-3.5 w-3.5 text-[var(--iqc-accent-text)]" />
+            Sync All Text Colors
+          </button>
+        </div>
+
         <div
           role="radiogroup"
           aria-label="Color target"
-          className="grid grid-cols-3 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] p-1"
+          className="grid grid-cols-2 gap-1.5 rounded-[12px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] p-1"
         >
           {COLOR_TARGETS.map((target) => {
             const active = activeTarget === target.id;
+            const swatchColor =
+              target.id === 'frameColor'
+                ? design.styleConfig.frameColor || design.styleConfig.accentColor
+                : design.styleConfig[target.id];
             return (
               <button
                 key={target.id}
@@ -79,7 +108,7 @@ export function ColorFrameTab({
               >
                 <span
                   className="h-3.5 w-3.5 shrink-0 rounded-full border border-black/25"
-                  style={{ backgroundColor: design.styleConfig[target.id] }}
+                  style={{ backgroundColor: swatchColor }}
                 />
                 <span className="truncate">{target.label}</span>
               </button>
@@ -88,81 +117,16 @@ export function ColorFrameTab({
         </div>
       </div>
 
-      {/* Interactive Color Wheel + Hex Input + Swatches */}
-      <div className="space-y-3 rounded-[14px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)]/60 p-3.5">
-        <div className="flex flex-wrap items-center gap-3">
-          <label
-            htmlFor="color-wheel-input"
-            className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3 py-1.5"
-          >
-            <input
-              id="color-wheel-input"
-              type="color"
-              value={activeHex}
-              onChange={(e) =>
-                onUpdateStyle(activeTarget, e.target.value, { coalesce: true })
-              }
-              className="h-7 w-7 cursor-pointer rounded border-0 bg-transparent p-0"
-            />
-            <span className="text-[13px] font-medium text-[var(--iqc-text)]">
-              Color wheel
-            </span>
-          </label>
+      {/* Reusable Full-Spectrum Color Picker */}
+      <SpectrumColorPicker
+        value={activeHex}
+        onChange={(hex, opts) => onUpdateStyle(activeTarget, hex, opts)}
+        recentColors={recentColors}
+        onRecordRecent={onRecordRecentColor}
+        label={`${activeTargetLabel} Color`}
+      />
 
-          <div className="flex-1 min-w-[130px]">
-            <label htmlFor="color-hex-input" className="sr-only">
-              Hex color code
-            </label>
-            <input
-              id="color-hex-input"
-              type="text"
-              key={`${activeTarget}-${activeHex}`}
-              defaultValue={activeHex.toUpperCase()}
-              onBlur={(e) => handleHexInput(e.target.value)}
-              onChange={(e) => handleHexInput(e.target.value)}
-              maxLength={7}
-              placeholder="#1B3B2B"
-              className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3 py-2 font-mono text-[14px] uppercase text-[var(--iqc-text)]"
-            />
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1">
-          {TEXT_COLOR_SWATCHES.map((swatch) => {
-            const selected = activeHex.toLowerCase() === swatch.value.toLowerCase();
-            return (
-              <button
-                key={swatch.value}
-                type="button"
-                title={swatch.label}
-                aria-label={`Set ${activeTarget} to ${swatch.label}`}
-                onClick={() => onUpdateStyle(activeTarget, swatch.value)}
-                className="flex h-11 w-11 items-center justify-center rounded-full transition-transform duration-150 hover:scale-105"
-              >
-                <span
-                  className={`flex h-7 w-7 items-center justify-center rounded-full border ${
-                    selected
-                      ? 'border-[var(--iqc-accent)] ring-2 ring-[var(--iqc-accent)] ring-offset-2 ring-offset-[var(--iqc-surface)]'
-                      : 'border-[var(--iqc-border-strong)]'
-                  }`}
-                  style={{ backgroundColor: swatch.value }}
-                >
-                  {selected && (
-                    <Check
-                      className="h-3.5 w-3.5 stroke-[2.5]"
-                      style={{
-                        color: isLightHex(swatch.value) ? '#0F1C2E' : '#FBF4E8',
-                      }}
-                    />
-                  )}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* One-Click Theme Swatches */}
+      {/* One-Click Theme Palettes */}
       <div className="border-t border-[var(--iqc-divider)] pt-4">
         <span className="mb-2 block text-[14px] font-semibold text-[var(--iqc-text)]">
           One-click color palettes
@@ -226,14 +190,4 @@ export function ColorFrameTab({
       </div>
     </div>
   );
-}
-
-function isLightHex(hex: string): boolean {
-  const clean = hex.replace('#', '');
-  if (clean.length !== 6) return false;
-  const r = parseInt(clean.slice(0, 2), 16);
-  const g = parseInt(clean.slice(2, 4), 16);
-  const b = parseInt(clean.slice(4, 6), 16);
-  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return luminance > 0.65;
 }

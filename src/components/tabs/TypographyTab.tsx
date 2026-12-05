@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type {
   EviteDesign,
   FontStyle,
@@ -6,10 +7,13 @@ import type {
   TextEffectMode,
 } from '../../types/evite';
 import { FontStyleDropdown } from '../FontStyleDropdown';
+import { SpectrumColorPicker } from '../SpectrumColorPicker';
 
 interface TypographyTabProps {
   design: EviteDesign;
   backdropMode: TextBackdropMode;
+  recentColors: string[];
+  onRecordRecentColor: (hex: string) => void;
   onUpdateField: <K extends keyof EviteDesign>(field: K, value: EviteDesign[K]) => void;
   onUpdateStyle: <K extends keyof StudioStyleConfig>(
     key: K,
@@ -22,11 +26,16 @@ interface TypographyTabProps {
 export function TypographyTab({
   design,
   backdropMode,
+  recentColors,
+  onRecordRecentColor,
   onUpdateField,
   onUpdateStyle,
   onChangeBackdropMode,
 }: TypographyTabProps) {
   const { styleConfig } = design;
+  const [colorTarget, setColorTarget] = useState<'headlineColor' | 'bodyColor'>(
+    'headlineColor'
+  );
 
   return (
     <div className="space-y-4">
@@ -64,6 +73,53 @@ export function TypographyTab({
             openDirection="down"
           />
         </div>
+      </div>
+
+      {/* Live Headline & Body Color Spectrum Picker */}
+      <div className="space-y-2.5 border-t border-[var(--iqc-divider)] pt-4">
+        <div
+          role="radiogroup"
+          aria-label="Typography color target"
+          className="grid grid-cols-2 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] p-1"
+        >
+          {(
+            [
+              { id: 'headlineColor', label: 'Headline Color' },
+              { id: 'bodyColor', label: 'Body Text Color' },
+            ] as const
+          ).map((target) => {
+            const active = colorTarget === target.id;
+            return (
+              <button
+                key={target.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => setColorTarget(target.id)}
+                className={`flex min-h-[44px] items-center justify-center gap-2 rounded-[8px] px-2 text-[13px] font-medium transition-[background-color,color] duration-150 ${
+                  active
+                    ? 'bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                    : 'text-[var(--iqc-text-muted)] hover:text-[var(--iqc-text)]'
+                }`}
+              >
+                <span
+                  className="h-3.5 w-3.5 shrink-0 rounded-full border border-black/25"
+                  style={{ backgroundColor: styleConfig[target.id] }}
+                />
+                <span className="truncate">{target.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <SpectrumColorPicker
+          compact
+          value={styleConfig[colorTarget]}
+          onChange={(hex, opts) => onUpdateStyle(colorTarget, hex, opts)}
+          recentColors={recentColors}
+          onRecordRecent={onRecordRecentColor}
+          label={colorTarget === 'headlineColor' ? 'Headline Color' : 'Body Text Color'}
+        />
       </div>
 
       {/* Precision Typography Sliders */}

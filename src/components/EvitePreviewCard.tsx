@@ -171,7 +171,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
         {styleConfig.borderFrame !== 'none' && (
           <DecorativeBorderFrame
             style={styleConfig.borderFrame}
-            color={styleConfig.accentColor}
+            color={styleConfig.frameColor || styleConfig.accentColor}
           />
         )}
 

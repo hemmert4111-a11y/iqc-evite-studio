@@ -130,3 +130,26 @@
   background-image: radial-gradient(var(--iqc-stage-dot) 1px, transparent 1px);
   background-size: 20px 20px;
 }
+
+/* Custom Hue Slider Thumb for SpectrumColorPicker */
+.iqc-hue-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 18px;
+  width: 18px;
+  border-radius: 9999px;
+  background: #FFFFFF;
+  border: 2px solid #0F1C2E;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+
+.iqc-hue-slider::-moz-range-thumb {
+  height: 18px;
+  width: 18px;
+  border-radius: 9999px;
+  background: #FFFFFF;
+  border: 2px solid #0F1C2E;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}

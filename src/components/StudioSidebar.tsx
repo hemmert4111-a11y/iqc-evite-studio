@@ -27,6 +27,8 @@ interface StudioSidebarProps {
   templates: EviteTemplate[];
   backdropMode: TextBackdropMode;
   selectedElementUid: string | null;
+  recentColors: string[];
+  onRecordRecentColor: (hex: string) => void;
   onUpdateField: <K extends keyof EviteDesign>(
     field: K,
     value: EviteDesign[K],
@@ -37,6 +39,7 @@ interface StudioSidebarProps {
     value: StudioStyleConfig[K],
     options?: { coalesce?: boolean }
   ) => void;
+  onSyncAllTextColors: (hex: string) => void;
   onApplyColorPreset: (preset: ColorThemePreset) => void;
   onSelectTemplate: (templateId: string) => void;
   onUploadTemplate: (file: File) => void;
@@ -73,8 +76,11 @@ export function StudioSidebar({
   templates,
   backdropMode,
   selectedElementUid,
+  recentColors,
+  onRecordRecentColor,
   onUpdateField,
   onUpdateStyle,
+  onSyncAllTextColors,
   onApplyColorPreset,
   onSelectTemplate,
   onUploadTemplate,
@@ -159,6 +165,8 @@ export function StudioSidebar({
           <TypographyTab
             design={design}
             backdropMode={backdropMode}
+            recentColors={recentColors}
+            onRecordRecentColor={onRecordRecentColor}
             onUpdateField={onUpdateField}
             onUpdateStyle={onUpdateStyle}
             onChangeBackdropMode={onChangeBackdropMode}
@@ -168,7 +176,10 @@ export function StudioSidebar({
         {activeTab === 'colors' && (
           <ColorFrameTab
             design={design}
+            recentColors={recentColors}
+            onRecordRecentColor={onRecordRecentColor}
             onUpdateStyle={onUpdateStyle}
+            onSyncAllTextColors={onSyncAllTextColors}
             onApplyColorPreset={onApplyColorPreset}
           />
         )}
@@ -177,6 +188,8 @@ export function StudioSidebar({
           <ElementsTab
             elements={design.styleConfig.elements}
             selectedElementUid={selectedElementUid}
+            recentColors={recentColors}
+            onRecordRecentColor={onRecordRecentColor}
             onAddElement={onAddElement}
             onSelectElement={onSelectElement}
             onUpdateElement={onUpdateElement}

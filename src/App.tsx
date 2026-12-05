@@ -84,6 +84,7 @@ export default function App() {
   const [customTemplates, setCustomTemplates] = useState<EviteTemplate[]>([]);
   const [backdropMode, setBackdropMode] = useState<TextBackdropMode>('auto');
   const [selectedElementUid, setSelectedElementUid] = useState<string | null>(null);
+  const [recentColors, setRecentColors] = useState<string[]>([]);
 
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [isVerifyingPayment, setIsVerifyingPayment] = useState(() => {
@@ -271,6 +272,30 @@ export default function App() {
     [setDesign]
   );
 
+  const handleRecordRecentColor = useCallback((hex: string) => {
+    const normalized = hex.trim().toLowerCase();
+    if (!/^#[0-9a-f]{6}$/.test(normalized)) return;
+    setRecentColors((prev) => {
+      const deduped = prev.filter((c) => c.toLowerCase() !== normalized);
+      return [normalized, ...deduped].slice(0, 5);
+    });
+  }, []);
+
+  const handleSyncAllTextColors = useCallback(
+    (hex: string) => {
+      setDesign((prev) => ({
+        ...prev,
+        textColor: hex,
+        styleConfig: {
+          ...prev.styleConfig,
+          headlineColor: hex,
+          bodyColor: hex,
+        },
+      }));
+    },
+    [setDesign]
+  );
+
   const handleApplyColorPreset = useCallback(
     (preset: ColorThemePreset) => {
       setDesign((prev) => ({
@@ -281,10 +306,12 @@ export default function App() {
           headlineColor: preset.headlineColor,
           bodyColor: preset.bodyColor,
           accentColor: preset.accentColor,
+          frameColor: preset.accentColor,
         },
       }));
+      handleRecordRecentColor(preset.headlineColor);
     },
-    [setDesign]
+    [handleRecordRecentColor, setDesign]
   );
 
   const handleSelectTemplate = useCallback(
@@ -646,8 +673,11 @@ export default function App() {
               templates={allTemplates}
               backdropMode={backdropMode}
               selectedElementUid={selectedElementUid}
+              recentColors={recentColors}
+              onRecordRecentColor={handleRecordRecentColor}
               onUpdateField={handleUpdateField}
               onUpdateStyle={handleUpdateStyle}
+              onSyncAllTextColors={handleSyncAllTextColors}
               onApplyColorPreset={handleApplyColorPreset}
               onSelectTemplate={handleSelectTemplate}
               onUploadTemplate={handleUploadTemplate}
