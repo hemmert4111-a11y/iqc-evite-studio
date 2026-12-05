@@ -7,6 +7,7 @@ import type {
   StudioStyleConfig,
   TemplateCategory,
 } from '../types/evite';
+import { STARTER_TEMPLATES } from './starterTemplates';
 
 export const TEMPLATE_CATEGORIES: TemplateCategory[] = [
   'Holidays',
@@ -17,48 +18,7 @@ export const TEMPLATE_CATEGORIES: TemplateCategory[] = [
   'Minimalist',
 ];
 
-export const EVITE_TEMPLATES: EviteTemplate[] = [
-  {
-    id: 'invite-bg',
-    name: 'Vintage Christmas',
-    category: 'Holidays',
-    imageUrl: '/templates/vintage-christmas.jpg',
-    defaultTextColor: '#1B3B2B',
-    defaultFontStyle: 'serif',
-    defaultLayout: 'classic',
-    recommendedBackdrop: 'none',
-  },
-  {
-    id: 'botanical-garden',
-    name: 'Botanical Garden',
-    category: 'Weddings & Bridal',
-    imageUrl: '/templates/botanical-garden.jpg',
-    defaultTextColor: '#1B3B2B',
-    defaultFontStyle: 'cormorant',
-    defaultLayout: 'classic',
-    recommendedBackdrop: 'none',
-  },
-  {
-    id: 'midnight-soiree',
-    name: 'Midnight Soiree',
-    category: 'Dinner & Cocktail',
-    imageUrl: '/templates/midnight-soiree.jpg',
-    defaultTextColor: '#F3D89B',
-    defaultFontStyle: 'cinzel',
-    defaultLayout: 'editorial-split',
-    recommendedBackdrop: 'none',
-  },
-  {
-    id: 'terracotta-arch',
-    name: 'Sunlit Arch',
-    category: 'Minimalist',
-    imageUrl: '/templates/terracotta-arch.jpg',
-    defaultTextColor: '#262320',
-    defaultFontStyle: 'fraunces',
-    defaultLayout: 'arched-header',
-    recommendedBackdrop: 'none',
-  },
-];
+export const EVITE_TEMPLATES: EviteTemplate[] = STARTER_TEMPLATES;
 
 /**
  * 16 Curated Google Fonts grouped cleanly by Serif, Modern Sans, Script, and Display
@@ -319,15 +279,16 @@ export function createDefaultStyleConfig(textColor = '#1B3B2B'): StudioStyleConf
 
 export function createDefaultDesign(id: string): EviteDesign {
   const now = new Date().toISOString();
-  const defaultColor = '#1B3B2B';
+  const first = EVITE_TEMPLATES[0];
+  const defaultColor = first?.defaultTextColor ?? '#1B3B2B';
   return {
     id,
-    templateId: 'invite-bg',
+    templateId: first?.id ?? 'holiday-vintage-holly-gold',
     title: "Sarah's 30th Birthday",
     dateTime: 'Saturday, October 24 at 7:00 PM',
     location: 'The Garden Conservatory, 123 Main St',
     details: 'RSVP to 555-0199 by Oct 10',
-    fontStyle: 'serif',
+    fontStyle: first?.defaultFontStyle ?? 'serif',
     textColor: defaultColor,
     isPaid: false,
     styleConfig: createDefaultStyleConfig(defaultColor),

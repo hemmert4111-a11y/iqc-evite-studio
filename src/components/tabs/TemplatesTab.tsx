@@ -67,11 +67,14 @@ export function TemplatesTab({
               className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3 py-2 text-[14px] font-medium text-[var(--iqc-text)] transition-[border-color] duration-200 hover:border-[var(--iqc-accent)]"
             >
               <option value="All">All Categories ({templates.length})</option>
-              {TEMPLATE_CATEGORIES.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
+              {TEMPLATE_CATEGORIES.map((cat) => {
+                const count = templates.filter((t) => t.category === cat).length;
+                return (
+                  <option key={cat} value={cat}>
+                    {cat} ({count})
+                  </option>
+                );
+              })}
             </select>
           </div>
 
@@ -101,7 +104,7 @@ export function TemplatesTab({
             No templates in {selectedCategory} yet. Upload your own background or switch categories.
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          <div className="grid max-h-[360px] grid-cols-2 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-3">
             {filteredTemplates.map((tpl) => {
               const isSelected = design.templateId === tpl.id;
               return (
