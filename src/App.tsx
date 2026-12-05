@@ -18,7 +18,6 @@ import type {
   EviteTemplate,
   PlacedElement,
   StudioStyleConfig,
-  TextBackdropMode,
 } from './types/evite';
 import {
   createDefaultDesign,
@@ -82,7 +81,6 @@ export default function App() {
 
   const [remoteTemplates, setRemoteTemplates] = useState<EviteTemplate[]>(EVITE_TEMPLATES);
   const [customTemplates, setCustomTemplates] = useState<EviteTemplate[]>([]);
-  const [backdropMode, setBackdropMode] = useState<TextBackdropMode>('auto');
   const [selectedElementUid, setSelectedElementUid] = useState<string | null>(null);
   const [recentColors, setRecentColors] = useState<string[]>([]);
 
@@ -357,6 +355,12 @@ export default function App() {
             ...prev.styleConfig,
             headlineColor: newTemplate.defaultTextColor,
             bodyColor: newTemplate.defaultTextColor,
+            backdropStyle:
+              prev.styleConfig.backdropStyle === 'none'
+                ? 'frosted-glass'
+                : prev.styleConfig.backdropStyle,
+            backdropColor: '#0F1C2E',
+            backdropOpacity: 62,
           },
         }));
       };
@@ -399,7 +403,6 @@ export default function App() {
         bodyColor: tpl.defaultTextColor,
       },
     }));
-    setBackdropMode('auto');
   }, [allTemplates, design.templateId, setDesign]);
 
   // Sticker element handlers
@@ -671,7 +674,6 @@ export default function App() {
               onChangeTab={setActiveTab}
               design={design}
               templates={allTemplates}
-              backdropMode={backdropMode}
               selectedElementUid={selectedElementUid}
               recentColors={recentColors}
               onRecordRecentColor={handleRecordRecentColor}
@@ -682,7 +684,6 @@ export default function App() {
               onSelectTemplate={handleSelectTemplate}
               onUploadTemplate={handleUploadTemplate}
               onRemoveCustomTemplate={handleRemoveCustomTemplate}
-              onChangeBackdropMode={setBackdropMode}
               onReset={handleReset}
               onAddElement={handleAddElement}
               onSelectElement={setSelectedElementUid}
@@ -733,7 +734,6 @@ export default function App() {
                 ref={cardRef}
                 design={design}
                 template={activeTemplate}
-                backdropMode={backdropMode}
                 selectedElementUid={selectedElementUid}
                 isExporting={isDownloading}
                 onSelectElement={handleSelectElementFromCanvas}

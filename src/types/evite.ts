@@ -39,7 +39,24 @@ export type TextLayoutPreset =
   | 'arched-header'
   | 'ticket';
 
-export type TextEffectMode = 'none' | 'gold' | 'shadow';
+export type TextEffectMode =
+  | 'none'
+  | 'gold'
+  | 'rose-gold'
+  | 'silver'
+  | 'shadow'
+  | 'letterpress'
+  | 'glow'
+  | 'outline';
+
+export type TextBackdropStyle =
+  | 'none'
+  | 'frosted-glass'
+  | 'radial-vignette'
+  | 'solid-cardstock'
+  | 'double-border';
+
+export type BackdropCornerRadius = 'sharp' | 'rounded' | 'arch';
 
 export type BorderFrameStyle = 'none' | 'solid' | 'double' | 'corners';
 
@@ -84,6 +101,15 @@ export interface StudioStyleConfig {
   /** Vertical text offset in px (-80 to 80) */
   verticalOffset: number;
   textEffect: TextEffectMode;
+  /** Effect intensity (0 - 100 %) */
+  effectIntensity: number;
+  backdropStyle: TextBackdropStyle;
+  backdropColor: string;
+  /** Backdrop opacity (0 - 100 %) */
+  backdropOpacity: number;
+  backdropRadius: BackdropCornerRadius;
+  /** Backdrop inner padding in px (12 - 48) */
+  backdropPadding: number;
   headlineColor: string;
   bodyColor: string;
   accentColor: string;

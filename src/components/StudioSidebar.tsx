@@ -5,7 +5,6 @@ import type {
   EviteTemplate,
   PlacedElement,
   StudioStyleConfig,
-  TextBackdropMode,
 } from '../types/evite';
 import { TemplatesTab } from './tabs/TemplatesTab';
 import { DetailsTab } from './tabs/DetailsTab';
@@ -25,7 +24,6 @@ interface StudioSidebarProps {
   onChangeTab: (tab: StudioTabId) => void;
   design: EviteDesign;
   templates: EviteTemplate[];
-  backdropMode: TextBackdropMode;
   selectedElementUid: string | null;
   recentColors: string[];
   onRecordRecentColor: (hex: string) => void;
@@ -44,7 +42,6 @@ interface StudioSidebarProps {
   onSelectTemplate: (templateId: string) => void;
   onUploadTemplate: (file: File) => void;
   onRemoveCustomTemplate: (templateId: string) => void;
-  onChangeBackdropMode: (mode: TextBackdropMode) => void;
   onReset: () => void;
   onAddElement: (stickerId: string) => void;
   onSelectElement: (uid: string | null) => void;
@@ -74,7 +71,6 @@ export function StudioSidebar({
   onChangeTab,
   design,
   templates,
-  backdropMode,
   selectedElementUid,
   recentColors,
   onRecordRecentColor,
@@ -85,7 +81,6 @@ export function StudioSidebar({
   onSelectTemplate,
   onUploadTemplate,
   onRemoveCustomTemplate,
-  onChangeBackdropMode,
   onReset,
   onAddElement,
   onSelectElement,
@@ -164,12 +159,10 @@ export function StudioSidebar({
         {activeTab === 'typography' && (
           <TypographyTab
             design={design}
-            backdropMode={backdropMode}
             recentColors={recentColors}
             onRecordRecentColor={onRecordRecentColor}
             onUpdateField={onUpdateField}
             onUpdateStyle={onUpdateStyle}
-            onChangeBackdropMode={onChangeBackdropMode}
           />
         )}
 

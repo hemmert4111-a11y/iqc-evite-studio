@@ -46,6 +46,12 @@ function mergeStyleConfig(
     ...base,
     ...raw,
     frameColor: raw.frameColor ?? raw.accentColor ?? base.frameColor,
+    effectIntensity: raw.effectIntensity ?? base.effectIntensity,
+    backdropStyle: raw.backdropStyle ?? base.backdropStyle,
+    backdropColor: raw.backdropColor ?? base.backdropColor,
+    backdropOpacity: raw.backdropOpacity ?? base.backdropOpacity,
+    backdropRadius: raw.backdropRadius ?? base.backdropRadius,
+    backdropPadding: raw.backdropPadding ?? base.backdropPadding,
     elements: Array.isArray(raw.elements) ? raw.elements : [],
   };
 }

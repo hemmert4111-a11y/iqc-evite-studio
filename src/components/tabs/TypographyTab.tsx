@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import type {
+  BackdropCornerRadius,
   EviteDesign,
   FontStyle,
   StudioStyleConfig,
-  TextBackdropMode,
+  TextBackdropStyle,
   TextEffectMode,
 } from '../../types/evite';
 import { FontStyleDropdown } from '../FontStyleDropdown';
@@ -11,7 +12,6 @@ import { SpectrumColorPicker } from '../SpectrumColorPicker';
 
 interface TypographyTabProps {
   design: EviteDesign;
-  backdropMode: TextBackdropMode;
   recentColors: string[];
   onRecordRecentColor: (hex: string) => void;
   onUpdateField: <K extends keyof EviteDesign>(field: K, value: EviteDesign[K]) => void;
@@ -20,17 +20,39 @@ interface TypographyTabProps {
     value: StudioStyleConfig[K],
     options?: { coalesce?: boolean }
   ) => void;
-  onChangeBackdropMode: (mode: TextBackdropMode) => void;
 }
+
+const TEXT_EFFECT_OPTIONS: { id: TextEffectMode; label: string }[] = [
+  { id: 'none', label: 'None' },
+  { id: 'gold', label: 'Liquid Gold Foil' },
+  { id: 'rose-gold', label: 'Rose Gold Foil' },
+  { id: 'silver', label: 'Silver Foil' },
+  { id: 'shadow', label: 'Soft Drop Shadow' },
+  { id: 'letterpress', label: 'Letterpress Stamp' },
+  { id: 'glow', label: 'Soft Glow' },
+  { id: 'outline', label: 'Editorial Outline' },
+];
+
+const TEXT_BACKDROP_OPTIONS: { id: TextBackdropStyle; label: string }[] = [
+  { id: 'none', label: 'None' },
+  { id: 'frosted-glass', label: 'Frosted Glass' },
+  { id: 'radial-vignette', label: 'Soft Radial Vignette' },
+  { id: 'solid-cardstock', label: 'Solid Cardstock Panel' },
+  { id: 'double-border', label: 'Double-Border Frame' },
+];
+
+const CORNER_RADIUS_OPTIONS: { id: BackdropCornerRadius; label: string }[] = [
+  { id: 'sharp', label: 'Sharp' },
+  { id: 'rounded', label: 'Rounded' },
+  { id: 'arch', label: 'Arch Top' },
+];
 
 export function TypographyTab({
   design,
-  backdropMode,
   recentColors,
   onRecordRecentColor,
   onUpdateField,
   onUpdateStyle,
-  onChangeBackdropMode,
 }: TypographyTabProps) {
   const { styleConfig } = design;
   const [colorTarget, setColorTarget] = useState<'headlineColor' | 'bodyColor'>(
@@ -38,7 +60,7 @@ export function TypographyTab({
   );
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {/* Headline & Body Fonts */}
       <div className="space-y-3">
         <div>
@@ -259,24 +281,18 @@ export function TypographyTab({
         </div>
       </div>
 
-      {/* Text Effect & Legibility Backdrop */}
-      <div className="grid grid-cols-1 gap-3 border-t border-[var(--iqc-divider)] pt-4 sm:grid-cols-2">
+      {/* Text Effects Selector (Headline & Accent) */}
+      <div className="space-y-3 border-t border-[var(--iqc-divider)] pt-4">
         <div>
-          <span className="mb-1.5 block text-[13px] font-medium text-[var(--iqc-text)]">
-            Text effect
+          <span className="mb-2 block text-[14px] font-semibold text-[var(--iqc-text)]">
+            Text effects (headline &amp; accent)
           </span>
           <div
             role="radiogroup"
             aria-label="Text effect"
-            className="grid grid-cols-3 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] p-1"
+            className="grid grid-cols-2 gap-1.5"
           >
-            {(
-              [
-                { id: 'none', label: 'None' },
-                { id: 'gold', label: 'Gold' },
-                { id: 'shadow', label: 'Shadow' },
-              ] as const
-            ).map((opt) => {
+            {TEXT_EFFECT_OPTIONS.map((opt) => {
               const active = styleConfig.textEffect === opt.id;
               return (
                 <button
@@ -284,11 +300,11 @@ export function TypographyTab({
                   type="button"
                   role="radio"
                   aria-checked={active}
-                  onClick={() => onUpdateStyle('textEffect', opt.id as TextEffectMode)}
-                  className={`min-h-[44px] rounded-[8px] text-[13px] font-medium transition-[background-color,color] duration-150 ${
+                  onClick={() => onUpdateStyle('textEffect', opt.id)}
+                  className={`min-h-[44px] rounded-[10px] border px-2.5 py-2 text-[12px] font-semibold transition-[background-color,border-color,color] duration-150 ${
                     active
-                      ? 'bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
-                      : 'text-[var(--iqc-text-muted)] hover:text-[var(--iqc-text)]'
+                      ? 'border-[var(--iqc-accent)] bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                      : 'border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] text-[var(--iqc-text-muted)] hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)]'
                   }`}
                 >
                   {opt.label}
@@ -298,42 +314,171 @@ export function TypographyTab({
           </div>
         </div>
 
+        {/* Effect Intensity Slider (0% - 100%) */}
         <div>
-          <span className="mb-1.5 block text-[13px] font-medium text-[var(--iqc-text)]">
+          <div className="mb-1 flex items-center justify-between">
+            <label
+              htmlFor="slider-effect-intensity"
+              className="text-[13px] font-medium text-[var(--iqc-text)]"
+            >
+              Effect intensity
+            </label>
+            <span className="tabular-nums text-[12px] text-[var(--iqc-accent-text)]">
+              {styleConfig.effectIntensity}%
+            </span>
+          </div>
+          <input
+            id="slider-effect-intensity"
+            type="range"
+            min={0}
+            max={100}
+            step={2}
+            value={styleConfig.effectIntensity}
+            onChange={(e) =>
+              onUpdateStyle('effectIntensity', Number(e.target.value), { coalesce: true })
+            }
+            className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
+          />
+        </div>
+      </div>
+
+      {/* Text Backdrop Selector (Behind Event Text Container) */}
+      <div className="space-y-3 border-t border-[var(--iqc-divider)] pt-4">
+        <div>
+          <span className="mb-2 block text-[14px] font-semibold text-[var(--iqc-text)]">
             Text backdrop
           </span>
           <div
             role="radiogroup"
-            aria-label="Text legibility backdrop"
-            className="grid grid-cols-3 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] p-1"
+            aria-label="Text backdrop style"
+            className="grid grid-cols-2 gap-1.5"
           >
-            {(
-              [
-                { id: 'auto', label: 'Auto' },
-                { id: 'soft', label: 'Panel' },
-                { id: 'none', label: 'None' },
-              ] as const
-            ).map((mode) => {
-              const active = backdropMode === mode.id;
+            {TEXT_BACKDROP_OPTIONS.map((opt) => {
+              const active = styleConfig.backdropStyle === opt.id;
               return (
                 <button
-                  key={mode.id}
+                  key={opt.id}
                   type="button"
                   role="radio"
                   aria-checked={active}
-                  onClick={() => onChangeBackdropMode(mode.id)}
-                  className={`min-h-[44px] rounded-[8px] text-[13px] font-medium transition-[background-color,color] duration-150 ${
+                  onClick={() => onUpdateStyle('backdropStyle', opt.id)}
+                  className={`min-h-[44px] rounded-[10px] border px-2.5 py-2 text-[12px] font-semibold transition-[background-color,border-color,color] duration-150 ${
                     active
-                      ? 'bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
-                      : 'text-[var(--iqc-text-muted)] hover:text-[var(--iqc-text)]'
+                      ? 'border-[var(--iqc-accent)] bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                      : 'border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] text-[var(--iqc-text-muted)] hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)]'
                   }`}
                 >
-                  {mode.label}
+                  {opt.label}
                 </button>
               );
             })}
           </div>
         </div>
+
+        {/* Backdrop Customization Controls */}
+        {styleConfig.backdropStyle !== 'none' && (
+          <div className="space-y-3 pt-1">
+            <SpectrumColorPicker
+              compact
+              value={styleConfig.backdropColor}
+              onChange={(hex, opts) => onUpdateStyle('backdropColor', hex, opts)}
+              recentColors={recentColors}
+              onRecordRecent={onRecordRecentColor}
+              label="Backdrop Color"
+            />
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <div className="mb-1 flex items-center justify-between">
+                  <label
+                    htmlFor="slider-backdrop-opacity"
+                    className="text-[13px] font-medium text-[var(--iqc-text)]"
+                  >
+                    Backdrop opacity
+                  </label>
+                  <span className="tabular-nums text-[12px] text-[var(--iqc-accent-text)]">
+                    {styleConfig.backdropOpacity}%
+                  </span>
+                </div>
+                <input
+                  id="slider-backdrop-opacity"
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={2}
+                  value={styleConfig.backdropOpacity}
+                  onChange={(e) =>
+                    onUpdateStyle('backdropOpacity', Number(e.target.value), {
+                      coalesce: true,
+                    })
+                  }
+                  className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
+                />
+              </div>
+
+              <div>
+                <div className="mb-1 flex items-center justify-between">
+                  <label
+                    htmlFor="slider-backdrop-padding"
+                    className="text-[13px] font-medium text-[var(--iqc-text)]"
+                  >
+                    Inner padding
+                  </label>
+                  <span className="tabular-nums text-[12px] text-[var(--iqc-accent-text)]">
+                    {styleConfig.backdropPadding}px
+                  </span>
+                </div>
+                <input
+                  id="slider-backdrop-padding"
+                  type="range"
+                  min={12}
+                  max={48}
+                  step={2}
+                  value={styleConfig.backdropPadding}
+                  onChange={(e) =>
+                    onUpdateStyle('backdropPadding', Number(e.target.value), {
+                      coalesce: true,
+                    })
+                  }
+                  className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
+                />
+              </div>
+            </div>
+
+            {styleConfig.backdropStyle !== 'radial-vignette' && (
+              <div>
+                <span className="mb-1.5 block text-[13px] font-medium text-[var(--iqc-text)]">
+                  Corner radius
+                </span>
+                <div
+                  role="radiogroup"
+                  aria-label="Backdrop corner radius"
+                  className="grid grid-cols-3 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] p-1"
+                >
+                  {CORNER_RADIUS_OPTIONS.map((opt) => {
+                    const active = styleConfig.backdropRadius === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => onUpdateStyle('backdropRadius', opt.id)}
+                        className={`min-h-[44px] rounded-[8px] text-[13px] font-medium transition-[background-color,color] duration-150 ${
+                          active
+                            ? 'bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                            : 'text-[var(--iqc-text-muted)] hover:text-[var(--iqc-text)]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

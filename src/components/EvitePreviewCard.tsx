@@ -1,9 +1,10 @@
 import { forwardRef, useRef } from 'react';
 import type {
+  BackdropCornerRadius,
   EviteDesign,
   EviteTemplate,
   PlacedElement,
-  TextBackdropMode,
+  TextEffectMode,
 } from '../types/evite';
 import { getFontStyleOption } from '../data/templates';
 import { getStickerById } from '../data/stickers';
@@ -11,7 +12,6 @@ import { getStickerById } from '../data/stickers';
 interface EvitePreviewCardProps {
   design: EviteDesign;
   template: EviteTemplate;
-  backdropMode: TextBackdropMode;
   selectedElementUid: string | null;
   isExporting?: boolean;
   onSelectElement: (uid: string | null) => void;
@@ -20,12 +20,19 @@ interface EvitePreviewCardProps {
 
 const WATERMARK_ROWS = Array.from({ length: 11 }, (_, i) => i);
 
+const FOIL_GRADIENTS: Record<'gold' | 'rose-gold' | 'silver', string> = {
+  gold: 'linear-gradient(135deg, #FFF5C8 0%, #E5C158 28%, #A5781A 56%, #F6DF8E 82%, #C99C33 100%)',
+  'rose-gold':
+    'linear-gradient(135deg, #FDE8E1 0%, #E7ABA0 30%, #A9645B 58%, #F7CFC4 84%, #C98278 100%)',
+  silver:
+    'linear-gradient(135deg, #FFFFFF 0%, #D9E0E8 30%, #7C8897 58%, #F1F5F9 84%, #A8B3C2 100%)',
+};
+
 export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps>(
   function EvitePreviewCard(
     {
       design,
       template,
-      backdropMode,
       selectedElementUid,
       isExporting = false,
       onSelectElement,
@@ -44,11 +51,9 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
       offsetY: number;
     } | null>(null);
 
-    const effectiveBackdrop =
-      backdropMode === 'auto' ? template.recommendedBackdrop : backdropMode;
-
+    const intensity = Math.max(0, Math.min(1, styleConfig.effectIntensity / 100));
     const lightHeadline = isLightColor(styleConfig.headlineColor);
-    const showSoftPanel = effectiveBackdrop === 'soft';
+    const hasBackdrop = styleConfig.backdropStyle !== 'none';
 
     const aspectClass =
       styleConfig.aspectRatio === '9:16'
@@ -61,25 +66,70 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
     const computedSubPx = Math.round((13.5 * styleConfig.bodySize) / 100);
 
     const getTitleEffectStyle = (): React.CSSProperties => {
-      if (styleConfig.textEffect === 'gold') {
+      const effect: TextEffectMode = styleConfig.textEffect;
+
+      if (effect === 'gold' || effect === 'rose-gold' || effect === 'silver') {
+        const dropAlpha = (0.15 + intensity * 0.4).toFixed(2);
         return {
-          backgroundImage:
-            'linear-gradient(135deg, #FFF3C4 0%, #DFB94C 32%, #A67C1E 62%, #F6DF8C 100%)',
+          display: 'inline-block',
+          backgroundImage: FOIL_GRADIENTS[effect],
           WebkitBackgroundClip: 'text',
           backgroundClip: 'text',
+          WebkitTextFillColor: 'transparent',
           color: 'transparent',
-          filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.35))',
+          filter: `drop-shadow(0 1px ${Math.round(1 + intensity * 3)}px rgba(0,0,0,${dropAlpha}))`,
         };
       }
-      if (styleConfig.textEffect === 'shadow') {
+
+      if (effect === 'shadow') {
+        const blur = Math.round(4 + intensity * 16);
+        const yOff = Math.round(1 + intensity * 5);
+        const alpha = (0.2 + intensity * 0.55).toFixed(2);
         return {
           color: styleConfig.headlineColor,
-          textShadow: '0 4px 14px rgba(0,0,0,0.55), 0 1px 3px rgba(0,0,0,0.45)',
+          textShadow: `0 ${yOff}px ${blur}px rgba(0,0,0,${alpha}), 0 1px 2px rgba(0,0,0,${(
+            0.15 +
+            intensity * 0.3
+          ).toFixed(2)})`,
         };
       }
+
+      if (effect === 'letterpress') {
+        const darkAlpha = (0.18 + intensity * 0.45).toFixed(2);
+        const lightAlpha = (0.25 + intensity * 0.5).toFixed(2);
+        return {
+          color: styleConfig.headlineColor,
+          textShadow: `0 -1px 0 rgba(0,0,0,${darkAlpha}), 0 1px 1px rgba(255,255,255,${lightAlpha})`,
+        };
+      }
+
+      if (effect === 'glow') {
+        const blur1 = Math.round(4 + intensity * 14);
+        const blur2 = Math.round(10 + intensity * 24);
+        return {
+          color: styleConfig.headlineColor,
+          textShadow: `0 0 ${blur1}px ${hexToRgba(
+            styleConfig.headlineColor,
+            0.35 + intensity * 0.5
+          )}, 0 0 ${blur2}px ${hexToRgba(
+            styleConfig.headlineColor,
+            0.2 + intensity * 0.4
+          )}`,
+        };
+      }
+
+      if (effect === 'outline') {
+        const strokePx = (0.8 + intensity * 1.1).toFixed(2);
+        return {
+          color: styleConfig.headlineColor,
+          WebkitTextStroke: `${strokePx}px ${styleConfig.headlineColor}`,
+          WebkitTextFillColor: hexToRgba(styleConfig.headlineColor, 0.14),
+        };
+      }
+
       return {
         color: styleConfig.headlineColor,
-        textShadow: showSoftPanel
+        textShadow: hasBackdrop
           ? 'none'
           : lightHeadline
             ? '0 2px 12px rgba(0,0,0,0.35)'
@@ -87,14 +137,94 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
       };
     };
 
+    const getAccentEffectStyle = (): React.CSSProperties => {
+      const effect = styleConfig.textEffect;
+      if (effect === 'gold' || effect === 'rose-gold' || effect === 'silver') {
+        return {
+          backgroundImage: FOIL_GRADIENTS[effect],
+          WebkitBackgroundClip: 'text',
+          backgroundClip: 'text',
+          WebkitTextFillColor: 'transparent',
+          color: 'transparent',
+        };
+      }
+      return { color: styleConfig.accentColor };
+    };
+
+    const getDividerBackground = (): React.CSSProperties => {
+      const effect = styleConfig.textEffect;
+      if (effect === 'gold' || effect === 'rose-gold' || effect === 'silver') {
+        return { backgroundImage: FOIL_GRADIENTS[effect] };
+      }
+      return { backgroundColor: styleConfig.accentColor };
+    };
+
     const bodyEffectShadow =
       styleConfig.textEffect === 'shadow'
-        ? '0 2px 8px rgba(0,0,0,0.5)'
-        : showSoftPanel
+        ? `0 2px ${Math.round(4 + intensity * 8)}px rgba(0,0,0,${(0.18 + intensity * 0.4).toFixed(2)})`
+        : hasBackdrop
           ? 'none'
           : isLightColor(styleConfig.bodyColor)
             ? '0 1px 8px rgba(0,0,0,0.35)'
             : '0 1px 6px rgba(255,255,255,0.4)';
+
+    const backdropAlpha = Math.max(0, Math.min(1, styleConfig.backdropOpacity / 100));
+    const borderRadiusValue = getBackdropBorderRadius(styleConfig.backdropRadius);
+
+    const getBackdropContainerStyle = (): React.CSSProperties => {
+      const pad = `${styleConfig.backdropPadding}px`;
+      const baseColor = styleConfig.backdropColor || '#FFFDF8';
+      const isLightBg = isLightColor(baseColor);
+
+      if (styleConfig.backdropStyle === 'none') {
+        return { padding: '8px 6px' };
+      }
+
+      if (styleConfig.backdropStyle === 'frosted-glass') {
+        return {
+          padding: pad,
+          borderRadius: borderRadiusValue,
+          backgroundColor: hexToRgba(baseColor, Math.max(0.12, backdropAlpha * 0.78)),
+          backgroundImage: isLightBg
+            ? 'linear-gradient(145deg, rgba(255,255,255,0.32), rgba(255,255,255,0.06))'
+            : 'linear-gradient(145deg, rgba(255,255,255,0.12), rgba(0,0,0,0.08))',
+          backdropFilter: 'blur(10px)',
+          WebkitBackdropFilter: 'blur(10px)',
+          border: `1px solid ${
+            isLightBg ? 'rgba(255,255,255,0.65)' : 'rgba(255,255,255,0.22)'
+          }`,
+          boxShadow: '0 14px 36px -12px rgba(0,0,0,0.28)',
+        };
+      }
+
+      if (styleConfig.backdropStyle === 'radial-vignette') {
+        const inner = hexToRgba(baseColor, backdropAlpha);
+        const mid = hexToRgba(baseColor, backdropAlpha * 0.65);
+        return {
+          padding: pad,
+          backgroundImage: `radial-gradient(ellipse at center, ${inner} 0%, ${mid} 52%, transparent 82%)`,
+        };
+      }
+
+      if (styleConfig.backdropStyle === 'solid-cardstock') {
+        return {
+          padding: pad,
+          borderRadius: borderRadiusValue,
+          backgroundColor: hexToRgba(baseColor, backdropAlpha),
+          border: `1px solid ${hexToRgba(styleConfig.accentColor, 0.28)}`,
+          boxShadow: '0 16px 34px -14px rgba(0,0,0,0.32)',
+        };
+      }
+
+      // double-border
+      return {
+        padding: pad,
+        borderRadius: borderRadiusValue,
+        backgroundColor: hexToRgba(baseColor, backdropAlpha),
+        border: `1.5px solid ${hexToRgba(styleConfig.accentColor, 0.85)}`,
+        boxShadow: '0 14px 32px -14px rgba(0,0,0,0.28)',
+      };
+    };
 
     const handleStickerPointerDown = (
       e: React.PointerEvent<HTMLDivElement>,
@@ -139,6 +269,34 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
 
     const titleText = design.title.trim() || 'Your Event Title';
 
+    const getArchFill = (): string => {
+      if (styleConfig.textEffect === 'gold') return 'url(#evite-foil-gold)';
+      if (styleConfig.textEffect === 'rose-gold') return 'url(#evite-foil-rose)';
+      if (styleConfig.textEffect === 'silver') return 'url(#evite-foil-silver)';
+      if (styleConfig.textEffect === 'outline') {
+        return hexToRgba(styleConfig.headlineColor, 0.14);
+      }
+      return styleConfig.headlineColor;
+    };
+
+    const getArchFilter = (): string | undefined => {
+      if (styleConfig.textEffect === 'shadow') {
+        return `drop-shadow(0 ${Math.round(1 + intensity * 4)}px ${Math.round(
+          3 + intensity * 10
+        )}px rgba(0,0,0,${(0.25 + intensity * 0.45).toFixed(2)}))`;
+      }
+      if (styleConfig.textEffect === 'glow') {
+        return `drop-shadow(0 0 ${Math.round(4 + intensity * 12)}px ${hexToRgba(
+          styleConfig.headlineColor,
+          0.45 + intensity * 0.45
+        )})`;
+      }
+      if (styleConfig.textEffect === 'letterpress') {
+        return `drop-shadow(0 1px 0 rgba(255,255,255,${(0.35 + intensity * 0.45).toFixed(2)}))`;
+      }
+      return undefined;
+    };
+
     return (
       <div
         ref={ref}
@@ -175,7 +333,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
           />
         )}
 
-        {/* Custom Text Layer */}
+        {/* Custom Text Layer + Text Backdrop */}
         <div
           className="relative z-10 flex h-full w-full flex-col items-center justify-center p-6 sm:p-8"
           style={{
@@ -183,19 +341,26 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
           }}
         >
           <div
-            className={`w-full transition-[background-color,border-color] duration-200 ${
-              showSoftPanel
-                ? lightHeadline
-                  ? 'rounded-2xl border border-white/20 bg-black/52 px-5 py-7 backdrop-blur-[4px]'
-                  : 'rounded-2xl border border-black/10 bg-white/82 px-5 py-7 backdrop-blur-[4px]'
-                : 'px-2 py-3'
-            }`}
+            className="relative w-full transition-[background-color,border-color,padding,border-radius] duration-200"
+            style={getBackdropContainerStyle()}
           >
+            {/* Inner hairline for Double-Border Backdrop */}
+            {styleConfig.backdropStyle === 'double-border' && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-[5px] border"
+                style={{
+                  borderColor: hexToRgba(styleConfig.accentColor, 0.55),
+                  borderRadius: getInnerBackdropRadius(styleConfig.backdropRadius),
+                }}
+              />
+            )}
+
             {/* Layout 1: Classic Centered */}
             {styleConfig.layoutPreset === 'classic' && (
-              <div className="flex flex-col items-center text-center">
+              <div className="relative z-[1] flex flex-col items-center text-center">
                 <h1
-                  className={`w-full break-words font-semibold ${headlineFont.titleTrackingClass ?? ''}`}
+                  className={`max-w-full break-words font-semibold ${headlineFont.titleTrackingClass ?? ''}`}
                   style={{
                     fontFamily: headlineFont.titleFontFamily,
                     fontSize: `${computedTitlePx}px`,
@@ -208,8 +373,8 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                 </h1>
 
                 <div
-                  className="my-4 h-px w-16 opacity-65"
-                  style={{ backgroundColor: styleConfig.accentColor }}
+                  className="my-4 h-[1.5px] w-16 opacity-75"
+                  style={getDividerBackground()}
                 />
 
                 {design.dateTime.trim() && (
@@ -259,11 +424,11 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
               </div>
             )}
 
-            {/* Layout 2: Editorial Split (2-column date on left, location on right with vertical divider) */}
+            {/* Layout 2: Editorial Split */}
             {styleConfig.layoutPreset === 'editorial-split' && (
-              <div className="flex flex-col items-center text-center">
+              <div className="relative z-[1] flex flex-col items-center text-center">
                 <h1
-                  className={`w-full break-words font-semibold ${headlineFont.titleTrackingClass ?? ''}`}
+                  className={`max-w-full break-words font-semibold ${headlineFont.titleTrackingClass ?? ''}`}
                   style={{
                     fontFamily: headlineFont.titleFontFamily,
                     fontSize: `${computedTitlePx}px`,
@@ -276,15 +441,15 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                 </h1>
 
                 <div
-                  className="my-4 h-px w-full opacity-45"
-                  style={{ backgroundColor: styleConfig.accentColor }}
+                  className="my-4 h-px w-full opacity-50"
+                  style={getDividerBackground()}
                 />
 
                 <div className="grid w-full grid-cols-[1fr_1px_1fr] items-center gap-3 text-center">
                   <div className="px-1">
                     <div
-                      className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] opacity-80"
-                      style={{ color: styleConfig.accentColor }}
+                      className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em]"
+                      style={getAccentEffectStyle()}
                     >
                       When
                     </div>
@@ -302,15 +467,12 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                     </p>
                   </div>
 
-                  <div
-                    className="h-14 w-px opacity-55"
-                    style={{ backgroundColor: styleConfig.accentColor }}
-                  />
+                  <div className="h-14 w-px opacity-55" style={getDividerBackground()} />
 
                   <div className="px-1">
                     <div
-                      className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] opacity-80"
-                      style={{ color: styleConfig.accentColor }}
+                      className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em]"
+                      style={getAccentEffectStyle()}
                     >
                       Where
                     </div>
@@ -350,11 +512,11 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
             {/* Layout 3: Modern Left-Aligned */}
             {styleConfig.layoutPreset === 'modern-left' && (
               <div
-                className="flex flex-col items-start border-l-2 pl-4 text-left"
+                className="relative z-[1] flex flex-col items-start border-l-2 pl-4 text-left"
                 style={{ borderColor: styleConfig.accentColor }}
               >
                 <h1
-                  className={`w-full break-words font-semibold ${headlineFont.titleTrackingClass ?? ''}`}
+                  className={`max-w-full break-words font-semibold ${headlineFont.titleTrackingClass ?? ''}`}
                   style={{
                     fontFamily: headlineFont.titleFontFamily,
                     fontSize: `${computedTitlePx}px`,
@@ -415,7 +577,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
 
             {/* Layout 4: Arched Header (Curved SVG Title) */}
             {styleConfig.layoutPreset === 'arched-header' && (
-              <div className="flex flex-col items-center text-center">
+              <div className="relative z-[1] flex flex-col items-center text-center">
                 <svg
                   viewBox="0 0 320 115"
                   className="mb-1 w-full max-w-[300px] overflow-visible"
@@ -427,28 +589,43 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       d="M 22 98 A 145 110 0 0 1 298 98"
                       fill="none"
                     />
-                    <linearGradient id="evite-gold-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#FFF3C4" />
-                      <stop offset="40%" stopColor="#DFB94C" />
-                      <stop offset="70%" stopColor="#A67C1E" />
-                      <stop offset="100%" stopColor="#F6DF8C" />
+                    <linearGradient id="evite-foil-gold" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stopColor="#FFF5C8" />
+                      <stop offset="30%" stopColor="#E5C158" />
+                      <stop offset="60%" stopColor="#A5781A" />
+                      <stop offset="100%" stopColor="#F6DF8E" />
+                    </linearGradient>
+                    <linearGradient id="evite-foil-rose" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stopColor="#FDE8E1" />
+                      <stop offset="30%" stopColor="#E7ABA0" />
+                      <stop offset="60%" stopColor="#A9645B" />
+                      <stop offset="100%" stopColor="#F7CFC4" />
+                    </linearGradient>
+                    <linearGradient id="evite-foil-silver" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stopColor="#FFFFFF" />
+                      <stop offset="30%" stopColor="#D9E0E8" />
+                      <stop offset="60%" stopColor="#7C8897" />
+                      <stop offset="100%" stopColor="#F1F5F9" />
                     </linearGradient>
                   </defs>
                   <text
-                    fill={
-                      styleConfig.textEffect === 'gold'
-                        ? 'url(#evite-gold-grad)'
-                        : styleConfig.headlineColor
+                    fill={getArchFill()}
+                    stroke={
+                      styleConfig.textEffect === 'outline'
+                        ? styleConfig.headlineColor
+                        : undefined
+                    }
+                    strokeWidth={
+                      styleConfig.textEffect === 'outline'
+                        ? 0.8 + intensity * 1.1
+                        : undefined
                     }
                     style={{
                       fontFamily: headlineFont.titleFontFamily,
                       fontSize: `${Math.min(34, Math.max(18, Math.round(computedTitlePx * 0.82)))}px`,
                       fontWeight: 600,
                       letterSpacing: `${styleConfig.letterSpacing}em`,
-                      filter:
-                        styleConfig.textEffect === 'shadow'
-                          ? 'drop-shadow(0 3px 6px rgba(0,0,0,0.55))'
-                          : undefined,
+                      filter: getArchFilter(),
                     }}
                   >
                     <textPath
@@ -462,8 +639,8 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                 </svg>
 
                 <div
-                  className="mb-3 h-px w-14 opacity-65"
-                  style={{ backgroundColor: styleConfig.accentColor }}
+                  className="mb-3 h-[1.5px] w-14 opacity-70"
+                  style={getDividerBackground()}
                 />
 
                 {design.dateTime.trim() && (
@@ -516,23 +693,25 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
             {/* Layout 5: Ticket / Boarding Pass */}
             {styleConfig.layoutPreset === 'ticket' && (
               <div
-                className="relative w-full rounded-xl border px-4 py-5 text-center"
+                className="relative z-[1] w-full rounded-xl border px-4 py-5 text-center"
                 style={{
                   borderColor: styleConfig.accentColor,
-                  backgroundColor: lightHeadline
-                    ? 'rgba(15, 28, 46, 0.36)'
-                    : 'rgba(255, 253, 248, 0.72)',
+                  backgroundColor: hasBackdrop
+                    ? 'transparent'
+                    : lightHeadline
+                      ? 'rgba(15, 28, 46, 0.36)'
+                      : 'rgba(255, 253, 248, 0.72)',
                 }}
               >
                 <div
                   className="mb-2 text-[10px] font-semibold uppercase tracking-[0.24em]"
-                  style={{ color: styleConfig.accentColor }}
+                  style={getAccentEffectStyle()}
                 >
                   Admit One • Official Invitation
                 </div>
 
                 <h1
-                  className={`w-full break-words font-semibold ${headlineFont.titleTrackingClass ?? ''}`}
+                  className={`max-w-full break-words font-semibold ${headlineFont.titleTrackingClass ?? ''}`}
                   style={{
                     fontFamily: headlineFont.titleFontFamily,
                     fontSize: `${Math.round(computedTitlePx * 0.92)}px`,
@@ -544,7 +723,6 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                   {titleText}
                 </h1>
 
-                {/* Perforated Ticket Divider */}
                 <div className="my-4 flex items-center gap-2">
                   <div
                     className="h-px flex-1 border-t border-dashed opacity-75"
@@ -704,7 +882,6 @@ function DecorativeBorderFrame({
     );
   }
 
-  // Corner Brackets
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-4 z-[5]">
       <span
@@ -725,6 +902,27 @@ function DecorativeBorderFrame({
       />
     </div>
   );
+}
+
+function getBackdropBorderRadius(radius: BackdropCornerRadius): string {
+  if (radius === 'sharp') return '0px';
+  if (radius === 'arch') return '160px 160px 14px 14px';
+  return '18px';
+}
+
+function getInnerBackdropRadius(radius: BackdropCornerRadius): string {
+  if (radius === 'sharp') return '0px';
+  if (radius === 'arch') return '155px 155px 10px 10px';
+  return '13px';
+}
+
+function hexToRgba(hex: string, alpha: number): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return `rgba(255, 253, 248, ${alpha})`;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, alpha)).toFixed(3)})`;
 }
 
 function isLightColor(hex: string): boolean {
