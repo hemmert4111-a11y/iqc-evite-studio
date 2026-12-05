@@ -1,5 +1,13 @@
 import { useRef, useState } from 'react';
-import { Check, ImagePlus, RectangleVertical, Smartphone, X } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  ImagePlus,
+  RectangleVertical,
+  Smartphone,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import type {
   AspectRatioMode,
   EviteDesign,
@@ -8,12 +16,14 @@ import type {
   TemplateCategory,
 } from '../../types/evite';
 import { TEMPLATE_CATEGORIES } from '../../data/templates';
+import { AiBackgroundGenerator } from '../AiBackgroundGenerator';
 
 interface TemplatesTabProps {
   design: EviteDesign;
   templates: EviteTemplate[];
   onSelectTemplate: (templateId: string) => void;
   onUploadTemplate: (file: File) => void;
+  onApplyGeneratedBackground: (imageUrl: string, suggestedName: string) => void;
   onRemoveCustomTemplate: (templateId: string) => void;
   onUpdateStyle: <K extends keyof StudioStyleConfig>(
     key: K,
@@ -27,10 +37,12 @@ export function TemplatesTab({
   templates,
   onSelectTemplate,
   onUploadTemplate,
+  onApplyGeneratedBackground,
   onRemoveCustomTemplate,
   onUpdateStyle,
 }: TemplatesTabProps) {
   const [selectedCategory, setSelectedCategory] = useState<'All' | TemplateCategory>('All');
+  const [showAiGenerator, setShowAiGenerator] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const filteredTemplates =
@@ -157,6 +169,36 @@ export function TemplatesTab({
                 </div>
               );
             })}
+          </div>
+        )}
+      </div>
+
+      {/* Collapsible Customer AI Background Generator (capped at 2 free per session) */}
+      <div className="border-t border-[var(--iqc-divider)] pt-4">
+        <button
+          type="button"
+          aria-expanded={showAiGenerator}
+          onClick={() => setShowAiGenerator((prev) => !prev)}
+          className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-[10px] border border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] px-3.5 py-2 text-[13px] font-semibold text-[var(--iqc-text)] transition-colors duration-150 hover:border-[var(--iqc-accent)]"
+        >
+          <span className="inline-flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-[var(--iqc-accent-text)]" />
+            Generate Custom AI Background
+          </span>
+          <ChevronDown
+            className={`h-4 w-4 text-[var(--iqc-accent-text)] transition-transform duration-150 ${
+              showAiGenerator ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
+
+        {showAiGenerator && (
+          <div className="mt-3">
+            <AiBackgroundGenerator
+              mode="customer"
+              aspectRatio={design.styleConfig.aspectRatio}
+              onGenerated={onApplyGeneratedBackground}
+            />
           </div>
         )}
       </div>

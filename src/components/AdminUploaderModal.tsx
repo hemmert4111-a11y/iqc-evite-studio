@@ -6,19 +6,25 @@ import {
   Lock,
   LogOut,
   ShieldCheck,
+  Sparkles,
   Upload,
   X,
 } from 'lucide-react';
 import type { User } from '@supabase/supabase-js';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { FONT_STYLE_OPTIONS, TEMPLATE_CATEGORIES } from '../data/templates';
-import { uploadAdminTemplate } from '../services/templateService';
+import {
+  publishTemplateUrl,
+  uploadAdminTemplate,
+} from '../services/templateService';
 import type {
+  AspectRatioMode,
   EviteTemplate,
   FontStyle,
   TemplateCategory,
   TextLayoutPreset,
 } from '../types/evite';
+import { AiBackgroundGenerator } from './AiBackgroundGenerator';
 
 interface AdminUploaderModalProps {
   isOpen: boolean;
@@ -39,6 +45,11 @@ export function AdminUploaderModal({
   const [password, setPassword] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+
+  // Upload / AI Studio mode
+  const [adminMode, setAdminMode] = useState<'upload' | 'ai'>('upload');
+  const [aiAspectRatio, setAiAspectRatio] = useState<AspectRatioMode>('5:7');
+  const [aiGeneratedUrl, setAiGeneratedUrl] = useState<string | null>(null);
 
   // Upload form state
   const [name, setName] = useState('');
@@ -119,8 +130,18 @@ export function AdminUploaderModal({
 
   const handleUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!file || !name.trim()) {
-      setUploadError('Please enter a template name and select a background image.');
+    if (!name.trim()) {
+      setUploadError('Please enter a template name.');
+      return;
+    }
+
+    if (adminMode === 'upload' && !file) {
+      setUploadError('Please select a background image.');
+      return;
+    }
+
+    if (adminMode === 'ai' && !aiGeneratedUrl) {
+      setUploadError('Please generate an AI background first.');
       return;
     }
 
@@ -129,21 +150,33 @@ export function AdminUploaderModal({
     setUploadSuccess(null);
 
     try {
-      const created = await uploadAdminTemplate({
-        name: name.trim(),
-        category,
-        defaultFontStyle,
-        defaultTextColor,
-        defaultLayout,
-        file,
-      });
+      const created =
+        adminMode === 'ai' && aiGeneratedUrl
+          ? await publishTemplateUrl({
+              name: name.trim(),
+              category,
+              imageUrl: aiGeneratedUrl,
+              defaultFontStyle,
+              defaultTextColor,
+              defaultLayout,
+            })
+          : await uploadAdminTemplate({
+              name: name.trim(),
+              category,
+              defaultFontStyle,
+              defaultTextColor,
+              defaultLayout,
+              file: file!,
+            });
+
       onTemplateUploaded(created);
-      setUploadSuccess(`Uploaded "${created.name}" to ${created.category}.`);
+      setUploadSuccess(`Published "${created.name}" to ${created.category}.`);
       setName('');
       setFile(null);
+      setAiGeneratedUrl(null);
     } catch (err) {
       setUploadError(
-        err instanceof Error ? err.message : 'Failed to upload template.'
+        err instanceof Error ? err.message : 'Failed to publish template.'
       );
     } finally {
       setUploading(false);
@@ -280,6 +313,94 @@ export function AdminUploaderModal({
               </button>
             </div>
 
+            {/* Admin Mode Switcher: Upload File vs AI Background Studio */}
+            <div
+              role="tablist"
+              aria-label="Admin template creation mode"
+              className="grid grid-cols-2 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] p-1"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={adminMode === 'upload'}
+                onClick={() => setAdminMode('upload')}
+                className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-[8px] text-[13px] font-semibold transition-[background-color,color] duration-150 ${
+                  adminMode === 'upload'
+                    ? 'bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                    : 'text-[var(--iqc-text-muted)] hover:text-[var(--iqc-text)]'
+                }`}
+              >
+                <Upload className="h-4 w-4" />
+                Upload File
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={adminMode === 'ai'}
+                onClick={() => setAdminMode('ai')}
+                className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-[8px] text-[13px] font-semibold transition-[background-color,color] duration-150 ${
+                  adminMode === 'ai'
+                    ? 'bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                    : 'text-[var(--iqc-text-muted)] hover:text-[var(--iqc-text)]'
+                }`}
+              >
+                <Sparkles className="h-4 w-4" />
+                AI Background Studio
+              </button>
+            </div>
+
+            {adminMode === 'ai' && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[12px] font-medium text-[var(--iqc-text-muted)]">
+                    Target aspect ratio
+                  </span>
+                  <div className="inline-flex rounded-[8px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)] p-0.5">
+                    {(['5:7', '9:16'] as const).map((ratio) => (
+                      <button
+                        key={ratio}
+                        type="button"
+                        onClick={() => setAiAspectRatio(ratio)}
+                        className={`min-h-[34px] rounded-[6px] px-2.5 text-[12px] font-medium ${
+                          aiAspectRatio === ratio
+                            ? 'bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                            : 'text-[var(--iqc-text-muted)]'
+                        }`}
+                      >
+                        {ratio}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <AiBackgroundGenerator
+                  mode="admin"
+                  aspectRatio={aiAspectRatio}
+                  onGenerated={(imageUrl, suggestedName) => {
+                    setAiGeneratedUrl(imageUrl);
+                    if (!name.trim()) setName(suggestedName);
+                  }}
+                />
+
+                {aiGeneratedUrl && (
+                  <div className="flex items-center gap-3 rounded-[12px] border border-[var(--iqc-accent)] bg-[var(--iqc-gold-bg)] p-2.5">
+                    <img
+                      src={aiGeneratedUrl}
+                      alt="Generated AI background preview"
+                      crossOrigin="anonymous"
+                      className="h-24 w-auto rounded-[8px] object-cover"
+                    />
+                    <div className="text-[13px] text-[var(--iqc-text)]">
+                      <div className="font-semibold">Background ready to publish</div>
+                      <p className="text-[12px] text-[var(--iqc-text-muted)]">
+                        Name it and choose its category &amp; default typography below.
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label
@@ -386,38 +507,40 @@ export function AdminUploaderModal({
               </div>
             </div>
 
-            <div>
-              <label
-                htmlFor="admin-tpl-file"
-                className="mb-1 block text-[13px] font-medium text-[var(--iqc-text)]"
-              >
-                Background image (PNG / JPG / WebP)
-              </label>
-              <label
-                htmlFor="admin-tpl-file"
-                className="flex min-h-[110px] cursor-pointer items-center justify-center gap-4 rounded-[12px] border border-dashed border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] p-3 transition-colors duration-150 hover:border-[var(--iqc-accent)]"
-              >
-                {previewUrl ? (
-                  <img
-                    src={previewUrl}
-                    alt="Template preview"
-                    className="h-24 w-auto rounded-[8px] object-cover"
+            {adminMode === 'upload' && (
+              <div>
+                <label
+                  htmlFor="admin-tpl-file"
+                  className="mb-1 block text-[13px] font-medium text-[var(--iqc-text)]"
+                >
+                  Background image (PNG / JPG / WebP)
+                </label>
+                <label
+                  htmlFor="admin-tpl-file"
+                  className="flex min-h-[110px] cursor-pointer items-center justify-center gap-4 rounded-[12px] border border-dashed border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] p-3 transition-colors duration-150 hover:border-[var(--iqc-accent)]"
+                >
+                  {previewUrl ? (
+                    <img
+                      src={previewUrl}
+                      alt="Template preview"
+                      className="h-24 w-auto rounded-[8px] object-cover"
+                    />
+                  ) : (
+                    <ImagePlus className="h-6 w-6 text-[var(--iqc-accent-text)]" />
+                  )}
+                  <div className="text-[13px] text-[var(--iqc-text-muted)]">
+                    {file ? file.name : 'Click to choose background artwork'}
+                  </div>
+                  <input
+                    id="admin-tpl-file"
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                    className="sr-only"
                   />
-                ) : (
-                  <ImagePlus className="h-6 w-6 text-[var(--iqc-accent-text)]" />
-                )}
-                <div className="text-[13px] text-[var(--iqc-text-muted)]">
-                  {file ? file.name : 'Click to choose background artwork'}
-                </div>
-                <input
-                  id="admin-tpl-file"
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                  className="sr-only"
-                />
-              </label>
-            </div>
+                </label>
+              </div>
+            )}
 
             {uploadError && (
               <div
@@ -440,7 +563,11 @@ export function AdminUploaderModal({
 
             <button
               type="submit"
-              disabled={uploading || !file || !name.trim()}
+              disabled={
+                uploading ||
+                !name.trim() ||
+                (adminMode === 'upload' ? !file : !aiGeneratedUrl)
+              }
               className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[10px] bg-[var(--iqc-accent)] px-4 py-3 text-[15px] font-semibold text-[var(--iqc-on-accent)] shadow-[var(--iqc-shadow-cta)] transition-[background-color] duration-150 hover:bg-[var(--iqc-accent-hover)] disabled:opacity-60"
             >
               {uploading ? (
@@ -448,7 +575,11 @@ export function AdminUploaderModal({
               ) : (
                 <Upload className="h-4 w-4" />
               )}
-              {uploading ? 'Uploading to Supabase...' : 'Publish Template to Studio'}
+              {uploading
+                ? 'Publishing to Supabase...'
+                : adminMode === 'ai'
+                  ? 'Publish AI Background to Studio'
+                  : 'Publish Template to Studio'}
             </button>
           </form>
         )}

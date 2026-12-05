@@ -41,6 +41,7 @@ interface StudioSidebarProps {
   onApplyColorPreset: (preset: ColorThemePreset) => void;
   onSelectTemplate: (templateId: string) => void;
   onUploadTemplate: (file: File) => void;
+  onApplyGeneratedBackground: (imageUrl: string, suggestedName: string) => void;
   onRemoveCustomTemplate: (templateId: string) => void;
   onReset: () => void;
   onAddElement: (stickerId: string) => void;
@@ -80,6 +81,7 @@ export function StudioSidebar({
   onApplyColorPreset,
   onSelectTemplate,
   onUploadTemplate,
+  onApplyGeneratedBackground,
   onRemoveCustomTemplate,
   onReset,
   onAddElement,
@@ -142,6 +144,7 @@ export function StudioSidebar({
             templates={templates}
             onSelectTemplate={onSelectTemplate}
             onUploadTemplate={onUploadTemplate}
+            onApplyGeneratedBackground={onApplyGeneratedBackground}
             onRemoveCustomTemplate={onRemoveCustomTemplate}
             onUpdateStyle={onUpdateStyle}
           />

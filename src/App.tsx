@@ -381,6 +381,30 @@ export default function App() {
     [setDesign]
   );
 
+  /**
+   * Strictly applies a generated AI background image to the canvas without altering
+   * any invitation text, fonts, colors, effects, layout, or placed SVG stickers.
+   */
+  const handleApplyGeneratedBackground = useCallback(
+    (imageUrl: string, suggestedName: string) => {
+      const newTemplate: EviteTemplate = {
+        id: `ai-bg-${Date.now().toString(36)}`,
+        name: suggestedName || 'AI Background',
+        category: 'Minimalist',
+        imageUrl,
+        defaultTextColor: design.styleConfig.headlineColor,
+        recommendedBackdrop: 'none',
+        isCustom: true,
+      };
+      setCustomTemplates((prev) => [newTemplate, ...prev]);
+      setDesign((prev) => ({
+        ...prev,
+        templateId: newTemplate.id,
+      }));
+    },
+    [design.styleConfig.headlineColor, setDesign]
+  );
+
   const handleRemoveCustomTemplate = useCallback(
     (templateId: string) => {
       setCustomTemplates((prev) => prev.filter((t) => t.id !== templateId));
@@ -695,6 +719,7 @@ export default function App() {
               onApplyColorPreset={handleApplyColorPreset}
               onSelectTemplate={handleSelectTemplate}
               onUploadTemplate={handleUploadTemplate}
+              onApplyGeneratedBackground={handleApplyGeneratedBackground}
               onRemoveCustomTemplate={handleRemoveCustomTemplate}
               onReset={handleReset}
               onAddElement={handleAddElement}
