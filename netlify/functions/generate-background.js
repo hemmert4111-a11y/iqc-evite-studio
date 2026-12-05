@@ -51,11 +51,22 @@ async function callGeminiImageApi(apiKey, prompt, aspectRatio) {
 
   if (!response.ok) {
     const errText = await response.text();
+    let parsedMessage = errText.slice(0, 400);
+    try {
+      const errJson = JSON.parse(errText);
+      if (errJson?.error?.message) {
+        parsedMessage = errJson.error.message;
+      }
+    } catch {
+      // Keep raw response text if not JSON
+    }
     console.error(
       `[generate-background] Gemini API error (${response.status}):`,
-      errText.slice(0, 400)
+      parsedMessage
     );
-    throw new Error(`Gemini API error (${response.status}). Check GEMINI_API_KEY and model access.`);
+    const apiErr = new Error(`Gemini API error (${response.status}): ${parsedMessage}`);
+    apiErr.statusCode = response.status;
+    throw apiErr;
   }
 
   const data = await response.json();
@@ -197,10 +208,15 @@ export const handler = async (event) => {
     };
   } catch (err) {
     console.error('[generate-background] Generation failed:', err);
+    const statusCode =
+      typeof err?.statusCode === 'number' && err.statusCode >= 400 && err.statusCode < 600
+        ? err.statusCode
+        : 500;
     return {
-      statusCode: 500,
+      statusCode,
       headers: JSON_HEADERS,
       body: JSON.stringify({
+        status: statusCode,
         error:
           err instanceof Error
             ? err.message

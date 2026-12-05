@@ -76,7 +76,7 @@ export interface GenerateBackgroundResponse {
 export async function generateAiBackground(
   req: GenerateBackgroundRequest
 ): Promise<GenerateBackgroundResponse> {
-  const response = await fetch('/api/generate-background', {
+  const response = await fetch('/.netlify/functions/generate-background', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(req),
@@ -93,13 +93,15 @@ export async function generateAiBackground(
   }
 
   if (isJson) {
-    const errData = (await response.json()) as { error?: string };
+    const errData = (await response.json()) as { error?: string; status?: number };
+    const statusLabel = errData.status || response.status;
     throw new Error(
-      errData.error || 'Background generation failed. Please try again.'
+      errData.error ||
+        `Background generation failed (HTTP ${statusLabel}). Please try again.`
     );
   }
 
   throw new Error(
-    'AI Background endpoint (/api/generate-background) is unavailable in plain Vite dev. Deploy to Netlify or run with `netlify dev` and set GEMINI_API_KEY.'
+    `AI Background endpoint (/.netlify/functions/generate-background) returned HTTP ${response.status}. Deploy to Netlify or run with \`netlify dev\` and set GEMINI_API_KEY.`
   );
 }
