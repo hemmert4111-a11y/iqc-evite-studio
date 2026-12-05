@@ -48,6 +48,7 @@ export function AiBackgroundGenerator({
         colorMood,
         composition,
         aspectRatio,
+        mode: mode === 'admin' ? 'admin' : 'buyer',
       });
 
       if (mode === 'customer') {

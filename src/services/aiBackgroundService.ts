@@ -65,6 +65,7 @@ export interface GenerateBackgroundRequest {
   colorMood: string;
   composition: AiComposition;
   aspectRatio: AspectRatioMode;
+  mode: 'admin' | 'buyer';
 }
 
 export interface GenerateBackgroundResponse {
@@ -99,6 +100,6 @@ export async function generateAiBackground(
   }
 
   throw new Error(
-    'AI Background endpoint (/api/generate-background) is unavailable in plain Vite dev. Deploy to Netlify or run with `netlify dev` and set IMAGE_GEN_API_KEY.'
+    'AI Background endpoint (/api/generate-background) is unavailable in plain Vite dev. Deploy to Netlify or run with `netlify dev` and set GEMINI_API_KEY.'
   );
 }
