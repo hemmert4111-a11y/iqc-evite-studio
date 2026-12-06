@@ -33,9 +33,13 @@ import {
 import { getStickerById } from './data/stickers';
 import { loadFontOnDemand } from './services/fontLoader';
 import {
+  clearAllDraftStorage,
   eviteService,
   generateEviteId,
   getEviteIdFromUrl,
+  isPaymentSuccessReturn,
+  loadCheckoutDraft,
+  saveCheckoutDraft,
 } from './services/eviteService';
 import { fetchTemplatesWithFallback } from './services/templateService';
 import {
@@ -64,13 +68,39 @@ function isAdminPath(): boolean {
   return window.location.pathname.replace(/\/+$/, '') === '/admin';
 }
 
-function getInitialDesign(): EviteDesign {
-  const urlId = getEviteIdFromUrl();
-  return createDefaultDesign(urlId ?? generateEviteId());
+function getInitialStudioState(): {
+  design: EviteDesign;
+  customTemplates: EviteTemplate[];
+} {
+  if (isPaymentSuccessReturn()) {
+    const urlId = getEviteIdFromUrl();
+    const draft = loadCheckoutDraft();
+    if (draft) {
+      return {
+        design: {
+          ...draft.design,
+          id: urlId ?? draft.design.id,
+          isPaid: false,
+        },
+        customTemplates: draft.customTemplates ?? [],
+      };
+    }
+    return {
+      design: createDefaultDesign(urlId ?? generateEviteId()),
+      customTemplates: [],
+    };
+  }
+
+  // Normal page load (no ?payment=success): always clear leftover drafts and start fresh
+  clearAllDraftStorage();
+  return {
+    design: createDefaultDesign(generateEviteId()),
+    customTemplates: [],
+  };
 }
 
 function getInitialView(): AppView {
-  return getEviteIdFromUrl() || isAdminPath() ? 'studio' : 'landing';
+  return isPaymentSuccessReturn() || isAdminPath() ? 'studio' : 'landing';
 }
 
 function isRunningOnLocalhost(): boolean {
@@ -94,17 +124,22 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<StudioTabId>('templates');
   const [isAdminOpen, setIsAdminOpen] = useState<boolean>(isAdminPath);
 
+  const [initialStudio] = useState(getInitialStudioState);
+
   const {
     state: design,
     setState: setDesign,
     undo,
     redo,
+    reset: resetDesignHistory,
     canUndo,
     canRedo,
-  } = useHistoryState<EviteDesign>(getInitialDesign);
+  } = useHistoryState<EviteDesign>(() => initialStudio.design);
 
   const [remoteTemplates, setRemoteTemplates] = useState<EviteTemplate[]>(EVITE_TEMPLATES);
-  const [customTemplates, setCustomTemplates] = useState<EviteTemplate[]>([]);
+  const [customTemplates, setCustomTemplates] = useState<EviteTemplate[]>(
+    () => initialStudio.customTemplates
+  );
   const [selectedElementUid, setSelectedElementUid] = useState<string | null>(null);
   const [recentColors, setRecentColors] = useState<string[]>([]);
 
@@ -185,16 +220,14 @@ export default function App() {
   );
   const hasAnimatedBg = activeBgMediaType === 'video' || activeBgMediaType === 'gif';
 
-  // Hydrate latest record from Supabase when opening by ?id=.
-  // NEVER set isPaid = true from URL params (?payment=success) or localStorage —
-  // only when `data.is_paid === true` is returned directly from Supabase.
-  // When ?payment=success is present, poll `select('is_paid').eq('id', id).single()`
-  // every 1.5 seconds for up to 15 seconds.
+  // Only restore & verify payment when returning from Stripe with ?payment=success.
+  // NEVER set isPaid = true from URL params or storage — only when `data.is_paid === true`
+  // is returned directly from Supabase.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const urlId = params.get('id')?.trim();
     const returnedFromPayment = params.get('payment') === 'success';
-    if (!urlId) {
+    if (!returnedFromPayment || !urlId) {
       setIsVerifyingPayment(false);
       return;
     }
@@ -212,10 +245,6 @@ export default function App() {
       const initialRow = await eviteService.getById(urlId);
       if (!cancelled && initialRow) {
         setDesign(initialRow, { record: false });
-      }
-
-      if (!returnedFromPayment) {
-        return;
       }
 
       if (initialRow?.isPaid === true) {
@@ -267,16 +296,6 @@ export default function App() {
       cancelled = true;
     };
   }, [setDesign]);
-
-  // Debounced persist to localStorage + Supabase (paused during payment verification
-  // and never overwrites is_paid: true back to false)
-  useEffect(() => {
-    if (isVerifyingPayment) return;
-    const timer = window.setTimeout(() => {
-      void eviteService.save(design);
-    }, 400);
-    return () => window.clearTimeout(timer);
-  }, [design, isVerifyingPayment]);
 
   const handleUpdateField = useCallback(
     <K extends keyof EviteDesign>(
@@ -492,6 +511,26 @@ export default function App() {
     [remoteTemplates, setDesign]
   );
 
+  const resetStudioToDefault = useCallback(() => {
+    clearAllDraftStorage();
+    setCustomTemplates((prev) => {
+      for (const tpl of prev) {
+        if (tpl.imageUrl.startsWith('blob:')) {
+          URL.revokeObjectURL(tpl.imageUrl);
+        }
+      }
+      return [];
+    });
+    setSelectedElementUid(null);
+    setCheckoutNotice(null);
+    setDownloadError(null);
+    setMotionReplayKey(0);
+    resetDesignHistory(createDefaultDesign(generateEviteId()));
+    if (window.location.search) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  }, [resetDesignHistory]);
+
   const handleReset = useCallback(() => {
     const tpl = getTemplateById(design.templateId, allTemplates);
     setDesign((prev) => ({
@@ -624,6 +663,8 @@ export default function App() {
     setIsCheckingOut(true);
     setCheckoutNotice(null);
     try {
+      // Save checkout draft to sessionStorage ONLY right before redirecting to Stripe
+      saveCheckoutDraft(design, customTemplates);
       const saved = await eviteService.save(design);
       const result = await startStripeCheckout(saved.id);
       if (result.mode === 'stripe' && result.checkoutUrl) {
@@ -675,6 +716,9 @@ export default function App() {
       link.download = `${slug || 'evite'}-high-res.png`;
       link.href = dataUrl;
       link.click();
+
+      // Wipe checkout draft, clean URL, and reset studio back to DEFAULT_STUDIO_STATE
+      resetStudioToDefault();
     } catch {
       setDownloadError(
         'Could not export the image. Please verify the background image allows CORS and try again.'
@@ -730,6 +774,9 @@ export default function App() {
       link.href = url;
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+
+      // Wipe checkout draft, clean URL, and reset studio back to DEFAULT_STUDIO_STATE
+      resetStudioToDefault();
     } catch (err) {
       setDownloadError(
         err instanceof Error
@@ -837,6 +884,18 @@ export default function App() {
                 </>
               )}
             </div>
+
+            {/* Manual Reset Studio Button */}
+            <button
+              type="button"
+              onClick={resetStudioToDefault}
+              aria-label="Reset studio to default settings"
+              title="Reset all edits to default settings"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-[var(--iqc-border)] bg-[var(--iqc-surface)] px-3 text-[13px] font-medium text-[var(--iqc-text-muted)] transition-[border-color,color] duration-150 hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)]"
+            >
+              <RotateCcw className="h-4 w-4 text-[var(--iqc-accent-text)]" />
+              <span>Reset</span>
+            </button>
 
             {/* Admin Template Uploader Button */}
             <button

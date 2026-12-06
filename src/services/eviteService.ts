@@ -1,8 +1,18 @@
-import type { EviteDesign, FontStyle, StudioStyleConfig } from '../types/evite';
-import { createDefaultStyleConfig, FONT_STYLE_OPTIONS } from '../data/templates';
+import type {
+  EviteDesign,
+  EviteTemplate,
+  FontStyle,
+  StudioStyleConfig,
+} from '../types/evite';
+import {
+  createDefaultStyleConfig,
+  DEFAULT_STUDIO_STATE,
+  FONT_STYLE_OPTIONS,
+} from '../data/templates';
 import { supabase } from '../lib/supabase';
 
-const STORAGE_KEY_PREFIX = 'iqc_evite_';
+export const CHECKOUT_DRAFT_KEY = 'iqc_evite_draft';
+const LEGACY_STORAGE_PREFIX = 'iqc_evite_';
 
 interface EviteRow {
   id: string;
@@ -17,6 +27,11 @@ interface EviteRow {
   style_config?: Partial<StudioStyleConfig> | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface CheckoutDraftPayload {
+  design: EviteDesign;
+  customTemplates?: EviteTemplate[];
 }
 
 export interface EviteRepository {
@@ -94,38 +109,99 @@ function fromRow(row: EviteRow): EviteDesign {
   };
 }
 
-function saveLocal(design: EviteDesign): void {
+/**
+ * Clears any leftover draft storage from both localStorage and sessionStorage
+ * so every fresh page open (and post-download reset) starts cleanly on DEFAULT_STUDIO_STATE.
+ */
+export function clearAllDraftStorage(): void {
   try {
-    // Never persist paid/unlocked status in localStorage; Supabase is the sole source of truth.
-    window.localStorage.setItem(
-      `${STORAGE_KEY_PREFIX}${design.id}`,
-      JSON.stringify({ ...design, isPaid: false })
-    );
+    window.localStorage.removeItem(CHECKOUT_DRAFT_KEY);
+    window.sessionStorage.removeItem(CHECKOUT_DRAFT_KEY);
+
+    // Sweep any legacy per-id keys left in localStorage from earlier versions
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const key = window.localStorage.key(i);
+      if (key && key.startsWith(LEGACY_STORAGE_PREFIX)) {
+        keysToRemove.push(key);
+      }
+    }
+    for (const key of keysToRemove) {
+      window.localStorage.removeItem(key);
+    }
   } catch {
-    // Ignore storage quota errors
+    // Ignore storage access errors in private browsing modes
   }
 }
 
-function getLocal(id: string): EviteDesign | null {
+/**
+ * Saves the buyer's active design to sessionStorage ONLY at the moment they
+ * click the Stripe Checkout button right before redirecting to Stripe.
+ * Never persists isPaid: true.
+ */
+export function saveCheckoutDraft(
+  design: EviteDesign,
+  customTemplates: EviteTemplate[] = []
+): void {
   try {
-    const raw = window.localStorage.getItem(`${STORAGE_KEY_PREFIX}${id}`);
+    // Only persist custom templates that aren't ephemeral blob: URLs
+    const serializableCustom = customTemplates.filter(
+      (t) => t.imageUrl && !t.imageUrl.startsWith('blob:')
+    );
+    const payload: CheckoutDraftPayload = {
+      design: { ...design, isPaid: false },
+      customTemplates: serializableCustom,
+    };
+    window.sessionStorage.setItem(CHECKOUT_DRAFT_KEY, JSON.stringify(payload));
+  } catch {
+    // Fallback: store just the design without large custom image payload if quota is tight
+    try {
+      const minimal: CheckoutDraftPayload = {
+        design: { ...design, isPaid: false },
+      };
+      window.sessionStorage.setItem(CHECKOUT_DRAFT_KEY, JSON.stringify(minimal));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+}
+
+/**
+ * Restores the saved checkout draft from sessionStorage ONLY when returning
+ * from Stripe with ?payment=success. Always forces isPaid: false until
+ * Supabase verifies data.is_paid === true.
+ */
+export function loadCheckoutDraft(): CheckoutDraftPayload | null {
+  try {
+    const raw = window.sessionStorage.getItem(CHECKOUT_DRAFT_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<EviteDesign>;
-    const textColor = parsed.textColor || '#1B3B2B';
-    const fontStyle = (parsed.fontStyle as FontStyle) || 'serif';
+    const parsed = JSON.parse(raw) as Partial<CheckoutDraftPayload>;
+    const rawDesign = parsed.design;
+    if (!rawDesign || typeof rawDesign !== 'object') return null;
+
+    const textColor = rawDesign.textColor || DEFAULT_STUDIO_STATE.textColor;
+    const fontStyle = FONT_STYLE_OPTIONS.some((f) => f.id === rawDesign.fontStyle)
+      ? (rawDesign.fontStyle as FontStyle)
+      : DEFAULT_STUDIO_STATE.fontStyle;
+
     return {
-      id: parsed.id || id,
-      templateId: parsed.templateId || 'invite-bg',
-      title: parsed.title ?? '',
-      dateTime: parsed.dateTime ?? '',
-      location: parsed.location ?? '',
-      details: parsed.details ?? '',
-      fontStyle,
-      textColor,
-      isPaid: false,
-      styleConfig: mergeStyleConfig(parsed.styleConfig, textColor, fontStyle),
-      createdAt: parsed.createdAt,
-      updatedAt: parsed.updatedAt,
+      design: {
+        id: rawDesign.id || generateEviteId(),
+        templateId: rawDesign.templateId || DEFAULT_STUDIO_STATE.templateId,
+        title: rawDesign.title ?? DEFAULT_STUDIO_STATE.title,
+        dateTime: rawDesign.dateTime ?? DEFAULT_STUDIO_STATE.dateTime,
+        location: rawDesign.location ?? DEFAULT_STUDIO_STATE.location,
+        details: rawDesign.details ?? DEFAULT_STUDIO_STATE.details,
+        fontStyle,
+        textColor,
+        isPaid: false,
+        styleConfig: mergeStyleConfig(rawDesign.styleConfig, textColor, fontStyle),
+        createdAt: rawDesign.createdAt,
+        updatedAt: rawDesign.updatedAt,
+      },
+      customTemplates: Array.isArray(parsed.customTemplates)
+        ? parsed.customTemplates
+        : [],
     };
   } catch {
     return null;
@@ -133,10 +209,10 @@ function getLocal(id: string): EviteDesign | null {
 }
 
 /**
- * Automatically syncs with Supabase (`public.evites`) when configured,
- * falling back cleanly to localStorage.
+ * Syncs checkout designs with Supabase (`public.evites`) when configured.
  *
  * IMPORTANT:
+ * - Normal page loads never read or write localStorage drafts.
  * - `save()` never overwrites `is_paid` on an existing row.
  * - `checkIsPaid()` strictly queries Supabase `select('is_paid').eq('id', id).single()`.
  */
@@ -151,9 +227,7 @@ export const eviteService: EviteRepository = {
       .maybeSingle<EviteRow>();
 
     if (!error && data) {
-      const mapped = fromRow(data);
-      saveLocal(mapped);
-      return mapped;
+      return fromRow(data);
     }
     return null;
   },
@@ -171,9 +245,7 @@ export const eviteService: EviteRepository = {
   },
 
   async getById(id: string): Promise<EviteDesign | null> {
-    const remote = await this.getRemoteById(id);
-    if (remote) return remote;
-    return getLocal(id);
+    return this.getRemoteById(id);
   },
 
   async save(design: EviteDesign): Promise<EviteDesign> {
@@ -184,7 +256,6 @@ export const eviteService: EviteRepository = {
       createdAt: design.createdAt ?? now,
       updatedAt: now,
     };
-    saveLocal(next);
 
     if (supabase) {
       const coreFields = toCoreEditableFields(next);
@@ -243,4 +314,9 @@ export function getEviteIdFromUrl(): string | null {
   const params = new URLSearchParams(window.location.search);
   const id = params.get('id')?.trim();
   return id || null;
+}
+
+export function isPaymentSuccessReturn(): boolean {
+  const params = new URLSearchParams(window.location.search);
+  return params.get('payment') === 'success';
 }

@@ -84,11 +84,21 @@ export function useHistoryState<T>(initialValue: T | (() => T)) {
     });
   }, []);
 
+  const reset = useCallback((nextPresent: T) => {
+    lastCommitTimeRef.current = 0;
+    setHistory({
+      past: [],
+      present: nextPresent,
+      future: [],
+    });
+  }, []);
+
   return {
     state: history.present,
     setState,
     undo,
     redo,
+    reset,
     canUndo: history.past.length > 0,
     canRedo: history.future.length > 0,
   };

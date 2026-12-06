@@ -314,33 +314,56 @@ export function createDefaultStyleConfig(textColor = '#1B3B2B'): StudioStyleConf
   };
 }
 
+const DEFAULT_STARTER_TEMPLATE = EVITE_TEMPLATES[0];
+const DEFAULT_HEADLINE_COLOR =
+  DEFAULT_STARTER_TEMPLATE?.headlineColor ??
+  DEFAULT_STARTER_TEMPLATE?.defaultTextColor ??
+  '#1F3A2E';
+const DEFAULT_BODY_COLOR = DEFAULT_STARTER_TEMPLATE?.bodyColor ?? DEFAULT_HEADLINE_COLOR;
+const DEFAULT_ACCENT_COLOR = DEFAULT_STARTER_TEMPLATE?.accentColor ?? '#C8A23A';
+const DEFAULT_HEADLINE_FONT =
+  DEFAULT_STARTER_TEMPLATE?.headlineFont ??
+  DEFAULT_STARTER_TEMPLATE?.defaultFontStyle ??
+  'serif';
+const DEFAULT_BODY_FONT = DEFAULT_STARTER_TEMPLATE?.bodyFont ?? 'lora';
+
+/**
+ * Single canonical clean default studio state used on every fresh page load,
+ * after completed paid downloads, and when clicking the manual Reset button.
+ */
+export const DEFAULT_STUDIO_STATE: EviteDesign = {
+  id: 'default',
+  templateId: DEFAULT_STARTER_TEMPLATE?.id ?? 'holiday-vintage-holly-gold',
+  title: "Sarah's 30th Birthday",
+  dateTime: 'Saturday, October 24 at 7:00 PM',
+  location: 'The Garden Conservatory, 123 Main St',
+  details: 'RSVP to 555-0199 by Oct 10',
+  fontStyle: DEFAULT_HEADLINE_FONT,
+  textColor: DEFAULT_HEADLINE_COLOR,
+  isPaid: false,
+  styleConfig: {
+    ...createDefaultStyleConfig(DEFAULT_HEADLINE_COLOR),
+    bodyFontStyle: DEFAULT_BODY_FONT,
+    headlineColor: DEFAULT_HEADLINE_COLOR,
+    bodyColor: DEFAULT_BODY_COLOR,
+    accentColor: DEFAULT_ACCENT_COLOR,
+    frameColor: DEFAULT_ACCENT_COLOR,
+    textEffect: DEFAULT_STARTER_TEMPLATE?.defaultEffect ?? 'none',
+    layoutPreset: DEFAULT_STARTER_TEMPLATE?.defaultLayout ?? 'classic',
+    motionEffect: 'none',
+    elements: [],
+  },
+};
+
 export function createDefaultDesign(id: string): EviteDesign {
   const now = new Date().toISOString();
-  const first = EVITE_TEMPLATES[0];
-  const headlineColor = first?.headlineColor ?? first?.defaultTextColor ?? '#1F3A2E';
-  const bodyColor = first?.bodyColor ?? headlineColor;
-  const accentColor = first?.accentColor ?? '#C8A23A';
-  const headlineFont = first?.headlineFont ?? first?.defaultFontStyle ?? 'serif';
-  const bodyFont = first?.bodyFont ?? 'lora';
   return {
+    ...DEFAULT_STUDIO_STATE,
     id,
-    templateId: first?.id ?? 'holiday-vintage-holly-gold',
-    title: "Sarah's 30th Birthday",
-    dateTime: 'Saturday, October 24 at 7:00 PM',
-    location: 'The Garden Conservatory, 123 Main St',
-    details: 'RSVP to 555-0199 by Oct 10',
-    fontStyle: headlineFont,
-    textColor: headlineColor,
     isPaid: false,
     styleConfig: {
-      ...createDefaultStyleConfig(headlineColor),
-      bodyFontStyle: bodyFont,
-      headlineColor,
-      bodyColor,
-      accentColor,
-      frameColor: accentColor,
-      textEffect: first?.defaultEffect ?? 'none',
-      layoutPreset: first?.defaultLayout ?? 'classic',
+      ...DEFAULT_STUDIO_STATE.styleConfig,
+      elements: [],
     },
     createdAt: now,
     updatedAt: now,
