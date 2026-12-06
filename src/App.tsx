@@ -2,12 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toPng } from 'html-to-image';
 import {
   Download,
+  Film,
   FlaskConical,
   Loader2,
   Lock,
   Moon,
   Redo2,
+  RotateCcw,
   ShieldCheck,
+  Sparkles,
   Sun,
   Undo2,
   Unlock,
@@ -39,6 +42,11 @@ import {
   EVITE_PRICE_DISPLAY,
   startStripeCheckout,
 } from './services/checkoutService';
+import {
+  detectAnimatedVideoFormat,
+  exportAnimatedInvite,
+} from './services/animatedExportService';
+import { getMotionEffectOption } from './utils/motionEngine';
 import { useHistoryState } from './hooks/useHistoryState';
 import { StudioSidebar, type StudioTabId } from './components/StudioSidebar';
 import { EvitePreviewCard } from './components/EvitePreviewCard';
@@ -103,10 +111,19 @@ export default function App() {
   });
   const [checkoutNotice, setCheckoutNotice] = useState<string | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [isExportingVideo, setIsExportingVideo] = useState(false);
+  const [videoExportProgress, setVideoExportProgress] = useState(0);
+  const [motionReplayKey, setMotionReplayKey] = useState(0);
   const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const isLocalhost = isRunningOnLocalhost();
   const cardRef = useRef<HTMLDivElement>(null);
+  const preferredVideoFormat = useMemo(() => detectAnimatedVideoFormat(), []);
+  const hasMotionEffect = design.styleConfig.motionEffect !== 'none';
+  const activeMotionOption = useMemo(
+    () => getMotionEffectOption(design.styleConfig.motionEffect),
+    [design.styleConfig.motionEffect]
+  );
 
   // Sync data-iqc-theme on document root
   useEffect(() => {
@@ -278,6 +295,9 @@ export default function App() {
         }),
         options
       );
+      if (key === 'motionEffect') {
+        setMotionReplayKey((k) => k + 1);
+      }
     },
     [setDesign]
   );
@@ -630,6 +650,56 @@ export default function App() {
     }
   };
 
+  const handleDownloadAnimated = async () => {
+    if (!cardRef.current || !design.isPaid || !hasMotionEffect) return;
+    setIsExportingVideo(true);
+    setVideoExportProgress(0);
+    setDownloadError(null);
+    setSelectedElementUid(null);
+
+    try {
+      await Promise.all([
+        loadFontOnDemand(getFontStyleOption(design.fontStyle)),
+        loadFontOnDemand(getFontStyleOption(design.styleConfig.bodyFontStyle)),
+      ]);
+      if (document.fonts && document.fonts.ready) {
+        await document.fonts.ready;
+      }
+
+      // Let React hide the live motion overlay & selection ring before capturing the base card
+      await new Promise((resolve) => window.requestAnimationFrame(resolve));
+      await new Promise((resolve) => window.requestAnimationFrame(resolve));
+
+      const result = await exportAnimatedInvite({
+        cardElement: cardRef.current,
+        preset: design.styleConfig.motionEffect,
+        onProgress: setVideoExportProgress,
+      });
+
+      const slug = (design.title || 'evite')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '')
+        .slice(0, 48);
+
+      const url = URL.createObjectURL(result.blob);
+      const link = document.createElement('a');
+      link.download = `${slug || 'evite'}-animated.${result.extension}`;
+      link.href = url;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (err) {
+      setDownloadError(
+        err instanceof Error
+          ? err.message
+          : 'Could not export the animated invite. Please try again or download the High-Res PNG.'
+      );
+    } finally {
+      setIsExportingVideo(false);
+      setVideoExportProgress(0);
+    }
+  };
+
   const handleCloseAdmin = () => {
     setIsAdminOpen(false);
     if (isAdminPath()) {
@@ -847,10 +917,31 @@ export default function App() {
                 design={design}
                 template={activeTemplate}
                 selectedElementUid={selectedElementUid}
-                isExporting={isDownloading}
+                isExporting={isDownloading || isExportingVideo}
+                motionReplayKey={motionReplayKey}
                 onSelectElement={handleSelectElementFromCanvas}
                 onMoveElement={handleMoveElement}
               />
+
+              {/* Replay Animation Bar below Live Canvas (shown when a Motion Effect is active) */}
+              {hasMotionEffect && (
+                <div className="mt-3.5 flex w-full max-w-[376px] items-center justify-between gap-2 rounded-[12px] border border-[var(--iqc-border)] bg-[var(--iqc-surface)]/85 px-3 py-1.5">
+                  <span className="inline-flex min-w-0 items-center gap-1.5 text-[12px] font-medium text-[var(--iqc-text-muted)]">
+                    <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--iqc-accent-text)]" />
+                    <span className="truncate">
+                      4s Loop • {activeMotionOption.shortLabel}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setMotionReplayKey((k) => k + 1)}
+                    className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[8px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3 text-[12px] font-semibold text-[var(--iqc-text)] transition-[border-color,background-color,color] duration-150 hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-accent-text)]"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Replay Animation
+                  </button>
+                </div>
+              )}
 
               {/* Checkout, Verification Loader, or Download Action Area */}
               <div className="mt-5 flex w-full max-w-[376px] flex-col gap-2.5">
@@ -882,7 +973,9 @@ export default function App() {
                     </button>
 
                     <p className="text-center text-[13px] text-[var(--iqc-text-muted)]">
-                      Secured by Stripe Checkout. Removes watermark and unlocks 3x PNG export.
+                      {hasMotionEffect
+                        ? 'Secured by Stripe Checkout. Removes watermark and unlocks 3x PNG & animated video export.'
+                        : 'Secured by Stripe Checkout. Removes watermark and unlocks 3x PNG export.'}
                     </p>
 
                     {checkoutNotice && (
@@ -899,7 +992,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={handleDownloadPng}
-                      disabled={isDownloading}
+                      disabled={isDownloading || isExportingVideo}
                       className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[10px] bg-[var(--iqc-accent)] px-4 py-3 text-[15px] font-semibold text-[var(--iqc-on-accent)] shadow-[var(--iqc-shadow-cta)] transition-[background-color,transform] duration-200 hover:bg-[var(--iqc-accent-hover)] active:scale-[0.99] disabled:opacity-70"
                     >
                       {isDownloading ? (
@@ -909,6 +1002,26 @@ export default function App() {
                       )}
                       {isDownloading ? 'Exporting 3x PNG...' : 'Download High-Res PNG'}
                     </button>
+
+                    {hasMotionEffect && (
+                      <button
+                        type="button"
+                        onClick={handleDownloadAnimated}
+                        disabled={isDownloading || isExportingVideo}
+                        className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[10px] border border-[var(--iqc-accent)] bg-[var(--iqc-gold-bg)] px-4 py-3 text-[14px] font-semibold text-[var(--iqc-text)] transition-[background-color,color,transform] duration-200 hover:bg-[var(--iqc-accent)] hover:text-[var(--iqc-on-accent)] active:scale-[0.99] disabled:opacity-70"
+                      >
+                        {isExportingVideo ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Film className="h-4 w-4" />
+                        )}
+                        <span className="tabular-nums">
+                          {isExportingVideo
+                            ? `Rendering Animated Invite... ${videoExportProgress}%`
+                            : `Export Animated Invite (.${preferredVideoFormat?.extension ?? 'mp4'})`}
+                        </span>
+                      </button>
+                    )}
 
                     {downloadError && (
                       <div

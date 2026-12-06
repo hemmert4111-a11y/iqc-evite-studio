@@ -9,12 +9,14 @@ import type {
 } from '../types/evite';
 import { getFontStyleOption } from '../data/templates';
 import { getStickerById, renderStickerSvgMarkup } from '../data/stickers';
+import { MotionOverlayCanvas } from './MotionOverlayCanvas';
 
 interface EvitePreviewCardProps {
   design: EviteDesign;
   template: EviteTemplate;
   selectedElementUid: string | null;
   isExporting?: boolean;
+  motionReplayKey?: number;
   onSelectElement: (uid: string | null) => void;
   onMoveElement: (uid: string, x: number, y: number) => void;
 }
@@ -36,6 +38,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
       template,
       selectedElementUid,
       isExporting = false,
+      motionReplayKey = 0,
       onSelectElement,
       onMoveElement,
     },
@@ -342,7 +345,16 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
           }}
         >
           <div
-            className="relative w-full transition-[background-color,border-color,padding,border-radius] duration-200"
+            key={
+              styleConfig.motionEffect === 'foil-shimmer' && !isExporting
+                ? `foil-${motionReplayKey}`
+                : 'static-text'
+            }
+            className={`relative w-full transition-[background-color,border-color,padding,border-radius] duration-200 ${
+              styleConfig.motionEffect === 'foil-shimmer' && !isExporting
+                ? 'iqc-foil-entrance'
+                : ''
+            }`}
             style={getBackdropContainerStyle()}
           >
             {/* Inner hairline for Double-Border Backdrop */}
@@ -858,6 +870,13 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
             );
           })}
         </div>
+
+        {/* Optional 4-Second Motion Graphics Overlay Layer (above text/stickers, below watermark) */}
+        <MotionOverlayCanvas
+          preset={styleConfig.motionEffect}
+          replayKey={motionReplayKey}
+          hidden={isExporting}
+        />
 
         {/* Locked State: Repeating Diagonal Watermark Overlay */}
         {!design.isPaid && (

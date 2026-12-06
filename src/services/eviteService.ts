@@ -47,6 +47,7 @@ function mergeStyleConfig(
     ...raw,
     frameColor: raw.frameColor ?? raw.accentColor ?? base.frameColor,
     effectIntensity: raw.effectIntensity ?? base.effectIntensity,
+    motionEffect: raw.motionEffect ?? base.motionEffect,
     backdropStyle: raw.backdropStyle ?? base.backdropStyle,
     backdropColor: raw.backdropColor ?? base.backdropColor,
     backdropOpacity: raw.backdropOpacity ?? base.backdropOpacity,

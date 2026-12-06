@@ -296,6 +296,7 @@ export function createDefaultStyleConfig(textColor = '#1B3B2B'): StudioStyleConf
     verticalOffset: 0,
     textEffect: 'none',
     effectIntensity: 65,
+    motionEffect: 'none',
     backdropStyle: 'none',
     backdropColor: '#FFFDF8',
     backdropOpacity: 78,

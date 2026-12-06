@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Sparkles } from 'lucide-react';
 import type {
   BackdropCornerRadius,
   EviteDesign,
@@ -7,6 +8,7 @@ import type {
   TextBackdropStyle,
   TextEffectMode,
 } from '../../types/evite';
+import { MOTION_EFFECT_OPTIONS } from '../../utils/motionEngine';
 import { FontStyleDropdown } from '../FontStyleDropdown';
 import { SpectrumColorPicker } from '../SpectrumColorPicker';
 
@@ -339,6 +341,47 @@ export function TypographyTab({
             }
             className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
           />
+        </div>
+      </div>
+
+      {/* Motion Overlay & Animation (Optional 4-Second Loop) */}
+      <div className="space-y-2.5 border-t border-[var(--iqc-divider)] pt-4">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-[14px] font-semibold text-[var(--iqc-text)]">
+            <Sparkles className="h-4 w-4 text-[var(--iqc-accent-text)]" />
+            Motion Overlay &amp; Animation
+          </span>
+          <span className="rounded-full border border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--iqc-accent-text)]">
+            4s loop
+          </span>
+        </div>
+        <p className="text-[12px] leading-relaxed text-[var(--iqc-text-muted)]">
+          Optional subtle motion graphics that export as a share-ready video alongside your High-Res PNG.
+        </p>
+        <div
+          role="radiogroup"
+          aria-label="Motion overlay preset"
+          className="grid grid-cols-1 gap-1.5 sm:grid-cols-2"
+        >
+          {MOTION_EFFECT_OPTIONS.map((opt) => {
+            const active = styleConfig.motionEffect === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => onUpdateStyle('motionEffect', opt.id)}
+                className={`flex min-h-[44px] flex-col items-start justify-center rounded-[10px] border px-3 py-2 text-left transition-[background-color,border-color,color] duration-150 ${
+                  active
+                    ? 'border-[var(--iqc-accent)] bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                    : 'border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] text-[var(--iqc-text-muted)] hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)]'
+                }`}
+              >
+                <span className="text-[12px] font-semibold leading-tight">{opt.label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 

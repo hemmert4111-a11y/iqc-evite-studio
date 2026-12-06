@@ -54,6 +54,14 @@ export type TextEffectMode =
   | 'glow'
   | 'outline';
 
+export type MotionEffectPreset =
+  | 'none'
+  | 'golden-confetti'
+  | 'winter-snow'
+  | 'champagne-bokeh'
+  | 'foil-shimmer'
+  | 'rose-petals';
+
 export type TextBackdropStyle =
   | 'none'
   | 'frosted-glass'
@@ -131,6 +139,8 @@ export interface StudioStyleConfig {
   textEffect: TextEffectMode;
   /** Effect intensity (0 - 100 %) */
   effectIntensity: number;
+  /** Optional 4-second loopable motion graphics overlay */
+  motionEffect: MotionEffectPreset;
   backdropStyle: TextBackdropStyle;
   backdropColor: string;
   /** Backdrop opacity (0 - 100 %) */
