@@ -25,6 +25,7 @@ import type {
   TextLayoutPreset,
 } from '../types/evite';
 import { AiBackgroundGenerator } from './AiBackgroundGenerator';
+import { detectMediaTypeFromFile } from '../utils/mediaUtils';
 
 interface AdminUploaderModalProps {
   isOpen: boolean;
@@ -136,7 +137,7 @@ export function AdminUploaderModal({
     }
 
     if (adminMode === 'upload' && !file) {
-      setUploadError('Please select a background image.');
+      setUploadError('Please select a background image or video.');
       return;
     }
 
@@ -513,28 +514,39 @@ export function AdminUploaderModal({
                   htmlFor="admin-tpl-file"
                   className="mb-1 block text-[13px] font-medium text-[var(--iqc-text)]"
                 >
-                  Background image (PNG / JPG / WebP)
+                  Background artwork (PNG / JPG / WebP / GIF / MP4 / WebM)
                 </label>
                 <label
                   htmlFor="admin-tpl-file"
                   className="flex min-h-[110px] cursor-pointer items-center justify-center gap-4 rounded-[12px] border border-dashed border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] p-3 transition-colors duration-150 hover:border-[var(--iqc-accent)]"
                 >
                   {previewUrl ? (
-                    <img
-                      src={previewUrl}
-                      alt="Template preview"
-                      className="h-24 w-auto rounded-[8px] object-cover"
-                    />
+                    file && detectMediaTypeFromFile(file) === 'video' ? (
+                      <video
+                        src={previewUrl}
+                        autoPlay
+                        loop
+                        muted
+                        playsInline
+                        className="h-24 w-auto rounded-[8px] object-cover"
+                      />
+                    ) : (
+                      <img
+                        src={previewUrl}
+                        alt="Template preview"
+                        className="h-24 w-auto rounded-[8px] object-cover"
+                      />
+                    )
                   ) : (
                     <ImagePlus className="h-6 w-6 text-[var(--iqc-accent-text)]" />
                   )}
                   <div className="text-[13px] text-[var(--iqc-text-muted)]">
-                    {file ? file.name : 'Click to choose background artwork'}
+                    {file ? file.name : 'Click to choose background image, GIF, or MP4/WebM video'}
                   </div>
                   <input
                     id="admin-tpl-file"
                     type="file"
-                    accept="image/png,image/jpeg,image/webp"
+                    accept="image/*,video/mp4,video/webm"
                     onChange={(e) => setFile(e.target.files?.[0] ?? null)}
                     className="sr-only"
                   />

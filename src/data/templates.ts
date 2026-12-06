@@ -287,6 +287,9 @@ export function createDefaultStyleConfig(textColor = '#1B3B2B'): StudioStyleConf
   return {
     aspectRatio: '5:7',
     bgDimmer: 0,
+    bgZoom: 100,
+    bgPanX: 0,
+    bgPanY: 0,
     layoutPreset: 'classic',
     bodyFontStyle: 'serif',
     titleSize: 100,

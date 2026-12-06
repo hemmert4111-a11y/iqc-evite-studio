@@ -47,6 +47,10 @@ import {
   exportAnimatedInvite,
 } from './services/animatedExportService';
 import { getMotionEffectOption } from './utils/motionEngine';
+import {
+  detectMediaTypeFromFile,
+  detectMediaTypeFromUrl,
+} from './utils/mediaUtils';
 import { useHistoryState } from './hooks/useHistoryState';
 import { StudioSidebar, type StudioTabId } from './components/StudioSidebar';
 import { EvitePreviewCard } from './components/EvitePreviewCard';
@@ -112,6 +116,7 @@ export default function App() {
   const [checkoutNotice, setCheckoutNotice] = useState<string | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [isExportingVideo, setIsExportingVideo] = useState(false);
+  const [isCapturingOverlay, setIsCapturingOverlay] = useState(false);
   const [videoExportProgress, setVideoExportProgress] = useState(0);
   const [motionReplayKey, setMotionReplayKey] = useState(0);
   const [downloadError, setDownloadError] = useState<string | null>(null);
@@ -173,6 +178,12 @@ export default function App() {
     () => getTemplateById(design.templateId, allTemplates),
     [design.templateId, allTemplates]
   );
+
+  const activeBgMediaType = useMemo(
+    () => detectMediaTypeFromUrl(activeTemplate.imageUrl, activeTemplate.mediaType),
+    [activeTemplate.imageUrl, activeTemplate.mediaType]
+  );
+  const hasAnimatedBg = activeBgMediaType === 'video' || activeBgMediaType === 'gif';
 
   // Hydrate latest record from Supabase when opening by ?id=.
   // NEVER set isPaid = true from URL params (?payment=success) or localStorage —
@@ -377,26 +388,30 @@ export default function App() {
 
   const handleUploadTemplate = useCallback(
     (file: File) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result !== 'string') return;
-        const baseName = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim();
+      const mediaType = detectMediaTypeFromFile(file);
+      const baseName = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim();
+
+      const applyUploadedTemplate = (mediaUrl: string) => {
         const newTemplate: EviteTemplate = {
           id: `custom-${Date.now().toString(36)}`,
-          name: baseName || 'Custom Upload',
+          name: baseName || (mediaType === 'video' ? 'Custom Video' : 'Custom Upload'),
           category: 'Minimalist',
-          imageUrl: reader.result,
+          imageUrl: mediaUrl,
           defaultTextColor: '#FFFDF8',
           recommendedBackdrop: 'soft',
+          mediaType,
           isCustom: true,
         };
-        setCustomTemplates((prev) => [...prev, newTemplate]);
+        setCustomTemplates((prev) => [newTemplate, ...prev]);
         setDesign((prev) => ({
           ...prev,
           templateId: newTemplate.id,
           textColor: newTemplate.defaultTextColor,
           styleConfig: {
             ...prev.styleConfig,
+            bgZoom: 100,
+            bgPanX: 0,
+            bgPanY: 0,
             headlineColor: newTemplate.defaultTextColor,
             bodyColor: newTemplate.defaultTextColor,
             backdropStyle:
@@ -407,6 +422,19 @@ export default function App() {
             backdropOpacity: 62,
           },
         }));
+      };
+
+      // Use zero-copy blob URL for video/GIF backgrounds to keep mobile & desktop smooth
+      if (mediaType === 'video' || mediaType === 'gif') {
+        const objectUrl = URL.createObjectURL(file);
+        applyUploadedTemplate(objectUrl);
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result !== 'string') return;
+        applyUploadedTemplate(reader.result);
       };
       reader.readAsDataURL(file);
     },
@@ -439,7 +467,13 @@ export default function App() {
 
   const handleRemoveCustomTemplate = useCallback(
     (templateId: string) => {
-      setCustomTemplates((prev) => prev.filter((t) => t.id !== templateId));
+      setCustomTemplates((prev) => {
+        const target = prev.find((t) => t.id === templateId);
+        if (target?.imageUrl.startsWith('blob:')) {
+          URL.revokeObjectURL(target.imageUrl);
+        }
+        return prev.filter((t) => t.id !== templateId);
+      });
       setDesign((prev) => {
         if (prev.templateId !== templateId) return prev;
         const fallback = remoteTemplates[0] ?? EVITE_TEMPLATES[0];
@@ -651,8 +685,9 @@ export default function App() {
   };
 
   const handleDownloadAnimated = async () => {
-    if (!cardRef.current || !design.isPaid || !hasMotionEffect) return;
+    if (!cardRef.current || !design.isPaid || (!hasMotionEffect && !hasAnimatedBg)) return;
     setIsExportingVideo(true);
+    setIsCapturingOverlay(hasAnimatedBg);
     setVideoExportProgress(0);
     setDownloadError(null);
     setSelectedElementUid(null);
@@ -666,13 +701,20 @@ export default function App() {
         await document.fonts.ready;
       }
 
-      // Let React hide the live motion overlay & selection ring before capturing the base card
+      // Let React hide the live motion overlay / background & selection ring before capturing
       await new Promise((resolve) => window.requestAnimationFrame(resolve));
       await new Promise((resolve) => window.requestAnimationFrame(resolve));
 
       const result = await exportAnimatedInvite({
         cardElement: cardRef.current,
+        aspectRatio: design.styleConfig.aspectRatio,
         preset: design.styleConfig.motionEffect,
+        mediaType: activeBgMediaType,
+        backgroundUrl: activeTemplate.imageUrl,
+        bgZoom: design.styleConfig.bgZoom,
+        bgPanX: design.styleConfig.bgPanX,
+        bgPanY: design.styleConfig.bgPanY,
+        onOverlayCaptured: () => setIsCapturingOverlay(false),
         onProgress: setVideoExportProgress,
       });
 
@@ -692,9 +734,10 @@ export default function App() {
       setDownloadError(
         err instanceof Error
           ? err.message
-          : 'Could not export the animated invite. Please try again or download the High-Res PNG.'
+          : 'Could not export the animated invite. Please try again.'
       );
     } finally {
+      setIsCapturingOverlay(false);
       setIsExportingVideo(false);
       setVideoExportProgress(0);
     }
@@ -918,6 +961,7 @@ export default function App() {
                 template={activeTemplate}
                 selectedElementUid={selectedElementUid}
                 isExporting={isDownloading || isExportingVideo}
+                hideBackgroundForOverlayCapture={isCapturingOverlay}
                 motionReplayKey={motionReplayKey}
                 onSelectElement={handleSelectElementFromCanvas}
                 onMoveElement={handleMoveElement}
@@ -973,9 +1017,11 @@ export default function App() {
                     </button>
 
                     <p className="text-center text-[13px] text-[var(--iqc-text-muted)]">
-                      {hasMotionEffect
-                        ? 'Secured by Stripe Checkout. Removes watermark and unlocks 3x PNG & animated video export.'
-                        : 'Secured by Stripe Checkout. Removes watermark and unlocks 3x PNG export.'}
+                      {hasAnimatedBg
+                        ? 'Secured by Stripe Checkout. Removes watermark and unlocks HD animated video export.'
+                        : hasMotionEffect
+                          ? 'Secured by Stripe Checkout. Removes watermark and unlocks 3x PNG & animated video export.'
+                          : 'Secured by Stripe Checkout. Removes watermark and unlocks 3x PNG export.'}
                     </p>
 
                     {checkoutNotice && (
@@ -989,26 +1035,12 @@ export default function App() {
                   </>
                 ) : (
                   <>
-                    <button
-                      type="button"
-                      onClick={handleDownloadPng}
-                      disabled={isDownloading || isExportingVideo}
-                      className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[10px] bg-[var(--iqc-accent)] px-4 py-3 text-[15px] font-semibold text-[var(--iqc-on-accent)] shadow-[var(--iqc-shadow-cta)] transition-[background-color,transform] duration-200 hover:bg-[var(--iqc-accent-hover)] active:scale-[0.99] disabled:opacity-70"
-                    >
-                      {isDownloading ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <Download className="h-4 w-4" />
-                      )}
-                      {isDownloading ? 'Exporting 3x PNG...' : 'Download High-Res PNG'}
-                    </button>
-
-                    {hasMotionEffect && (
+                    {hasAnimatedBg ? (
                       <button
                         type="button"
                         onClick={handleDownloadAnimated}
                         disabled={isDownloading || isExportingVideo}
-                        className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[10px] border border-[var(--iqc-accent)] bg-[var(--iqc-gold-bg)] px-4 py-3 text-[14px] font-semibold text-[var(--iqc-text)] transition-[background-color,color,transform] duration-200 hover:bg-[var(--iqc-accent)] hover:text-[var(--iqc-on-accent)] active:scale-[0.99] disabled:opacity-70"
+                        className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[10px] bg-[var(--iqc-accent)] px-4 py-3 text-[15px] font-semibold text-[var(--iqc-on-accent)] shadow-[var(--iqc-shadow-cta)] transition-[background-color,transform] duration-200 hover:bg-[var(--iqc-accent-hover)] active:scale-[0.99] disabled:opacity-70"
                       >
                         {isExportingVideo ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
@@ -1018,9 +1050,69 @@ export default function App() {
                         <span className="tabular-nums">
                           {isExportingVideo
                             ? `Rendering Animated Invite... ${videoExportProgress}%`
-                            : `Export Animated Invite (.${preferredVideoFormat?.extension ?? 'mp4'})`}
+                            : `Download Animated Invite (.${preferredVideoFormat?.extension ?? 'mp4'})`}
                         </span>
                       </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={handleDownloadPng}
+                          disabled={isDownloading || isExportingVideo}
+                          className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[10px] bg-[var(--iqc-accent)] px-4 py-3 text-[15px] font-semibold text-[var(--iqc-on-accent)] shadow-[var(--iqc-shadow-cta)] transition-[background-color,transform] duration-200 hover:bg-[var(--iqc-accent-hover)] active:scale-[0.99] disabled:opacity-70"
+                        >
+                          {isDownloading ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Download className="h-4 w-4" />
+                          )}
+                          {isDownloading ? 'Exporting 3x PNG...' : 'Download High-Res PNG'}
+                        </button>
+
+                        {hasMotionEffect && (
+                          <button
+                            type="button"
+                            onClick={handleDownloadAnimated}
+                            disabled={isDownloading || isExportingVideo}
+                            className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[10px] border border-[var(--iqc-accent)] bg-[var(--iqc-gold-bg)] px-4 py-3 text-[14px] font-semibold text-[var(--iqc-text)] transition-[background-color,color,transform] duration-200 hover:bg-[var(--iqc-accent)] hover:text-[var(--iqc-on-accent)] active:scale-[0.99] disabled:opacity-70"
+                          >
+                            {isExportingVideo ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Film className="h-4 w-4" />
+                            )}
+                            <span className="tabular-nums">
+                              {isExportingVideo
+                                ? `Rendering Animated Invite... ${videoExportProgress}%`
+                                : `Export Animated Invite (.${preferredVideoFormat?.extension ?? 'mp4'})`}
+                            </span>
+                          </button>
+                        )}
+                      </>
+                    )}
+
+                    {isExportingVideo && (
+                      <div
+                        role="progressbar"
+                        aria-label="Rendering animated invite"
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={videoExportProgress}
+                        className="space-y-1.5 rounded-[12px] border border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] px-3.5 py-2.5"
+                      >
+                        <div className="flex items-center justify-between text-[12px] font-medium text-[var(--iqc-text)]">
+                          <span>Rendering Animated Invite...</span>
+                          <span className="tabular-nums text-[var(--iqc-accent-text)]">
+                            {videoExportProgress}%
+                          </span>
+                        </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--iqc-input-bg)]">
+                          <div
+                            className="h-full rounded-full bg-[var(--iqc-accent)] transition-[width] duration-150 ease-out"
+                            style={{ width: `${Math.max(4, videoExportProgress)}%` }}
+                          />
+                        </div>
+                      </div>
                     )}
 
                     {downloadError && (

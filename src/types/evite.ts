@@ -62,6 +62,8 @@ export type MotionEffectPreset =
   | 'foil-shimmer'
   | 'rose-petals';
 
+export type BackgroundMediaType = 'image' | 'video' | 'gif';
+
 export type TextBackdropStyle =
   | 'none'
   | 'frosted-glass'
@@ -124,6 +126,12 @@ export interface StudioStyleConfig {
   aspectRatio: AspectRatioMode;
   /** Background dark overlay dimmer (0 - 50 %) */
   bgDimmer: number;
+  /** Background zoom percentage (100 - 200 %) */
+  bgZoom: number;
+  /** Background horizontal pan offset (-50 - 50 %) */
+  bgPanX: number;
+  /** Background vertical pan offset (-50 - 50 %) */
+  bgPanY: number;
   layoutPreset: TextLayoutPreset;
   bodyFontStyle: FontStyle;
   /** Title scale percentage (70 - 150) */
@@ -171,6 +179,7 @@ export interface EviteTemplate {
   accentColor?: string;
   defaultEffect?: TextEffectMode;
   recommendedBackdrop: TextBackdropMode;
+  mediaType?: BackgroundMediaType;
   isCustom?: boolean;
   fromSupabase?: boolean;
 }

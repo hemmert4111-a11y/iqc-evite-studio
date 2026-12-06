@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase';
 import { EVITE_TEMPLATES, TEMPLATE_CATEGORIES } from '../data/templates';
+import { detectMediaTypeFromUrl } from '../utils/mediaUtils';
 import type {
   EviteTemplate,
   FontStyle,
@@ -86,6 +87,7 @@ function mapTemplateRow(row: TemplateRow): EviteTemplate {
     defaultEffect: 'none',
     defaultLayout: layout,
     recommendedBackdrop: normalizeBackdrop(row.recommended_backdrop),
+    mediaType: detectMediaTypeFromUrl(row.image_url),
     fromSupabase: true,
   };
 }

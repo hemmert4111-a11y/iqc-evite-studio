@@ -1,4 +1,4 @@
-import { forwardRef, useRef } from 'react';
+import { forwardRef, useEffect, useRef } from 'react';
 import type {
   BackdropCornerRadius,
   ElementFinish,
@@ -9,6 +9,7 @@ import type {
 } from '../types/evite';
 import { getFontStyleOption } from '../data/templates';
 import { getStickerById, renderStickerSvgMarkup } from '../data/stickers';
+import { detectMediaTypeFromUrl } from '../utils/mediaUtils';
 import { MotionOverlayCanvas } from './MotionOverlayCanvas';
 
 interface EvitePreviewCardProps {
@@ -16,6 +17,7 @@ interface EvitePreviewCardProps {
   template: EviteTemplate;
   selectedElementUid: string | null;
   isExporting?: boolean;
+  hideBackgroundForOverlayCapture?: boolean;
   motionReplayKey?: number;
   onSelectElement: (uid: string | null) => void;
   onMoveElement: (uid: string, x: number, y: number) => void;
@@ -38,6 +40,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
       template,
       selectedElementUid,
       isExporting = false,
+      hideBackgroundForOverlayCapture = false,
       motionReplayKey = 0,
       onSelectElement,
       onMoveElement,
@@ -47,6 +50,32 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
     const { styleConfig } = design;
     const headlineFont = getFontStyleOption(design.fontStyle);
     const bodyFont = getFontStyleOption(styleConfig.bodyFontStyle);
+    const bgVideoRef = useRef<HTMLVideoElement>(null);
+    const bgMediaType = detectMediaTypeFromUrl(template.imageUrl, template.mediaType);
+
+    // Ensure reliable muted inline autoplay on iOS Safari & Android Chrome
+    useEffect(() => {
+      if (bgMediaType !== 'video') return;
+      const video = bgVideoRef.current;
+      if (!video) return;
+      video.muted = true;
+      video.defaultMuted = true;
+      video.playsInline = true;
+      void video.play().catch(() => {
+        // Ignore autoplay promise rejection if browser defers playback
+      });
+    }, [bgMediaType, template.imageUrl]);
+
+    const bgZoom = styleConfig.bgZoom ?? 100;
+    const bgPanX = styleConfig.bgPanX ?? 0;
+    const bgPanY = styleConfig.bgPanY ?? 0;
+    const bgTransformStyle: React.CSSProperties | undefined =
+      bgZoom !== 100 || bgPanX !== 0 || bgPanY !== 0
+        ? {
+            transform: `scale(${bgZoom / 100}) translate(${bgPanX}%, ${bgPanY}%)`,
+            transformOrigin: 'center center',
+          }
+        : undefined;
 
     const dragStateRef = useRef<{
       uid: string;
@@ -307,18 +336,39 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
         data-evite-canvas="true"
         onClick={() => onSelectElement(null)}
         onContextMenu={!design.isPaid ? (e) => e.preventDefault() : undefined}
-        className={`relative w-full overflow-hidden rounded-2xl bg-[#1F2937] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.45)] ring-1 ring-black/15 transition-[max-width] duration-200 ${aspectClass} ${
-          !design.isPaid ? 'select-none' : ''
-        }`}
+        className={`relative w-full overflow-hidden transition-[max-width] duration-200 ${aspectClass} ${
+          hideBackgroundForOverlayCapture
+            ? 'rounded-none bg-transparent shadow-none ring-0'
+            : 'rounded-2xl bg-[#1F2937] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.45)] ring-1 ring-black/15'
+        } ${!design.isPaid ? 'select-none' : ''}`}
       >
-        {/* Background Template Image (crossOrigin="anonymous" for CORS-safe 3x PNG export) */}
-        <img
-          src={template.imageUrl}
-          alt={template.name}
-          crossOrigin="anonymous"
-          draggable={false}
-          className="absolute inset-0 h-full w-full object-cover"
-        />
+        {/* Background Template Media (Image, Animated GIF, or Looping Muted Video) */}
+        {!hideBackgroundForOverlayCapture &&
+          (bgMediaType === 'video' ? (
+            <video
+              ref={bgVideoRef}
+              key={template.imageUrl}
+              src={template.imageUrl}
+              autoPlay
+              loop
+              muted
+              playsInline
+              crossOrigin="anonymous"
+              data-evite-bg-video="true"
+              className="absolute inset-0 h-full w-full object-cover"
+              style={bgTransformStyle}
+            />
+          ) : (
+            <img
+              src={template.imageUrl}
+              alt={template.name}
+              crossOrigin="anonymous"
+              draggable={false}
+              data-evite-bg-img="true"
+              className="absolute inset-0 h-full w-full object-cover"
+              style={bgTransformStyle}
+            />
+          ))}
 
         {/* Background Dimmer / Overlay (0% - 50%) */}
         {styleConfig.bgDimmer > 0 && (

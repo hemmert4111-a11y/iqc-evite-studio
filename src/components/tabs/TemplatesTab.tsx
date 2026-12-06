@@ -2,8 +2,10 @@ import { useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
+  Film,
   ImagePlus,
   RectangleVertical,
+  RotateCcw,
   Smartphone,
   Sparkles,
   X,
@@ -16,6 +18,7 @@ import type {
   TemplateCategory,
 } from '../../types/evite';
 import { TEMPLATE_CATEGORIES } from '../../data/templates';
+import { detectMediaTypeFromUrl } from '../../utils/mediaUtils';
 import { AiBackgroundGenerator } from '../AiBackgroundGenerator';
 
 interface TemplatesTabProps {
@@ -102,10 +105,10 @@ export function TemplatesTab({
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/png,image/jpeg,image/webp"
+              accept="image/*,video/mp4,video/webm"
               onChange={handleFileChange}
               className="sr-only"
-              aria-label="Upload my own background image"
+              aria-label="Upload my own background image or video"
             />
           </div>
         </div>
@@ -119,6 +122,7 @@ export function TemplatesTab({
           <div className="grid max-h-[360px] grid-cols-2 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-3">
             {filteredTemplates.map((tpl) => {
               const isSelected = design.templateId === tpl.id;
+              const mediaType = detectMediaTypeFromUrl(tpl.imageUrl, tpl.mediaType);
               return (
                 <div
                   key={tpl.id}
@@ -134,13 +138,31 @@ export function TemplatesTab({
                     className="flex min-h-[44px] w-full flex-col items-start rounded-[10px] text-left"
                   >
                     <div className="relative aspect-[5/7] w-full overflow-hidden rounded-[8px] bg-[var(--iqc-surface-stage)]">
-                      <img
-                        src={tpl.imageUrl}
-                        alt={tpl.name}
-                        crossOrigin="anonymous"
-                        className="h-full w-full object-cover transition-transform duration-200 ease-out group-hover:scale-[1.03]"
-                        draggable={false}
-                      />
+                      {mediaType === 'video' ? (
+                        <video
+                          src={tpl.imageUrl}
+                          autoPlay
+                          loop
+                          muted
+                          playsInline
+                          crossOrigin="anonymous"
+                          className="h-full w-full object-cover transition-transform duration-200 ease-out group-hover:scale-[1.03]"
+                        />
+                      ) : (
+                        <img
+                          src={tpl.imageUrl}
+                          alt={tpl.name}
+                          crossOrigin="anonymous"
+                          className="h-full w-full object-cover transition-transform duration-200 ease-out group-hover:scale-[1.03]"
+                          draggable={false}
+                        />
+                      )}
+                      {mediaType !== 'image' && (
+                        <span className="absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white backdrop-blur-xs">
+                          <Film className="h-2.5 w-2.5 text-[#F3D89B]" />
+                          {mediaType === 'video' ? 'Video' : 'GIF'}
+                        </span>
+                      )}
                       {isSelected && (
                         <span className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)] shadow-sm">
                           <Check className="h-3 w-3 stroke-[2.75]" />
@@ -287,8 +309,117 @@ export function TemplatesTab({
             className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
           />
           <p className="mt-1 text-[12px] text-[var(--iqc-text-muted)]">
-            Softly darkens busy photos so light invitation typography stands out.
+            Softly darkens busy photos or videos so light invitation typography stands out.
           </p>
+        </div>
+
+        {/* Background Zoom & Pan Controls (works seamlessly over photos, GIFs & videos) */}
+        <div className="space-y-2.5 border-t border-[var(--iqc-divider)] pt-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[14px] font-medium text-[var(--iqc-text)]">
+              Background zoom &amp; pan
+            </span>
+            {(design.styleConfig.bgZoom !== 100 ||
+              design.styleConfig.bgPanX !== 0 ||
+              design.styleConfig.bgPanY !== 0) && (
+              <button
+                type="button"
+                onClick={() => {
+                  onUpdateStyle('bgZoom', 100);
+                  onUpdateStyle('bgPanX', 0);
+                  onUpdateStyle('bgPanY', 0);
+                }}
+                className="inline-flex min-h-[32px] items-center gap-1 rounded-[8px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)] px-2.5 text-[12px] font-medium text-[var(--iqc-text-muted)] transition-colors hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)]"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Reset
+              </button>
+            )}
+          </div>
+
+          <div>
+            <div className="mb-1 flex items-center justify-between">
+              <label
+                htmlFor="bg-zoom-slider"
+                className="text-[13px] font-medium text-[var(--iqc-text-muted)]"
+              >
+                Zoom
+              </label>
+              <span className="tabular-nums text-[12px] font-medium text-[var(--iqc-accent-text)]">
+                {design.styleConfig.bgZoom}%
+              </span>
+            </div>
+            <input
+              id="bg-zoom-slider"
+              type="range"
+              min={100}
+              max={200}
+              step={2}
+              value={design.styleConfig.bgZoom}
+              onChange={(e) =>
+                onUpdateStyle('bgZoom', Number(e.target.value), { coalesce: true })
+              }
+              className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <div className="mb-1 flex items-center justify-between">
+                <label
+                  htmlFor="bg-pan-x-slider"
+                  className="text-[13px] font-medium text-[var(--iqc-text-muted)]"
+                >
+                  Pan X
+                </label>
+                <span className="tabular-nums text-[12px] font-medium text-[var(--iqc-accent-text)]">
+                  {design.styleConfig.bgPanX > 0
+                    ? `+${design.styleConfig.bgPanX}%`
+                    : `${design.styleConfig.bgPanX}%`}
+                </span>
+              </div>
+              <input
+                id="bg-pan-x-slider"
+                type="range"
+                min={-50}
+                max={50}
+                step={1}
+                value={design.styleConfig.bgPanX}
+                onChange={(e) =>
+                  onUpdateStyle('bgPanX', Number(e.target.value), { coalesce: true })
+                }
+                className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
+              />
+            </div>
+
+            <div>
+              <div className="mb-1 flex items-center justify-between">
+                <label
+                  htmlFor="bg-pan-y-slider"
+                  className="text-[13px] font-medium text-[var(--iqc-text-muted)]"
+                >
+                  Pan Y
+                </label>
+                <span className="tabular-nums text-[12px] font-medium text-[var(--iqc-accent-text)]">
+                  {design.styleConfig.bgPanY > 0
+                    ? `+${design.styleConfig.bgPanY}%`
+                    : `${design.styleConfig.bgPanY}%`}
+                </span>
+              </div>
+              <input
+                id="bg-pan-y-slider"
+                type="range"
+                min={-50}
+                max={50}
+                step={1}
+                value={design.styleConfig.bgPanY}
+                onChange={(e) =>
+                  onUpdateStyle('bgPanY', Number(e.target.value), { coalesce: true })
+                }
+                className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
+              />
+            </div>
+          </div>
         </div>
       </div>
     </div>
