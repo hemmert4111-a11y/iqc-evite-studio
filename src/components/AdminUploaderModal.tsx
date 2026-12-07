@@ -10,13 +10,19 @@ import {
   RefreshCw,
   ShieldCheck,
   Sparkles,
+  Star,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import type { User } from '@supabase/supabase-js';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
-import { FONT_STYLE_OPTIONS, TEMPLATE_CATEGORIES } from '../data/templates';
+import { FONT_STYLE_OPTIONS } from '../data/templates';
+import {
+  MAJOR_HOLIDAY_SUBCATEGORIES,
+  MINOR_HOLIDAY_SUBCATEGORIES,
+  STUDIO_MAIN_CATEGORIES,
+} from '../data/categories';
 import {
   CLASSIC_PICTURE_FRAMES,
   CUSTOM_FRAME_SHAPES,
@@ -31,6 +37,8 @@ import {
   listSavedSupabaseCustomFrames,
   publishTemplateUrl,
   saveAdminCustomFrame,
+  toggleCustomFrameFeatured,
+  toggleTemplateFeatured,
   uploadAdminTemplate,
 } from '../services/templateService';
 import type {
@@ -39,9 +47,10 @@ import type {
   EviteTemplate,
   FontStyle,
   FramePosition,
+  HolidaySubcategory,
   PictureFramePresetId,
   SavedCustomFrame,
-  TemplateCategory,
+  StudioMainCategory,
   TextLayoutPreset,
 } from '../types/evite';
 import { AiBackgroundGenerator } from './AiBackgroundGenerator';
@@ -84,7 +93,9 @@ export function AdminUploaderModal({
 
   // Upload form state
   const [name, setName] = useState('');
-  const [category, setCategory] = useState<TemplateCategory>('Holidays');
+  const [category, setCategory] = useState<StudioMainCategory>('Holidays');
+  const [subcategory, setSubcategory] = useState<HolidaySubcategory | ''>('Christmas');
+  const [isFeatured, setIsFeatured] = useState(false);
   const [defaultFontStyle, setDefaultFontStyle] = useState<FontStyle>('serif');
   const [defaultTextColor, setDefaultTextColor] = useState('#1B3B2B');
   const [defaultLayout, setDefaultLayout] = useState<TextLayoutPreset>('classic');
@@ -106,6 +117,12 @@ export function AdminUploaderModal({
   });
   const [rawCustomFrameFile, setRawCustomFrameFile] = useState<File | null>(null);
   const [customFrameName, setCustomFrameName] = useState<string>('');
+  const [customFrameCategory, setCustomFrameCategory] =
+    useState<StudioMainCategory>('Holidays');
+  const [customFrameSubcategory, setCustomFrameSubcategory] = useState<
+    HolidaySubcategory | ''
+  >('Christmas');
+  const [customFrameFeatured, setCustomFrameFeatured] = useState(false);
   const [autoRemoveWhiteBg, setAutoRemoveWhiteBg] = useState<boolean>(true);
   const [processedCustomFrame, setProcessedCustomFrame] =
     useState<ProcessedFrameImage | null>(null);
@@ -113,6 +130,7 @@ export function AdminUploaderModal({
   const [savedAdminFrames, setSavedAdminFrames] = useState<SavedCustomFrame[]>([]);
   const [selectedSavedFrameUrl, setSelectedSavedFrameUrl] = useState<string | null>(null);
   const [savingReusableFrame, setSavingReusableFrame] = useState(false);
+  const [featuringId, setFeaturingId] = useState<string | null>(null);
 
   const loadSavedFramesList = useCallback(async () => {
     const frames = await listSavedSupabaseCustomFrames();
@@ -165,7 +183,12 @@ export function AdminUploaderModal({
             res.fileExtension,
             res.contentType,
             nextShape,
-            frameMaskScale
+            frameMaskScale,
+            customFrameCategory,
+            customFrameCategory === 'Holidays' && customFrameSubcategory
+              ? customFrameSubcategory
+              : null,
+            customFrameFeatured
           );
           if (!cancelled) {
             setSavedAdminFrames((prev) => [
@@ -350,6 +373,9 @@ export function AdminUploaderModal({
           ? await publishTemplateUrl({
               name: name.trim(),
               category,
+              subcategory:
+                category === 'Holidays' && subcategory ? subcategory : null,
+              isFeatured,
               imageUrl: aiGeneratedUrl,
               defaultFontStyle,
               defaultTextColor,
@@ -359,6 +385,9 @@ export function AdminUploaderModal({
           : await uploadAdminTemplate({
               name: name.trim(),
               category,
+              subcategory:
+                category === 'Holidays' && subcategory ? subcategory : null,
+              isFeatured,
               defaultFontStyle,
               defaultTextColor,
               defaultLayout,
@@ -369,6 +398,7 @@ export function AdminUploaderModal({
       onTemplateUploaded(created);
       setUploadSuccess(`Published "${created.name}" to ${created.category}.`);
       setName('');
+      setIsFeatured(false);
       setFile(null);
       setAiGeneratedUrl(null);
       setFrameChoice('none');
@@ -655,16 +685,70 @@ export function AdminUploaderModal({
                 <select
                   id="admin-tpl-category"
                   value={category}
-                  onChange={(e) => setCategory(e.target.value as TemplateCategory)}
+                  onChange={(e) => {
+                    const next = e.target.value as StudioMainCategory;
+                    setCategory(next);
+                    if (next !== 'Holidays') setSubcategory('');
+                    else if (!subcategory) setSubcategory('Christmas');
+                  }}
                   className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3 py-2 text-[14px] text-[var(--iqc-text)]"
                 >
-                  {TEMPLATE_CATEGORIES.map((cat) => (
+                  {STUDIO_MAIN_CATEGORIES.map((cat) => (
                     <option key={cat} value={cat}>
                       {cat}
                     </option>
                   ))}
                 </select>
               </div>
+            </div>
+
+            {/* Conditional Holiday Sub-Category + Featured Spotlight Toggle */}
+            <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-2">
+              {category === 'Holidays' && (
+                <div>
+                  <label
+                    htmlFor="admin-tpl-subcategory"
+                    className="mb-1 block text-[12px] font-medium text-[var(--iqc-text-muted)]"
+                  >
+                    Holiday sub-category
+                  </label>
+                  <select
+                    id="admin-tpl-subcategory"
+                    value={subcategory}
+                    onChange={(e) =>
+                      setSubcategory(e.target.value as HolidaySubcategory | '')
+                    }
+                    className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-2.5 py-2 text-[13px] text-[var(--iqc-text)]"
+                  >
+                    <option value="">General Holiday</option>
+                    <optgroup label="Major Holidays">
+                      {MAJOR_HOLIDAY_SUBCATEGORIES.map((sub) => (
+                        <option key={sub} value={sub}>
+                          {sub}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Minor & Seasonal">
+                      {MINOR_HOLIDAY_SUBCATEGORIES.map((sub) => (
+                        <option key={sub} value={sub}>
+                          {sub}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </select>
+                </div>
+              )}
+
+              <label className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[10px] border border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] px-3 py-2 text-[12px] font-semibold text-[var(--iqc-text)] sm:self-end">
+                <input
+                  type="checkbox"
+                  checked={isFeatured}
+                  onChange={(e) => setIsFeatured(e.target.checked)}
+                  className="h-4 w-4 rounded accent-[var(--iqc-accent)]"
+                />
+                <Star className="h-3.5 w-3.5 shrink-0 fill-[#E5C567] text-[#E5C567]" />
+                <span>Set as Category Featured Spotlight</span>
+              </label>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -967,6 +1051,49 @@ export function AdminUploaderModal({
                             <span className="w-full truncate text-[10px] font-medium text-[var(--iqc-text)]">
                               {sf.name}
                             </span>
+                            <span className="w-full truncate text-[9px] text-[var(--iqc-text-muted)]">
+                              {sf.category || 'Custom'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={featuringId === sf.id}
+                            aria-label={
+                              sf.isFeatured
+                                ? `Unfeature saved frame ${sf.name}`
+                                : `Feature saved frame ${sf.name}`
+                            }
+                            title={
+                              sf.isFeatured
+                                ? 'Featured spotlight for this category'
+                                : 'Set as category featured spotlight'
+                            }
+                            onClick={async () => {
+                              setFeaturingId(sf.id);
+                              setUploadError(null);
+                              try {
+                                await toggleCustomFrameFeatured(sf, !sf.isFeatured);
+                                await loadSavedFramesList();
+                              } catch (err) {
+                                setUploadError(
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'Failed to toggle featured frame.'
+                                );
+                              } finally {
+                                setFeaturingId(null);
+                              }
+                            }}
+                            className={`mt-1 flex w-full items-center justify-center gap-0.5 rounded px-1 py-0.5 text-[10px] font-semibold transition-colors ${
+                              sf.isFeatured
+                                ? 'bg-[#C8A23A] text-[#0F1C2E]'
+                                : 'bg-[var(--iqc-surface)] text-[var(--iqc-text-muted)] hover:text-[#E5C567]'
+                            }`}
+                          >
+                            <Star
+                              className={`h-2.5 w-2.5 ${sf.isFeatured ? 'fill-[#0F1C2E]' : ''}`}
+                            />
+                            {sf.isFeatured ? 'Featured' : 'Feature'}
                           </button>
                           <button
                             type="button"
@@ -1025,6 +1152,83 @@ export function AdminUploaderModal({
                       className="min-h-[38px] w-full rounded-[8px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-2.5 py-1.5 text-[12px] text-[var(--iqc-text)]"
                     />
                   </div>
+
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="admin-custom-frame-category"
+                        className="mb-1 block text-[11px] font-medium text-[var(--iqc-text-muted)]"
+                      >
+                        Frame Category
+                      </label>
+                      <select
+                        id="admin-custom-frame-category"
+                        value={customFrameCategory}
+                        onChange={(e) => {
+                          const next = e.target.value as StudioMainCategory;
+                          setCustomFrameCategory(next);
+                          if (next !== 'Holidays') setCustomFrameSubcategory('');
+                          else if (!customFrameSubcategory)
+                            setCustomFrameSubcategory('Christmas');
+                        }}
+                        className="min-h-[38px] w-full rounded-[8px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-2 py-1 text-[12px] text-[var(--iqc-text)]"
+                      >
+                        {STUDIO_MAIN_CATEGORIES.map((cat) => (
+                          <option key={cat} value={cat}>
+                            {cat}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {customFrameCategory === 'Holidays' && (
+                      <div>
+                        <label
+                          htmlFor="admin-custom-frame-subcategory"
+                          className="mb-1 block text-[11px] font-medium text-[var(--iqc-text-muted)]"
+                        >
+                          Holiday Sub-Category
+                        </label>
+                        <select
+                          id="admin-custom-frame-subcategory"
+                          value={customFrameSubcategory}
+                          onChange={(e) =>
+                            setCustomFrameSubcategory(
+                              e.target.value as HolidaySubcategory | ''
+                            )
+                          }
+                          className="min-h-[38px] w-full rounded-[8px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-2 py-1 text-[12px] text-[var(--iqc-text)]"
+                        >
+                          <option value="">General Holiday</option>
+                          <optgroup label="Major Holidays">
+                            {MAJOR_HOLIDAY_SUBCATEGORIES.map((sub) => (
+                              <option key={sub} value={sub}>
+                                {sub}
+                              </option>
+                            ))}
+                          </optgroup>
+                          <optgroup label="Minor & Seasonal">
+                            {MINOR_HOLIDAY_SUBCATEGORIES.map((sub) => (
+                              <option key={sub} value={sub}>
+                                {sub}
+                              </option>
+                            ))}
+                          </optgroup>
+                        </select>
+                      </div>
+                    )}
+                  </div>
+
+                  <label className="flex cursor-pointer items-center gap-2 text-[12px] text-[var(--iqc-text)]">
+                    <input
+                      type="checkbox"
+                      checked={customFrameFeatured}
+                      onChange={(e) => setCustomFrameFeatured(e.target.checked)}
+                      className="h-4 w-4 rounded accent-[var(--iqc-accent)]"
+                    />
+                    <Star className="h-3.5 w-3.5 fill-[#E5C567] text-[#E5C567]" />
+                    <span>Set as Category Featured Spotlight (for Picture Frames)</span>
+                  </label>
 
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <label
@@ -1493,7 +1697,9 @@ export function AdminUploaderModal({
                             {tpl.name}
                           </div>
                           <div className="truncate text-[12px] text-[var(--iqc-accent-text)]">
-                            {tpl.category}
+                            {tpl.subcategory
+                              ? `${tpl.category} • ${tpl.subcategory}`
+                              : tpl.category}
                           </div>
                           <div
                             className="truncate font-mono text-[11px] text-[var(--iqc-text-muted)]"
@@ -1503,19 +1709,61 @@ export function AdminUploaderModal({
                           </div>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => void handleDeleteTemplate(tpl)}
-                          disabled={isDeleting}
-                          className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-[10px] border border-red-500/70 bg-red-600/90 px-3 py-2 text-[13px] font-semibold text-white transition-colors duration-150 hover:bg-red-700 disabled:opacity-60"
-                        >
-                          {isDeleting ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <Trash2 className="h-3.5 w-3.5" />
-                          )}
-                          {isDeleting ? 'Deleting...' : 'Delete'}
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={featuringId === tpl.id}
+                            onClick={async () => {
+                              setFeaturingId(tpl.id);
+                              setManageError(null);
+                              try {
+                                await toggleTemplateFeatured(tpl, !tpl.isFeatured);
+                                await loadPublishedList();
+                                setDeleteToast(
+                                  !tpl.isFeatured
+                                    ? `Spotlighted "${tpl.name}" for ${tpl.category}`
+                                    : `Removed spotlight from "${tpl.name}"`
+                                );
+                              } catch (err) {
+                                setManageError(
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'Failed to update featured status.'
+                                );
+                              } finally {
+                                setFeaturingId(null);
+                              }
+                            }}
+                            className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-1 rounded-[10px] border px-2.5 py-2 text-[12px] font-semibold transition-colors ${
+                              tpl.isFeatured
+                                ? 'border-[var(--iqc-accent)] bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                                : 'border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] text-[var(--iqc-accent-text)] hover:bg-[var(--iqc-accent)] hover:text-[var(--iqc-on-accent)]'
+                            } disabled:opacity-60`}
+                          >
+                            {featuringId === tpl.id ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Star
+                                className={`h-3.5 w-3.5 ${tpl.isFeatured ? 'fill-current' : ''}`}
+                              />
+                            )}
+                            {tpl.isFeatured ? 'Featured' : 'Feature'}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteTemplate(tpl)}
+                            disabled={isDeleting}
+                            className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-[10px] border border-red-500/70 bg-red-600/90 px-3 py-2 text-[12px] font-semibold text-white transition-colors duration-150 hover:bg-red-700 disabled:opacity-60"
+                          >
+                            {isDeleting ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Trash2 className="h-3.5 w-3.5" />
+                            )}
+                            {isDeleting ? '...' : 'Delete'}
+                          </button>
+                        </div>
                       </div>
                     </div>
                   );

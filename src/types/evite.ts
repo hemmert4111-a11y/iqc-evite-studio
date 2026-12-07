@@ -27,10 +27,16 @@ export type FontStyle =
 
 export type FontCategory = 'Serif' | 'Modern Sans' | 'Script' | 'Display';
 
+import type {
+  HolidaySubcategory,
+  StudioMainCategory,
+} from '../data/categories';
+
+export type { HolidaySubcategory, StudioMainCategory };
+
 export type TemplateCategory =
-  | 'Holidays'
+  | StudioMainCategory
   | 'Weddings & Bridal'
-  | 'Birthdays'
   | 'Baby Showers'
   | 'Dinner & Cocktail'
   | 'Minimalist';
@@ -109,6 +115,9 @@ export interface SavedCustomFrame {
   silhouetteMaskUrl?: string;
   defaultShape: CustomFramePhotoShape;
   photoMaskScale?: number;
+  category?: StudioMainCategory;
+  subcategory?: HolidaySubcategory | null;
+  isFeatured?: boolean;
   fromSupabase?: boolean;
 }
 
@@ -254,6 +263,8 @@ export interface EviteTemplate {
   id: string;
   name: string;
   category: TemplateCategory;
+  subcategory?: HolidaySubcategory | null;
+  isFeatured?: boolean;
   imageUrl: string;
   defaultTextColor: string;
   defaultFontStyle?: FontStyle;

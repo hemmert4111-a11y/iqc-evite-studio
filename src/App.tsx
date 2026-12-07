@@ -1079,7 +1079,8 @@ export default function App() {
 
   const handleCloseAdmin = () => {
     setIsAdminOpen(false);
-    // Sync any newly saved or deleted admin custom frames into the buyer Picture Frames gallery
+    // Sync any newly saved, deleted, or featured admin templates & custom frames
+    void fetchTemplatesWithFallback().then((list) => setRemoteTemplates(list));
     void listSavedSupabaseCustomFrames().then((frames) =>
       setRemoteCustomFrames(frames)
     );

@@ -1,13 +1,20 @@
 import { supabase } from '../lib/supabase';
-import { EVITE_TEMPLATES, TEMPLATE_CATEGORIES } from '../data/templates';
+import { EVITE_TEMPLATES } from '../data/templates';
+import {
+  inferHolidaySubcategory,
+  normalizeHolidaySubcategory,
+  normalizeStudioCategory,
+} from '../data/categories';
 import { detectMediaTypeFromUrl } from '../utils/mediaUtils';
 import type {
   CustomFramePhotoShape,
   EviteTemplate,
   FontStyle,
   FramePosition,
+  HolidaySubcategory,
   PictureFramePresetId,
   SavedCustomFrame,
+  StudioMainCategory,
   TemplateCategory,
   TextBackdropMode,
   TextLayoutPreset,
@@ -17,6 +24,8 @@ interface TemplateRow {
   id: string;
   name: string;
   category: string;
+  subcategory?: string | null;
+  is_featured?: boolean | null;
   image_url: string;
   default_font?: string | null;
   default_color?: string | null;
@@ -47,16 +56,16 @@ export interface PreAttachedFrameInput {
 export interface UploadTemplateInput extends PreAttachedFrameInput {
   name: string;
   category: TemplateCategory;
+  subcategory?: HolidaySubcategory | null;
+  isFeatured?: boolean;
   defaultTextColor: string;
   defaultFontStyle: FontStyle;
   defaultLayout: TextLayoutPreset;
   file: File;
 }
 
-function normalizeCategory(raw: string): TemplateCategory {
-  return TEMPLATE_CATEGORIES.includes(raw as TemplateCategory)
-    ? (raw as TemplateCategory)
-    : 'Minimalist';
+function normalizeCategory(raw: string): StudioMainCategory {
+  return normalizeStudioCategory(raw);
 }
 
 function normalizeBackdrop(raw?: string | null): TextBackdropMode {
@@ -147,11 +156,17 @@ function mapTemplateRow(row: TemplateRow): EviteTemplate {
   const defaultFont =
     ((row.default_font || row.default_font_style) as FontStyle) || 'serif';
   const layout = normalizeLayout(row.recommended_layout || row.default_layout);
+  const category = normalizeCategory(row.category);
+  const subcategory =
+    normalizeHolidaySubcategory(row.subcategory) ??
+    (category === 'Holidays' ? inferHolidaySubcategory(row.name, row.id) : null);
 
   return {
     id: row.id,
     name: row.name,
-    category: normalizeCategory(row.category),
+    category,
+    subcategory,
+    isFeatured: row.is_featured === true,
     imageUrl: row.image_url,
     defaultTextColor: defaultColor,
     defaultFontStyle: defaultFont,
@@ -316,20 +331,34 @@ export async function uploadAdminTemplate(
 
   const imageUrl = publicUrlData.publicUrl;
   const frameFields = await buildFrameInsertFields(input, input.name);
+  const normalizedCat = normalizeCategory(input.category);
+
+  if (input.isFeatured) {
+    await supabase
+      .from('templates')
+      .update({ is_featured: false })
+      .eq('category', normalizedCat);
+  }
+
+  const basePayload: Record<string, unknown> = {
+    name: input.name.trim(),
+    category: normalizedCat,
+    image_url: imageUrl,
+    default_font: input.defaultFontStyle,
+    default_color: input.defaultTextColor,
+    recommended_layout: input.defaultLayout,
+    ...frameFields,
+  };
+  if (input.subcategory) {
+    basePayload.subcategory = input.subcategory;
+  }
+  if (input.isFeatured) {
+    basePayload.is_featured = true;
+  }
 
   const { data: inserted, error: insertError } = await supabase
     .from('templates')
-    .insert([
-      {
-        name: input.name.trim(),
-        category: input.category,
-        image_url: imageUrl,
-        default_font: input.defaultFontStyle,
-        default_color: input.defaultTextColor,
-        recommended_layout: input.defaultLayout,
-        ...frameFields,
-      },
-    ])
+    .insert([basePayload])
     .select('*')
     .single<TemplateRow>();
 
@@ -344,6 +373,8 @@ export async function uploadAdminTemplate(
 export interface PublishTemplateUrlInput extends PreAttachedFrameInput {
   name: string;
   category: TemplateCategory;
+  subcategory?: HolidaySubcategory | null;
+  isFeatured?: boolean;
   imageUrl: string;
   defaultTextColor: string;
   defaultFontStyle: FontStyle;
@@ -364,20 +395,34 @@ export async function publishTemplateUrl(
   }
 
   const frameFields = await buildFrameInsertFields(input, input.name);
+  const normalizedCat = normalizeCategory(input.category);
+
+  if (input.isFeatured) {
+    await supabase
+      .from('templates')
+      .update({ is_featured: false })
+      .eq('category', normalizedCat);
+  }
+
+  const basePayload: Record<string, unknown> = {
+    name: input.name.trim(),
+    category: normalizedCat,
+    image_url: input.imageUrl,
+    default_font: input.defaultFontStyle,
+    default_color: input.defaultTextColor,
+    recommended_layout: input.defaultLayout,
+    ...frameFields,
+  };
+  if (input.subcategory) {
+    basePayload.subcategory = input.subcategory;
+  }
+  if (input.isFeatured) {
+    basePayload.is_featured = true;
+  }
 
   const { data: inserted, error } = await supabase
     .from('templates')
-    .insert([
-      {
-        name: input.name.trim(),
-        category: input.category,
-        image_url: input.imageUrl,
-        default_font: input.defaultFontStyle,
-        default_color: input.defaultTextColor,
-        recommended_layout: input.defaultLayout,
-        ...frameFields,
-      },
-    ])
+    .insert([basePayload])
     .select('*')
     .single<TemplateRow>();
 
@@ -387,6 +432,39 @@ export async function publishTemplateUrl(
   }
 
   return mapTemplateRow(inserted);
+}
+
+/**
+ * Toggles `is_featured` on a published template in `public.templates`,
+ * automatically un-featuring any previous featured template in the same category.
+ */
+export async function toggleTemplateFeatured(
+  template: EviteTemplate,
+  nextFeatured: boolean
+): Promise<void> {
+  if (!supabase) {
+    throw new Error('Supabase is not configured.');
+  }
+  const normalizedCat = normalizeCategory(template.category);
+
+  if (nextFeatured) {
+    const { error: clearErr } = await supabase
+      .from('templates')
+      .update({ is_featured: false })
+      .eq('category', normalizedCat);
+    if (clearErr) {
+      throw new Error(formatSupabaseError('Failed to clear previous featured template', clearErr));
+    }
+  }
+
+  const { error } = await supabase
+    .from('templates')
+    .update({ is_featured: nextFeatured })
+    .eq('id', template.id);
+
+  if (error) {
+    throw new Error(formatSupabaseError('Failed to update featured status', error));
+  }
 }
 
 /**
@@ -447,6 +525,9 @@ export function extractStorageFilePath(
 interface CustomFrameRow {
   id: string;
   name: string;
+  category?: string | null;
+  subcategory?: string | null;
+  is_featured?: boolean | null;
   frame_url: string;
   frame_shape?: string | null;
   frame_mask_scale?: number | null;
@@ -558,18 +639,27 @@ export async function listSavedSupabaseCustomFrames(): Promise<SavedCustomFrame[
       .order('created_at', { ascending: false });
 
     if (!error && data) {
-      return (data as CustomFrameRow[]).map((row) => ({
-        id: row.id,
-        name: row.name,
-        imageUrl: row.frame_url,
-        defaultShape: normalizeFrameShape(row.frame_shape) ?? 'circle',
-        photoMaskScale:
-          typeof row.frame_mask_scale === 'number' &&
-          Number.isFinite(row.frame_mask_scale)
-            ? Math.max(50, Math.min(100, row.frame_mask_scale))
-            : 82,
-        fromSupabase: true,
-      }));
+      return (data as CustomFrameRow[]).map((row) => {
+        const category = normalizeCategory(row.category || 'Custom');
+        const subcategory =
+          normalizeHolidaySubcategory(row.subcategory) ??
+          (category === 'Holidays' ? inferHolidaySubcategory(row.name, row.id) : null);
+        return {
+          id: row.id,
+          name: row.name,
+          imageUrl: row.frame_url,
+          defaultShape: normalizeFrameShape(row.frame_shape) ?? 'circle',
+          photoMaskScale:
+            typeof row.frame_mask_scale === 'number' &&
+            Number.isFinite(row.frame_mask_scale)
+              ? Math.max(50, Math.min(100, row.frame_mask_scale))
+              : 82,
+          category,
+          subcategory,
+          isFeatured: row.is_featured === true,
+          fromSupabase: true,
+        };
+      });
     }
 
     // Fallback to storage listing if public.custom_frames table is not yet created
@@ -623,7 +713,10 @@ export async function saveAdminCustomFrame(
   ext = 'png',
   contentType = 'image/png',
   defaultShape: CustomFramePhotoShape = 'circle',
-  photoMaskScale = 82
+  photoMaskScale = 82,
+  category: StudioMainCategory = 'Custom',
+  subcategory: HolidaySubcategory | null = null,
+  isFeatured = false
 ): Promise<SavedCustomFrame> {
   if (!supabase) {
     throw new Error('Supabase is not configured.');
@@ -631,17 +724,30 @@ export async function saveAdminCustomFrame(
 
   const cleanName = name.trim() || 'Custom Frame';
   const frameUrl = await uploadCustomFrameOverlay(blob, cleanName, ext, contentType);
+  const normalizedCat = normalizeCategory(category);
+
+  if (isFeatured) {
+    await supabase
+      .from('custom_frames')
+      .update({ is_featured: false })
+      .eq('category', normalizedCat);
+  }
+
+  const payload: Record<string, unknown> = {
+    name: cleanName,
+    category: normalizedCat,
+    frame_url: frameUrl,
+    frame_shape: defaultShape,
+    frame_mask_scale: photoMaskScale,
+    is_featured: isFeatured,
+  };
+  if (subcategory) {
+    payload.subcategory = subcategory;
+  }
 
   const { data: inserted, error: insertError } = await supabase
     .from('custom_frames')
-    .insert([
-      {
-        name: cleanName,
-        frame_url: frameUrl,
-        frame_shape: defaultShape,
-        frame_mask_scale: photoMaskScale,
-      },
-    ])
+    .insert([payload])
     .select('*')
     .single<CustomFrameRow>();
 
@@ -652,6 +758,9 @@ export async function saveAdminCustomFrame(
       imageUrl: inserted.frame_url,
       defaultShape: normalizeFrameShape(inserted.frame_shape) ?? defaultShape,
       photoMaskScale: inserted.frame_mask_scale ?? photoMaskScale,
+      category: normalizeCategory(inserted.category || normalizedCat),
+      subcategory: normalizeHolidaySubcategory(inserted.subcategory) ?? subcategory,
+      isFeatured: inserted.is_featured === true,
       fromSupabase: true,
     };
   }
@@ -670,8 +779,44 @@ export async function saveAdminCustomFrame(
     imageUrl: frameUrl,
     defaultShape,
     photoMaskScale,
+    category: normalizedCat,
+    subcategory,
+    isFeatured,
     fromSupabase: true,
   };
+}
+
+/**
+ * Toggles `is_featured` on a saved custom frame in `public.custom_frames`,
+ * automatically un-featuring any previous featured frame in the same category.
+ */
+export async function toggleCustomFrameFeatured(
+  frame: SavedCustomFrame,
+  nextFeatured: boolean
+): Promise<void> {
+  if (!supabase) {
+    throw new Error('Supabase is not configured.');
+  }
+  const normalizedCat = normalizeCategory(frame.category || 'Custom');
+
+  if (nextFeatured) {
+    const { error: clearErr } = await supabase
+      .from('custom_frames')
+      .update({ is_featured: false })
+      .eq('category', normalizedCat);
+    if (clearErr) {
+      throw new Error(formatSupabaseError('Failed to clear previous featured frame', clearErr));
+    }
+  }
+
+  const { error } = await supabase
+    .from('custom_frames')
+    .update({ is_featured: nextFeatured })
+    .eq('id', frame.id);
+
+  if (error) {
+    throw new Error(formatSupabaseError('Failed to update frame featured status', error));
+  }
 }
 
 /**

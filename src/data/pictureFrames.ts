@@ -1,6 +1,8 @@
 import type {
   CustomFramePhotoShape,
+  HolidaySubcategory,
   PictureFramePresetId,
+  StudioMainCategory,
 } from '../types/evite';
 
 export type PictureFrameGroup = 'classic' | 'event';
@@ -9,6 +11,8 @@ export type FrameCutoutShape = 'rectangle' | 'rounded' | 'circle' | 'arch' | 'he
 export interface PictureFrameDef {
   id: Exclude<PictureFramePresetId, 'custom' | 'holiday-wreath'>;
   group: PictureFrameGroup;
+  studioCategory: StudioMainCategory;
+  holidaySubcategory?: HolidaySubcategory | null;
   label: string;
   description: string;
   cutoutShape: FrameCutoutShape;
@@ -50,6 +54,7 @@ export const BUILTIN_PICTURE_FRAMES: PictureFrameDef[] = [
   {
     id: 'gold-ornate',
     group: 'classic',
+    studioCategory: 'Graduation',
     label: 'Gold Foil Ornate',
     description: 'Double metallic gold border with corner flourishes',
     cutoutShape: 'rectangle',
@@ -83,6 +88,7 @@ export const BUILTIN_PICTURE_FRAMES: PictureFrameDef[] = [
   {
     id: 'modern-circle',
     group: 'classic',
+    studioCategory: 'Custom',
     label: 'Modern Circle',
     description: 'Crisp circular mask with thin gold & white ring',
     cutoutShape: 'circle',
@@ -107,6 +113,7 @@ export const BUILTIN_PICTURE_FRAMES: PictureFrameDef[] = [
   {
     id: 'bridal-arch',
     group: 'classic',
+    studioCategory: 'Weddings',
     label: 'Bridal Arch',
     description: 'Trendy rounded arch cutout with thin gold rim',
     cutoutShape: 'arch',
@@ -130,6 +137,7 @@ export const BUILTIN_PICTURE_FRAMES: PictureFrameDef[] = [
   {
     id: 'classic-polaroid',
     group: 'classic',
+    studioCategory: 'Birthdays',
     label: 'Classic Polaroid',
     description: 'White instant-camera border with wider bottom margin',
     cutoutShape: 'rectangle',
@@ -147,6 +155,8 @@ export const BUILTIN_PICTURE_FRAMES: PictureFrameDef[] = [
   {
     id: 'romantic-heart',
     group: 'classic',
+    studioCategory: 'Holidays',
+    holidaySubcategory: "Valentine's Day",
     label: 'Romantic Heart',
     description: 'Heart-shaped photo mask with rose-gold trim',
     cutoutShape: 'heart',
@@ -173,6 +183,7 @@ export const BUILTIN_PICTURE_FRAMES: PictureFrameDef[] = [
   {
     id: 'vintage-scallop',
     group: 'classic',
+    studioCategory: 'Weddings',
     label: 'Vintage Scallop',
     description: 'Perforated postage-stamp & scalloped lace edge',
     cutoutShape: 'rounded',
@@ -191,6 +202,7 @@ export const BUILTIN_PICTURE_FRAMES: PictureFrameDef[] = [
   {
     id: 'editorial-double',
     group: 'classic',
+    studioCategory: 'Graduation',
     label: 'Editorial Double Rim',
     description: 'Sleek offset double-line rectangle frame',
     cutoutShape: 'rectangle',
@@ -207,6 +219,7 @@ export const BUILTIN_PICTURE_FRAMES: PictureFrameDef[] = [
   {
     id: 'art-deco-gold',
     group: 'classic',
+    studioCategory: 'Graduation',
     label: 'Art Deco Gold Geometric',
     description: '1920s stepped gold corner lines & fan accents',
     cutoutShape: 'rectangle',
@@ -242,6 +255,8 @@ export const BUILTIN_PICTURE_FRAMES: PictureFrameDef[] = [
   {
     id: 'christmas-pine',
     group: 'event',
+    studioCategory: 'Holidays',
+    holidaySubcategory: 'Christmas',
     label: 'Christmas Pine & Ornaments',
     description: 'Evergreen pine boughs, holly berries, gold baubles & ribbon bow',
     cutoutShape: 'circle',
@@ -282,6 +297,8 @@ export const BUILTIN_PICTURE_FRAMES: PictureFrameDef[] = [
   {
     id: 'nye-fireworks',
     group: 'event',
+    studioCategory: 'Holidays',
+    holidaySubcategory: "New Year's Eve",
     label: "New Year's Eve Fireworks",
     description: 'Champagne gold & silver starbursts with sleek arch border',
     cutoutShape: 'arch',
@@ -327,6 +344,7 @@ export const BUILTIN_PICTURE_FRAMES: PictureFrameDef[] = [
   {
     id: 'wedding-floral-arch',
     group: 'event',
+    studioCategory: 'Weddings',
     label: 'Luxury Wedding Floral Arch',
     description: 'Ivory roses, eucalyptus leaves & delicate gold wire arch',
     cutoutShape: 'arch',
@@ -374,6 +392,7 @@ export const BUILTIN_PICTURE_FRAMES: PictureFrameDef[] = [
   {
     id: 'baby-shower-clouds',
     group: 'event',
+    studioCategory: 'Baby Shower',
     label: 'Baby Shower Clouds & Stars',
     description: 'Soft pastel clouds, twinkling gold stars & gentle scalloped border',
     cutoutShape: 'rounded',
@@ -418,6 +437,7 @@ export const BUILTIN_PICTURE_FRAMES: PictureFrameDef[] = [
   {
     id: 'quinceanera-tiara',
     group: 'event',
+    studioCategory: 'Birthdays',
     label: 'Quinceañera Tiara & Blush Florals',
     description: 'Crystal & gold tiara crest with blush roses framing a royal arch',
     cutoutShape: 'arch',
@@ -459,6 +479,7 @@ export const BUILTIN_PICTURE_FRAMES: PictureFrameDef[] = [
   {
     id: 'birthday-balloons',
     group: 'event',
+    studioCategory: 'Birthdays',
     label: 'Birthday Balloons & Confetti',
     description: 'Festive metallic balloons & colorful confetti ribbons',
     cutoutShape: 'rounded',

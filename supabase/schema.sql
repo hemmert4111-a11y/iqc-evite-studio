@@ -49,7 +49,9 @@ create policy "Public can update draft evite fields"
 create table if not exists public.templates (
   id uuid primary key default gen_random_uuid(),
   name text not null,
-  category text not null default 'Minimalist',
+  category text not null default 'Custom',
+  subcategory text,
+  is_featured boolean not null default false,
   image_url text not null,
   default_font text not null default 'serif',
   default_color text not null default '#1B3B2B',
@@ -62,8 +64,10 @@ create table if not exists public.templates (
   created_at timestamptz not null default now()
 );
 
--- Safe migration if public.templates already exists without pre-attached frame columns
+-- Safe migration if public.templates already exists without pre-attached frame or spotlight columns
 alter table public.templates
+  add column if not exists subcategory text,
+  add column if not exists is_featured boolean not null default false,
   add column if not exists default_frame_id text,
   add column if not exists custom_frame_url text,
   add column if not exists frame_shape text,
@@ -85,6 +89,14 @@ create policy "Authenticated admin can insert templates"
   to authenticated
   with check (true);
 
+drop policy if exists "Authenticated admin can update templates" on public.templates;
+create policy "Authenticated admin can update templates"
+  on public.templates
+  for update
+  to authenticated
+  using (true)
+  with check (true);
+
 drop policy if exists "Authenticated admin can delete templates" on public.templates;
 create policy "Authenticated admin can delete templates"
   on public.templates
@@ -98,11 +110,19 @@ create policy "Authenticated admin can delete templates"
 create table if not exists public.custom_frames (
   id uuid primary key default gen_random_uuid(),
   name text not null,
+  category text not null default 'Custom',
+  subcategory text,
+  is_featured boolean not null default false,
   frame_url text not null,
   frame_shape text not null default 'circle',
   frame_mask_scale integer not null default 82,
   created_at timestamptz not null default now()
 );
+
+alter table public.custom_frames
+  add column if not exists category text not null default 'Custom',
+  add column if not exists subcategory text,
+  add column if not exists is_featured boolean not null default false;
 
 alter table public.custom_frames enable row level security;
 
@@ -117,6 +137,14 @@ create policy "Authenticated admin can insert custom_frames"
   on public.custom_frames
   for insert
   to authenticated
+  with check (true);
+
+drop policy if exists "Authenticated admin can update custom_frames" on public.custom_frames;
+create policy "Authenticated admin can update custom_frames"
+  on public.custom_frames
+  for update
+  to authenticated
+  using (true)
   with check (true);
 
 drop policy if exists "Authenticated admin can delete custom_frames" on public.custom_frames;

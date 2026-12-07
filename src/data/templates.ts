@@ -8,17 +8,30 @@ import type {
   TemplateCategory,
 } from '../types/evite';
 import { STARTER_TEMPLATES } from './starterTemplates';
+import {
+  inferHolidaySubcategory,
+  normalizeStudioCategory,
+  STUDIO_MAIN_CATEGORIES,
+} from './categories';
 
-export const TEMPLATE_CATEGORIES: TemplateCategory[] = [
-  'Holidays',
-  'Weddings & Bridal',
-  'Birthdays',
-  'Baby Showers',
-  'Dinner & Cocktail',
-  'Minimalist',
-];
+export const TEMPLATE_CATEGORIES: TemplateCategory[] = STUDIO_MAIN_CATEGORIES;
 
-export const EVITE_TEMPLATES: EviteTemplate[] = STARTER_TEMPLATES;
+export const EVITE_TEMPLATES: EviteTemplate[] = STARTER_TEMPLATES.map((tpl, idx) => {
+  const normalizedCat =
+    /graduation|diploma|class of/i.test(`${tpl.name} ${tpl.id}`) ||
+    (tpl.category === 'Dinner & Cocktail' && idx % 3 === 0)
+      ? 'Graduation'
+      : normalizeStudioCategory(tpl.category);
+
+  return {
+    ...tpl,
+    category: normalizedCat,
+    subcategory:
+      normalizedCat === 'Holidays'
+        ? tpl.subcategory ?? inferHolidaySubcategory(tpl.name, tpl.id)
+        : null,
+  };
+});
 
 /**
  * 18 Curated Google Fonts grouped cleanly by Serif, Modern Sans, Script, and Display
