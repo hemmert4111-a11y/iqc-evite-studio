@@ -24,6 +24,7 @@ import type {
   PictureFramePresetId,
   PlacedElement,
   PlacedPhotoFrame,
+  SavedCustomFrame,
   StudioStyleConfig,
   TextEffectMode,
 } from './types/evite';
@@ -167,6 +168,7 @@ export default function App() {
   );
   const [selectedElementUid, setSelectedElementUid] = useState<string | null>(null);
   const [selectedFrameUid, setSelectedFrameUid] = useState<string | null>(null);
+  const [savedCustomFrames, setSavedCustomFrames] = useState<SavedCustomFrame[]>([]);
   const [recentColors, setRecentColors] = useState<string[]>([]);
 
   const [isCheckingOut, setIsCheckingOut] = useState(false);
@@ -559,6 +561,7 @@ export default function App() {
     });
     setSelectedElementUid(null);
     setSelectedFrameUid(null);
+    setSavedCustomFrames([]);
     setCheckoutNotice(null);
     setDownloadError(null);
     setMotionReplayKey(0);
@@ -791,6 +794,15 @@ export default function App() {
       setSelectedElementUid(null);
       setActiveTab('colors');
     }
+  }, []);
+
+  const handleSaveCustomFrame = useCallback((frame: Omit<SavedCustomFrame, 'id'>) => {
+    const id = `cf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    setSavedCustomFrames((prev) => [{ ...frame, id }, ...prev]);
+  }, []);
+
+  const handleRemoveSavedCustomFrame = useCallback((id: string) => {
+    setSavedCustomFrames((prev) => prev.filter((f) => f.id !== id));
   }, []);
 
   const handleStripeCheckout = async () => {
@@ -1116,6 +1128,7 @@ export default function App() {
               templates={allTemplates}
               selectedElementUid={selectedElementUid}
               selectedFrameUid={selectedFrameUid}
+              savedCustomFrames={savedCustomFrames}
               recentColors={recentColors}
               onRecordRecentColor={handleRecordRecentColor}
               onUpdateField={handleUpdateField}
@@ -1133,6 +1146,8 @@ export default function App() {
               onMatchElementToTheme={handleMatchElementToTheme}
               onDeleteElement={handleDeleteElement}
               onAddPhotoFrame={handleAddPhotoFrame}
+              onSaveCustomFrame={handleSaveCustomFrame}
+              onRemoveSavedCustomFrame={handleRemoveSavedCustomFrame}
               onSelectPhotoFrame={setSelectedFrameUid}
               onUpdatePhotoFrame={handleUpdatePhotoFrame}
               onDeletePhotoFrame={handleDeletePhotoFrame}

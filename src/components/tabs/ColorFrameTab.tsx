@@ -5,6 +5,7 @@ import {
   RefreshCw,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import type {
   BorderFrameStyle,
@@ -13,6 +14,7 @@ import type {
   EviteDesign,
   PictureFramePresetId,
   PlacedPhotoFrame,
+  SavedCustomFrame,
   StudioStyleConfig,
 } from '../../types/evite';
 import { COLOR_THEME_PRESETS } from '../../data/templates';
@@ -32,6 +34,7 @@ interface ColorFrameTabProps {
   design: EviteDesign;
   recentColors: string[];
   selectedFrameUid: string | null;
+  savedCustomFrames: SavedCustomFrame[];
   onRecordRecentColor: (hex: string) => void;
   onUpdateStyle: <K extends keyof StudioStyleConfig>(
     key: K,
@@ -45,6 +48,8 @@ interface ColorFrameTabProps {
     customFrameUrl?: string,
     customShape?: CustomFramePhotoShape
   ) => void;
+  onSaveCustomFrame: (frame: Omit<SavedCustomFrame, 'id'>) => void;
+  onRemoveSavedCustomFrame: (id: string) => void;
   onSelectPhotoFrame: (uid: string | null) => void;
   onUpdatePhotoFrame: (
     uid: string,
@@ -74,11 +79,14 @@ export function ColorFrameTab({
   design,
   recentColors,
   selectedFrameUid,
+  savedCustomFrames,
   onRecordRecentColor,
   onUpdateStyle,
   onSyncAllTextColors,
   onApplyColorPreset,
   onAddPhotoFrame,
+  onSaveCustomFrame,
+  onRemoveSavedCustomFrame,
   onSelectPhotoFrame,
   onUpdatePhotoFrame,
   onDeletePhotoFrame,
@@ -99,15 +107,30 @@ export function ColorFrameTab({
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = '';
+    const cleanName =
+      file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() ||
+      'Custom Frame';
+    const appliedShape: CustomFramePhotoShape =
+      customShape === 'none' ? 'rounded' : customShape;
     try {
       const shouldRemoveWhite = !isSvgFrameFile(file) && autoRemoveWhiteBg;
       const processed = await processCustomFrameImage(file, shouldRemoveWhite);
-      onAddPhotoFrame('custom', processed.dataUrl, customShape);
+      onSaveCustomFrame({
+        name: cleanName,
+        imageUrl: processed.dataUrl,
+        defaultShape: appliedShape,
+      });
+      onAddPhotoFrame('custom', processed.dataUrl, appliedShape);
     } catch {
       const reader = new FileReader();
       reader.onload = () => {
         if (typeof reader.result === 'string') {
-          onAddPhotoFrame('custom', reader.result, customShape);
+          onSaveCustomFrame({
+            name: cleanName,
+            imageUrl: reader.result,
+            defaultShape: appliedShape,
+          });
+          onAddPhotoFrame('custom', reader.result, appliedShape);
         }
       };
       reader.readAsDataURL(file);
@@ -437,6 +460,54 @@ export function ColorFrameTab({
               })}
             </div>
           </div>
+
+          {/* My Custom Frames Saved Library Row */}
+          {savedCustomFrames.length > 0 && (
+            <div className="border-t border-[var(--iqc-divider)] pt-2.5">
+              <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--iqc-accent-text)]">
+                My Custom Frames ({savedCustomFrames.length})
+              </span>
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                {savedCustomFrames.map((cf) => (
+                  <div
+                    key={cf.id}
+                    className="group relative flex flex-col items-center rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] p-1.5 transition-colors hover:border-[var(--iqc-accent)]"
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onAddPhotoFrame('custom', cf.imageUrl, cf.defaultShape)
+                      }
+                      title={`Add ${cf.name} to canvas`}
+                      className="flex min-h-[68px] w-full flex-col items-center justify-center gap-1 text-center"
+                    >
+                      <div className="flex h-10 w-10 items-center justify-center">
+                        <img
+                          src={cf.imageUrl}
+                          alt={cf.name}
+                          crossOrigin="anonymous"
+                          className="max-h-full max-w-full object-contain"
+                          draggable={false}
+                        />
+                      </div>
+                      <span className="w-full truncate text-[10px] font-semibold text-[var(--iqc-text)]">
+                        {cf.name}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Remove saved custom frame ${cf.name}`}
+                      title="Remove saved custom frame"
+                      onClick={() => onRemoveSavedCustomFrame(cf.id)}
+                      className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--iqc-navy)]/85 text-[var(--iqc-cream)] transition-colors hover:bg-[var(--iqc-oxblood)]"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Active Framed Photo Inspector */}

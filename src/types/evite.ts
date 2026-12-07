@@ -95,6 +95,14 @@ export type PictureFramePresetId =
 
 export type CustomFramePhotoShape = 'none' | 'rectangle' | 'rounded' | 'circle' | 'arch';
 
+export interface SavedCustomFrame {
+  id: string;
+  name: string;
+  imageUrl: string;
+  defaultShape: CustomFramePhotoShape;
+  fromSupabase?: boolean;
+}
+
 export interface FramePosition {
   /** Center X percentage of canvas (0-100) */
   x: number;

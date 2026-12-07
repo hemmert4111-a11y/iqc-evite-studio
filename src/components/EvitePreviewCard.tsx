@@ -679,7 +679,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
               const baseH = def ? def.defaultHeight : 210;
               const inset = def
                 ? def.photoInset
-                : { top: 6, right: 6, bottom: 6, left: 6 };
+                : { top: 10, right: 10, bottom: 10, left: 10 };
               const borderRadius = def
                 ? def.photoBorderRadius
                 : getCustomFrameBorderRadius(frame.customShape);
@@ -695,14 +695,13 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                   onPointerMove={handleFramePointerMove}
                   onPointerUp={(e) => handleFramePointerUp(e, frame)}
                   onClick={(e) => e.stopPropagation()}
-                  className={`pointer-events-auto absolute touch-none cursor-grab active:cursor-grabbing ${
-                    def?.cardBgClass ?? ''
-                  }`}
+                  className="pointer-events-auto absolute touch-none cursor-grab border-0 bg-transparent shadow-none outline-none active:cursor-grabbing"
                   style={{
                     left: `${frame.x}%`,
                     top: `${frame.y}%`,
                     width: frame.widthPct ? `${frame.widthPct}%` : `${baseW}px`,
                     height: frame.heightPct ? `${frame.heightPct}%` : `${baseH}px`,
+                    background: 'transparent',
                     transform: `translate(-50%, -50%) scale(${frame.scale})`,
                     filter: isSelected
                       ? 'drop-shadow(0 0 8px rgba(200,162,58,0.9))'
@@ -723,14 +722,15 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                     </svg>
                   )}
 
-                  {/* Clipped Inner Photo Window */}
+                  {/* Clipped Inner Photo Window (100% transparent — no dark rectangular box) */}
                   <div
-                    className="absolute overflow-hidden bg-black/20"
+                    className="absolute overflow-hidden bg-transparent"
                     style={{
                       top: `${inset.top}%`,
                       right: `${inset.right}%`,
                       bottom: `${inset.bottom}%`,
                       left: `${inset.left}%`,
+                      background: 'transparent',
                       borderRadius,
                       clipPath: def?.svgClipPathD ? `url(#${clipId})` : undefined,
                       WebkitClipPath: def?.svgClipPathD ? `url(#${clipId})` : undefined,
@@ -749,9 +749,9 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                         }}
                       />
                     ) : !isExporting ? (
-                      <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-[#0F1C2E]/45 p-2 text-center text-[#FBF4E8]/90 backdrop-blur-[2px]">
-                        <ImagePlus className="h-5 w-5 text-[#E5C567]" />
-                        <span className="text-[10px] font-semibold leading-tight">
+                      <div className="flex h-full w-full items-center justify-center bg-transparent p-2">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[#E5C567]/50 bg-[#0F1C2E]/45 px-2.5 py-1 text-[10px] font-semibold leading-tight text-[#FBF4E8] backdrop-blur-[2px]">
+                          <ImagePlus className="h-3.5 w-3.5 shrink-0 text-[#E5C567]" />
                           Click to Insert Photo
                         </span>
                       </div>

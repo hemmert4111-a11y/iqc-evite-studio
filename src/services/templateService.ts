@@ -7,6 +7,7 @@ import type {
   FontStyle,
   FramePosition,
   PictureFramePresetId,
+  SavedCustomFrame,
   TemplateCategory,
   TextBackdropMode,
   TextLayoutPreset,
@@ -475,5 +476,84 @@ export async function deleteAdminTemplate(template: EviteTemplate): Promise<void
   if (deleteError) {
     console.error('[templateService] public.templates delete failed:', deleteError);
     throw new Error(formatSupabaseError('Database delete failed', deleteError));
+  }
+}
+
+/**
+ * Lists all reusable custom frame overlays saved in the `template-backgrounds`
+ * Supabase Storage bucket under `frames/`.
+ */
+export async function listSavedSupabaseCustomFrames(): Promise<SavedCustomFrame[]> {
+  if (!supabase) return [];
+
+  try {
+    const { data, error } = await supabase.storage
+      .from('template-backgrounds')
+      .list('frames', {
+        limit: 50,
+        sortBy: { column: 'created_at', order: 'desc' },
+      });
+
+    if (error || !data) return [];
+
+    return data
+      .filter((item) => item.name && !item.name.startsWith('.') && /\.(png|svg|webp)$/i.test(item.name))
+      .map((item) => {
+        const path = `frames/${item.name}`;
+        const { data: urlData } = supabase!.storage
+          .from('template-backgrounds')
+          .getPublicUrl(path);
+        const cleanLabel = item.name
+          .replace(/^\d+-/, '')
+          .replace(/\.[^.]+$/, '')
+          .replace(/[-_]+/g, ' ')
+          .trim();
+        return {
+          id: path,
+          name: cleanLabel || 'Custom Frame',
+          imageUrl: urlData.publicUrl,
+          defaultShape: 'rounded' as CustomFramePhotoShape,
+          fromSupabase: true,
+        };
+      });
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Uploads and saves a reusable transparent custom frame overlay into
+ * `template-backgrounds/frames/...` so it can be picked on any template.
+ */
+export async function saveAdminCustomFrame(
+  blob: Blob,
+  name: string,
+  ext = 'png',
+  contentType = 'image/png',
+  defaultShape: CustomFramePhotoShape = 'rounded'
+): Promise<SavedCustomFrame> {
+  const imageUrl = await uploadCustomFrameOverlay(blob, name, ext, contentType);
+  const path = extractStorageFilePath(imageUrl, 'template-backgrounds') || `frames/${Date.now()}`;
+  return {
+    id: path,
+    name: name.trim() || 'Custom Frame',
+    imageUrl,
+    defaultShape,
+    fromSupabase: true,
+  };
+}
+
+/**
+ * Deletes a saved custom frame overlay from `template-backgrounds/frames/...`.
+ */
+export async function deleteAdminCustomFrame(imageUrl: string): Promise<void> {
+  if (!supabase) return;
+  const path = extractStorageFilePath(imageUrl, 'template-backgrounds');
+  if (!path) return;
+  const { error } = await supabase.storage
+    .from('template-backgrounds')
+    .remove([path]);
+  if (error) {
+    throw new Error(`Failed to remove saved frame: ${error.message}`);
   }
 }

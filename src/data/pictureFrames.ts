@@ -133,7 +133,6 @@ export const BUILTIN_PICTURE_FRAMES: PictureFrameDef[] = [
     defaultHeight: 202,
     photoInset: { top: 6.5, right: 7, bottom: 22, left: 7 },
     photoBorderRadius: '1px',
-    cardBgClass: 'shadow-[0_12px_28px_-6px_rgba(0,0,0,0.42)]',
     viewBox: '0 0 200 240',
     svgOverlay: `
       <path d="M2 2 H198 V238 H2 Z M14 15.5 H186 V187 H14 Z" fill="#FCFBF7" fill-rule="evenodd"/>
@@ -177,7 +176,6 @@ export const BUILTIN_PICTURE_FRAMES: PictureFrameDef[] = [
     defaultHeight: 204,
     photoInset: { top: 9, right: 10, bottom: 9, left: 10 },
     photoBorderRadius: '10px',
-    cardBgClass: 'shadow-[0_10px_24px_-8px_rgba(0,0,0,0.38)]',
     viewBox: '0 0 200 240',
     svgOverlay: `
       <path d="M4 4 H196 V236 H4 Z M18 19 H182 V221 H18 Z" fill="#FAF3E3" fill-rule="evenodd"/>

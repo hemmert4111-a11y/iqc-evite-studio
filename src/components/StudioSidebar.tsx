@@ -7,6 +7,7 @@ import type {
   PictureFramePresetId,
   PlacedElement,
   PlacedPhotoFrame,
+  SavedCustomFrame,
   StudioStyleConfig,
 } from '../types/evite';
 import { TemplatesTab } from './tabs/TemplatesTab';
@@ -29,6 +30,7 @@ interface StudioSidebarProps {
   templates: EviteTemplate[];
   selectedElementUid: string | null;
   selectedFrameUid: string | null;
+  savedCustomFrames: SavedCustomFrame[];
   recentColors: string[];
   onRecordRecentColor: (hex: string) => void;
   onUpdateField: <K extends keyof EviteDesign>(
@@ -62,6 +64,8 @@ interface StudioSidebarProps {
     customFrameUrl?: string,
     customShape?: CustomFramePhotoShape
   ) => void;
+  onSaveCustomFrame: (frame: Omit<SavedCustomFrame, 'id'>) => void;
+  onRemoveSavedCustomFrame: (id: string) => void;
   onSelectPhotoFrame: (uid: string | null) => void;
   onUpdatePhotoFrame: (
     uid: string,
@@ -91,6 +95,7 @@ export function StudioSidebar({
   templates,
   selectedElementUid,
   selectedFrameUid,
+  savedCustomFrames,
   recentColors,
   onRecordRecentColor,
   onUpdateField,
@@ -108,6 +113,8 @@ export function StudioSidebar({
   onMatchElementToTheme,
   onDeleteElement,
   onAddPhotoFrame,
+  onSaveCustomFrame,
+  onRemoveSavedCustomFrame,
   onSelectPhotoFrame,
   onUpdatePhotoFrame,
   onDeletePhotoFrame,
@@ -197,11 +204,14 @@ export function StudioSidebar({
             design={design}
             recentColors={recentColors}
             selectedFrameUid={selectedFrameUid}
+            savedCustomFrames={savedCustomFrames}
             onRecordRecentColor={onRecordRecentColor}
             onUpdateStyle={onUpdateStyle}
             onSyncAllTextColors={onSyncAllTextColors}
             onApplyColorPreset={onApplyColorPreset}
             onAddPhotoFrame={onAddPhotoFrame}
+            onSaveCustomFrame={onSaveCustomFrame}
+            onRemoveSavedCustomFrame={onRemoveSavedCustomFrame}
             onSelectPhotoFrame={onSelectPhotoFrame}
             onUpdatePhotoFrame={onUpdatePhotoFrame}
             onDeletePhotoFrame={onDeletePhotoFrame}
