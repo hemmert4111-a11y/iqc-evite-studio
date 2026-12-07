@@ -1,12 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   CheckCircle2,
+  Film,
   ImagePlus,
   Loader2,
   Lock,
   LogOut,
+  RefreshCw,
   ShieldCheck,
   Sparkles,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
@@ -14,6 +17,8 @@ import type { User } from '@supabase/supabase-js';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { FONT_STYLE_OPTIONS, TEMPLATE_CATEGORIES } from '../data/templates';
 import {
+  deleteAdminTemplate,
+  fetchPublishedTemplates,
   publishTemplateUrl,
   uploadAdminTemplate,
 } from '../services/templateService';
@@ -25,18 +30,23 @@ import type {
   TextLayoutPreset,
 } from '../types/evite';
 import { AiBackgroundGenerator } from './AiBackgroundGenerator';
-import { detectMediaTypeFromFile } from '../utils/mediaUtils';
+import {
+  detectMediaTypeFromFile,
+  detectMediaTypeFromUrl,
+} from '../utils/mediaUtils';
 
 interface AdminUploaderModalProps {
   isOpen: boolean;
   onClose: () => void;
   onTemplateUploaded: (template: EviteTemplate) => void;
+  onTemplateDeleted?: (templateId: string) => void;
 }
 
 export function AdminUploaderModal({
   isOpen,
   onClose,
   onTemplateUploaded,
+  onTemplateDeleted,
 }: AdminUploaderModalProps) {
   const [user, setUser] = useState<User | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
@@ -63,6 +73,39 @@ export function AdminUploaderModal({
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
+
+  // Published templates management state (authenticated /admin only)
+  const [publishedTemplates, setPublishedTemplates] = useState<EviteTemplate[]>([]);
+  const [loadingPublished, setLoadingPublished] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [manageError, setManageError] = useState<string | null>(null);
+  const [deleteToast, setDeleteToast] = useState<string | null>(null);
+
+  const loadPublishedList = useCallback(async () => {
+    setLoadingPublished(true);
+    setManageError(null);
+    try {
+      const list = await fetchPublishedTemplates();
+      setPublishedTemplates(list);
+    } catch (err) {
+      setManageError(
+        err instanceof Error ? err.message : 'Failed to load published templates.'
+      );
+    } finally {
+      setLoadingPublished(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen || !user) return;
+    void loadPublishedList();
+  }, [isOpen, user, loadPublishedList]);
+
+  useEffect(() => {
+    if (!deleteToast) return;
+    const timer = window.setTimeout(() => setDeleteToast(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [deleteToast]);
 
   useEffect(() => {
     if (!isOpen || !supabase) {
@@ -175,12 +218,34 @@ export function AdminUploaderModal({
       setName('');
       setFile(null);
       setAiGeneratedUrl(null);
+      void loadPublishedList();
     } catch (err) {
       setUploadError(
         err instanceof Error ? err.message : 'Failed to publish template.'
       );
     } finally {
       setUploading(false);
+    }
+  };
+
+  const handleDeleteTemplate = async (template: EviteTemplate) => {
+    const confirmed = window.confirm('Delete this template permanently?');
+    if (!confirmed) return;
+
+    setDeletingId(template.id);
+    setManageError(null);
+    try {
+      await deleteAdminTemplate(template);
+      setPublishedTemplates((prev) => prev.filter((t) => t.id !== template.id));
+      onTemplateDeleted?.(template.id);
+      setDeleteToast('Template deleted');
+      void loadPublishedList();
+    } catch (err) {
+      setManageError(
+        err instanceof Error ? err.message : 'Failed to delete template.'
+      );
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -191,7 +256,7 @@ export function AdminUploaderModal({
       aria-labelledby="admin-uploader-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
     >
-      <div className="relative max-h-[92vh] w-full max-w-[540px] overflow-y-auto rounded-[24px] border border-[var(--iqc-border)] bg-[var(--iqc-surface)] p-5 shadow-[var(--iqc-shadow-panel)] sm:p-6">
+      <div className="relative max-h-[92vh] w-full max-w-[680px] overflow-y-auto rounded-[24px] border border-[var(--iqc-border)] bg-[var(--iqc-surface)] p-5 shadow-[var(--iqc-shadow-panel)] sm:p-6">
         {/* Header */}
         <div className="mb-5 flex items-start justify-between gap-3 border-b border-[var(--iqc-divider)] pb-4">
           <div className="flex items-center gap-2.5">
@@ -300,7 +365,8 @@ export function AdminUploaderModal({
             </button>
           </form>
         ) : (
-          /* Authenticated Template Upload Form */
+          /* Authenticated Template Upload Form + Manage Published Templates */
+          <>
           <form onSubmit={handleUploadSubmit} className="space-y-4">
             <div className="flex items-center justify-between rounded-[12px] border border-[var(--iqc-teal-border)] bg-[var(--iqc-teal-bg)] px-3.5 py-2 text-[13px] text-[var(--iqc-teal-text)]">
               <span className="truncate">Signed in as {user.email}</span>
@@ -594,6 +660,143 @@ export function AdminUploaderModal({
                   : 'Publish Template to Studio'}
             </button>
           </form>
+
+          {/* Manage & Delete Published Templates Section (Authenticated /admin only) */}
+          <section
+            aria-labelledby="admin-manage-templates-heading"
+            className="mt-6 space-y-3 border-t border-[var(--iqc-divider)] pt-5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3
+                  id="admin-manage-templates-heading"
+                  className="font-iqc-display text-[18px] font-semibold text-[var(--iqc-text)]"
+                >
+                  Published Templates ({publishedTemplates.length})
+                </h3>
+                <p className="text-[12px] text-[var(--iqc-text-muted)]">
+                  Manage templates stored in <code>public.templates</code> &amp;{' '}
+                  <code>template-backgrounds</code>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void loadPublishedList()}
+                disabled={loadingPublished}
+                aria-label="Refresh published templates"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)] px-3 text-[12px] font-medium text-[var(--iqc-text-muted)] transition-colors hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)] disabled:opacity-60"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${loadingPublished ? 'animate-spin' : ''}`}
+                />
+                Refresh
+              </button>
+            </div>
+
+            {deleteToast && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="flex items-center gap-2 rounded-[12px] border border-[var(--iqc-teal-border)] bg-[var(--iqc-teal-bg)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--iqc-teal-text)]"
+              >
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                {deleteToast}
+              </div>
+            )}
+
+            {manageError && (
+              <div
+                role="alert"
+                className="rounded-[12px] border border-[var(--iqc-oxblood-border)] bg-[var(--iqc-oxblood-bg)] px-3.5 py-2.5 text-[13px] text-[var(--iqc-oxblood-text)]"
+              >
+                {manageError}
+              </div>
+            )}
+
+            {loadingPublished && publishedTemplates.length === 0 ? (
+              <div className="flex items-center justify-center gap-2 py-8 text-[13px] text-[var(--iqc-text-muted)]">
+                <Loader2 className="h-4 w-4 animate-spin text-[var(--iqc-accent-text)]" />
+                Loading published templates...
+              </div>
+            ) : publishedTemplates.length === 0 ? (
+              <div className="rounded-[12px] border border-dashed border-[var(--iqc-border)] bg-[var(--iqc-input-bg)]/50 px-4 py-6 text-center text-[13px] text-[var(--iqc-text-muted)]">
+                No templates published to Supabase yet. Upload one above to see it here.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {publishedTemplates.map((tpl) => {
+                  const mediaType = detectMediaTypeFromUrl(tpl.imageUrl, tpl.mediaType);
+                  const isDeleting = deletingId === tpl.id;
+                  return (
+                    <div
+                      key={tpl.id}
+                      className="flex gap-3 rounded-[14px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)] p-2.5"
+                    >
+                      <div className="relative aspect-[5/7] w-20 shrink-0 overflow-hidden rounded-[8px] bg-[var(--iqc-surface-stage)]">
+                        {mediaType === 'video' ? (
+                          <video
+                            src={tpl.imageUrl}
+                            autoPlay
+                            loop
+                            muted
+                            playsInline
+                            crossOrigin="anonymous"
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <img
+                            src={tpl.imageUrl}
+                            alt={tpl.name}
+                            crossOrigin="anonymous"
+                            className="h-full w-full object-cover"
+                            draggable={false}
+                          />
+                        )}
+                        {mediaType !== 'image' && (
+                          <span className="absolute bottom-1 left-1 inline-flex items-center gap-0.5 rounded bg-black/75 px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-white">
+                            <Film className="h-2.5 w-2.5 text-[#F3D89B]" />
+                            {mediaType === 'video' ? 'Video' : 'GIF'}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex min-w-0 flex-1 flex-col justify-between gap-2">
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="truncate text-[14px] font-semibold text-[var(--iqc-text)]">
+                            {tpl.name}
+                          </div>
+                          <div className="truncate text-[12px] text-[var(--iqc-accent-text)]">
+                            {tpl.category}
+                          </div>
+                          <div
+                            className="truncate font-mono text-[11px] text-[var(--iqc-text-muted)]"
+                            title={tpl.id}
+                          >
+                            ID: {tpl.id}
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteTemplate(tpl)}
+                          disabled={isDeleting}
+                          className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-[10px] border border-red-500/70 bg-red-600/90 px-3 py-2 text-[13px] font-semibold text-white transition-colors duration-150 hover:bg-red-700 disabled:opacity-60"
+                        >
+                          {isDeleting ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-3.5 w-3.5" />
+                          )}
+                          {isDeleting ? 'Deleting...' : 'Delete'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+          </>
         )}
       </div>
     </div>

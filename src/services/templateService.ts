@@ -235,3 +235,93 @@ export async function publishTemplateUrl(
 
   return mapTemplateRow(inserted);
 }
+
+/**
+ * Fetches ONLY templates stored in Supabase `public.templates` (ordered newest-first)
+ * for the authenticated `/admin` management list.
+ */
+export async function fetchPublishedTemplates(): Promise<EviteTemplate[]> {
+  if (!supabase) return [];
+
+  const { data, error } = await supabase
+    .from('templates')
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    console.error('[templateService] Failed to load published templates:', error);
+    throw new Error(formatSupabaseError('Failed to load published templates', error));
+  }
+
+  return ((data ?? []) as TemplateRow[]).map(mapTemplateRow);
+}
+
+/**
+ * Extracts the bucket-relative storage path from a Supabase Storage URL
+ * (e.g. `.../storage/v1/object/public/template-backgrounds/holidays/123-card.png` -> `holidays/123-card.png`).
+ */
+export function extractStorageFilePath(
+  mediaUrl: string,
+  bucket = 'template-backgrounds'
+): string | null {
+  if (!mediaUrl) return null;
+  try {
+    const parsed = new URL(mediaUrl);
+    const markers = [
+      `/storage/v1/object/public/${bucket}/`,
+      `/storage/v1/object/authenticated/${bucket}/`,
+      `/storage/v1/object/sign/${bucket}/`,
+    ];
+    for (const marker of markers) {
+      const idx = parsed.pathname.indexOf(marker);
+      if (idx !== -1) {
+        const rawPath = parsed.pathname.slice(idx + marker.length);
+        const decoded = decodeURIComponent(rawPath).replace(/^\/+/, '');
+        return decoded || null;
+      }
+    }
+  } catch {
+    const marker = `/storage/v1/object/public/${bucket}/`;
+    const idx = mediaUrl.indexOf(marker);
+    if (idx !== -1) {
+      const clean = mediaUrl.slice(idx + marker.length).split(/[?#]/)[0];
+      return decodeURIComponent(clean).replace(/^\/+/, '') || null;
+    }
+  }
+  return null;
+}
+
+/**
+ * Permanently deletes a published template from both Supabase Storage
+ * (`template-backgrounds` bucket) and the `public.templates` table.
+ */
+export async function deleteAdminTemplate(template: EviteTemplate): Promise<void> {
+  if (!supabase) {
+    throw new Error(
+      'Supabase is not configured. Check VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.'
+    );
+  }
+
+  const filePath = extractStorageFilePath(template.imageUrl, 'template-backgrounds');
+  if (filePath) {
+    const { error: storageError } = await supabase.storage
+      .from('template-backgrounds')
+      .remove([filePath]);
+    if (storageError) {
+      console.warn(
+        '[templateService] Storage file removal warning (continuing DB delete):',
+        storageError.message
+      );
+    }
+  }
+
+  const { error: deleteError } = await supabase
+    .from('templates')
+    .delete()
+    .eq('id', template.id);
+
+  if (deleteError) {
+    console.error('[templateService] public.templates delete failed:', deleteError);
+    throw new Error(formatSupabaseError('Database delete failed', deleteError));
+  }
+}

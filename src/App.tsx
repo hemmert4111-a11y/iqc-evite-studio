@@ -823,6 +823,23 @@ export default function App() {
     void fetchTemplatesWithFallback().then((list) => setRemoteTemplates(list));
   };
 
+  const handleAdminTemplateDeleted = (deletedId: string) => {
+    setRemoteTemplates((prev) => {
+      const remaining = prev.filter((t) => t.id !== deletedId);
+      const nextList = remaining.length > 0 ? remaining : EVITE_TEMPLATES;
+      setDesign((curr) => {
+        if (curr.templateId !== deletedId) return curr;
+        const fallback = nextList[0] ?? EVITE_TEMPLATES[0];
+        return {
+          ...curr,
+          templateId: fallback.id,
+        };
+      });
+      return nextList;
+    });
+    void fetchTemplatesWithFallback().then((list) => setRemoteTemplates(list));
+  };
+
   if (view === 'landing') {
     return <LandingPage onEnterStudio={() => setView('studio')} />;
   }
@@ -1211,6 +1228,7 @@ export default function App() {
         isOpen={isAdminOpen}
         onClose={handleCloseAdmin}
         onTemplateUploaded={handleAdminTemplateUploaded}
+        onTemplateDeleted={handleAdminTemplateDeleted}
       />
     </div>
   );
