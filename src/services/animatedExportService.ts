@@ -133,6 +133,34 @@ function drawCoverWithTransform(
   ctx.restore();
 }
 
+function isExternalVideoUrl(url: string): boolean {
+  if (!url || url.startsWith('blob:') || url.startsWith('data:')) return false;
+  try {
+    const parsed = new URL(url, window.location.origin);
+    if (/\.supabase\.co$/i.test(parsed.hostname)) return true;
+    return parsed.origin !== window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
+function isSecurityError(err: unknown): boolean {
+  if (err instanceof DOMException && err.name === 'SecurityError') return true;
+  if (err instanceof Error && /SecurityError|tainted|cross-origin/i.test(err.message)) {
+    return true;
+  }
+  return false;
+}
+
+async function fetchVideoAsSameOriginBlobUrl(videoUrl: string): Promise<string> {
+  const res = await fetch(videoUrl, { mode: 'cors' });
+  if (!res.ok) {
+    throw new Error(`Could not fetch background video (${res.status}).`);
+  }
+  const blob = await res.blob();
+  return URL.createObjectURL(blob);
+}
+
 async function loadOffscreenVideo(url: string): Promise<CaptureableVideoElement> {
   return new Promise((resolve, reject) => {
     const video = document.createElement('video') as CaptureableVideoElement;
@@ -413,41 +441,97 @@ export async function exportAnimatedInvite(
   onOverlayCaptured?.();
   onProgress?.(10);
 
-  let offscreenVideo: CaptureableVideoElement | null = null;
+  const exportState: {
+    offscreenVideo: CaptureableVideoElement | null;
+    tempVideoBlobUrl: string | null;
+  } = {
+    offscreenVideo: null,
+    tempVideoBlobUrl: null,
+  };
   let audioTracks: MediaStreamTrack[] = [];
   let cleanupAudio: () => void = () => {};
   let gifFrames: DecodedGifFrame[] | null = null;
   let fallbackGifImg: HTMLImageElement | null = null;
   let loopDurationMs = MOTION_LOOP_DURATION_MS;
 
-  if (mediaType === 'video') {
-    offscreenVideo = await loadOffscreenVideo(backgroundUrl);
+  const disposeOffscreenVideo = () => {
+    if (exportState.offscreenVideo) {
+      exportState.offscreenVideo.pause();
+      exportState.offscreenVideo.src = '';
+      exportState.offscreenVideo.remove();
+      exportState.offscreenVideo = null;
+    }
+  };
+
+  const revokeTempBlob = () => {
+    if (exportState.tempVideoBlobUrl) {
+      URL.revokeObjectURL(exportState.tempVideoBlobUrl);
+      exportState.tempVideoBlobUrl = null;
+    }
+  };
+
+  const prepareOffscreenVideoForExport = async (
+    forceBlobFetch: boolean
+  ): Promise<void> => {
+    cleanupAudio();
+    audioTracks = [];
+    disposeOffscreenVideo();
+
+    let sourceUrl = backgroundUrl;
+    if (
+      (forceBlobFetch || isExternalVideoUrl(backgroundUrl)) &&
+      !backgroundUrl.startsWith('blob:') &&
+      !backgroundUrl.startsWith('data:')
+    ) {
+      if (!exportState.tempVideoBlobUrl) {
+        exportState.tempVideoBlobUrl = await fetchVideoAsSameOriginBlobUrl(backgroundUrl);
+      }
+      sourceUrl = exportState.tempVideoBlobUrl;
+    }
+
+    const loadedVideo = await loadOffscreenVideo(sourceUrl);
+    exportState.offscreenVideo = loadedVideo;
+
     const rawDurationSec =
-      Number.isFinite(offscreenVideo.duration) && offscreenVideo.duration > 0
-        ? offscreenVideo.duration
+      Number.isFinite(loadedVideo.duration) && loadedVideo.duration > 0
+        ? loadedVideo.duration
         : 5;
     loopDurationMs = Math.round(Math.min(rawDurationSec, 15) * 1000);
 
-    offscreenVideo.muted = false;
-    offscreenVideo.volume = 1;
+    loadedVideo.muted = false;
+    loadedVideo.volume = 1;
     try {
-      offscreenVideo.currentTime = 0;
+      loadedVideo.currentTime = 0;
     } catch {
       // Ignore if seek is not ready yet
     }
 
     try {
-      await offscreenVideo.play();
+      await loadedVideo.play();
     } catch {
       // If unmuted autoplay is blocked, fall back to muted playback so video still exports
-      offscreenVideo.muted = true;
-      await offscreenVideo.play();
+      loadedVideo.muted = true;
+      await loadedVideo.play();
     }
 
-    if (!offscreenVideo.muted) {
-      const extracted = await extractVideoAudioTracks(offscreenVideo);
+    if (!loadedVideo.muted) {
+      const extracted = await extractVideoAudioTracks(loadedVideo);
       audioTracks = extracted.audioTracks;
       cleanupAudio = extracted.cleanupAudio;
+    }
+  };
+
+  if (mediaType === 'video') {
+    try {
+      await prepareOffscreenVideoForExport(false);
+    } catch (err) {
+      if (isSecurityError(err) && !exportState.tempVideoBlobUrl) {
+        await prepareOffscreenVideoForExport(true);
+      } else {
+        disposeOffscreenVideo();
+        revokeTempBlob();
+        throw err;
+      }
     }
   } else if (mediaType === 'gif') {
     gifFrames = await tryDecodeGifFrames(backgroundUrl);
@@ -468,19 +552,15 @@ export async function exportAnimatedInvite(
   const ctx = recordCanvas.getContext('2d');
   if (!ctx) {
     cleanupAudio();
-    if (offscreenVideo) {
-      offscreenVideo.pause();
-      offscreenVideo.remove();
-    }
+    disposeOffscreenVideo();
+    revokeTempBlob();
     throw new Error('Could not initialize 2D canvas context for video export.');
   }
 
   if (typeof recordCanvas.captureStream !== 'function') {
     cleanupAudio();
-    if (offscreenVideo) {
-      offscreenVideo.pause();
-      offscreenVideo.remove();
-    }
+    disposeOffscreenVideo();
+    revokeTempBlob();
     throw new Error(
       'Canvas video capture is not supported in this browser. Please try Chrome, Safari, or Edge.'
     );
@@ -489,14 +569,14 @@ export async function exportAnimatedInvite(
   const drawFrame = (elapsedMs: number, progress: number) => {
     ctx.clearRect(0, 0, width, height);
 
-    if (mediaType === 'video' && offscreenVideo) {
+    if (mediaType === 'video' && exportState.offscreenVideo) {
       ctx.fillStyle = '#0F1C2E';
       ctx.fillRect(0, 0, width, height);
       drawCoverWithTransform(
         ctx,
-        offscreenVideo,
-        offscreenVideo.videoWidth || width,
-        offscreenVideo.videoHeight || height,
+        exportState.offscreenVideo,
+        exportState.offscreenVideo.videoWidth || width,
+        exportState.offscreenVideo.videoHeight || height,
         width,
         height,
         bgZoom,
@@ -549,10 +629,30 @@ export async function exportAnimatedInvite(
     }
   };
 
-  // Draw initial frame before starting MediaRecorder so frame 0 is never blank
-  drawFrame(0, 0);
+  // Draw initial frame and open canvas stream (retrying with a same-origin blob URL
+  // if any SecurityError is ever thrown on captureStream)
+  let canvasStream: MediaStream;
+  try {
+    drawFrame(0, 0);
+    canvasStream = recordCanvas.captureStream(30);
+  } catch (err) {
+    if (
+      mediaType === 'video' &&
+      isSecurityError(err) &&
+      !exportState.tempVideoBlobUrl &&
+      !backgroundUrl.startsWith('blob:')
+    ) {
+      await prepareOffscreenVideoForExport(true);
+      drawFrame(0, 0);
+      canvasStream = recordCanvas.captureStream(30);
+    } else {
+      cleanupAudio();
+      disposeOffscreenVideo();
+      revokeTempBlob();
+      throw err;
+    }
+  }
 
-  const canvasStream = recordCanvas.captureStream(30);
   const combinedTracks: MediaStreamTrack[] = [
     ...canvasStream.getVideoTracks(),
     ...audioTracks,
@@ -583,11 +683,8 @@ export async function exportAnimatedInvite(
   const cleanupMedia = () => {
     canvasStream.getTracks().forEach((track) => track.stop());
     cleanupAudio();
-    if (offscreenVideo) {
-      offscreenVideo.pause();
-      offscreenVideo.src = '';
-      offscreenVideo.remove();
-    }
+    disposeOffscreenVideo();
+    revokeTempBlob();
     // Ensure the live preview <video> element keeps playing smoothly in its normal loop
     const livePreviewVideo = cardElement.querySelector<HTMLVideoElement>(
       'video[data-evite-bg-video="true"]'

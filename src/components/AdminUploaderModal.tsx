@@ -589,6 +589,7 @@ export function AdminUploaderModal({
                   {previewUrl ? (
                     file && detectMediaTypeFromFile(file) === 'video' ? (
                       <video
+                        crossOrigin="anonymous"
                         src={previewUrl}
                         autoPlay
                         loop
@@ -735,12 +736,12 @@ export function AdminUploaderModal({
                       <div className="relative aspect-[5/7] w-20 shrink-0 overflow-hidden rounded-[8px] bg-[var(--iqc-surface-stage)]">
                         {mediaType === 'video' ? (
                           <video
+                            crossOrigin="anonymous"
                             src={tpl.imageUrl}
                             autoPlay
                             loop
                             muted
                             playsInline
-                            crossOrigin="anonymous"
                             className="h-full w-full object-cover"
                           />
                         ) : (

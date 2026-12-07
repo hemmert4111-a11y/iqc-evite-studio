@@ -140,12 +140,12 @@ export function TemplatesTab({
                     <div className="relative aspect-[5/7] w-full overflow-hidden rounded-[8px] bg-[var(--iqc-surface-stage)]">
                       {mediaType === 'video' ? (
                         <video
+                          crossOrigin="anonymous"
                           src={tpl.imageUrl}
                           autoPlay
                           loop
                           muted
                           playsInline
-                          crossOrigin="anonymous"
                           className="h-full w-full object-cover transition-transform duration-200 ease-out group-hover:scale-[1.03]"
                         />
                       ) : (
