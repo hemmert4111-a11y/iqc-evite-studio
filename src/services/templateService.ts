@@ -84,7 +84,13 @@ function formatSupabaseError(
 }
 
 function normalizeFrameShape(raw?: string | null): CustomFramePhotoShape | null {
-  if (raw === 'rectangle' || raw === 'rounded' || raw === 'circle' || raw === 'arch') {
+  if (
+    raw === 'none' ||
+    raw === 'rectangle' ||
+    raw === 'rounded' ||
+    raw === 'circle' ||
+    raw === 'arch'
+  ) {
     return raw;
   }
   return null;

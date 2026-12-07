@@ -350,14 +350,34 @@ export function ColorFrameTab({
             <span className="text-[12px] font-semibold text-[var(--iqc-text)]">
               Custom transparent frame overlay
             </span>
-            <button
-              type="button"
-              onClick={() => customFrameInputRef.current?.click()}
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-3 py-1.5 text-[12px] font-semibold text-[var(--iqc-text)] transition-colors hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-accent-text)]"
-            >
-              <Upload className="h-3.5 w-3.5 text-[var(--iqc-accent-text)]" />
-              Upload Custom Frame
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const customFrames = photoFrames.filter((f) => f.presetId === 'custom');
+                  for (const cf of customFrames) {
+                    onDeletePhotoFrame(cf.uid);
+                  }
+                  setCustomShape('none');
+                }}
+                aria-pressed={!photoFrames.some((f) => f.presetId === 'custom')}
+                className={`inline-flex min-h-[44px] items-center justify-center rounded-[10px] border px-3 py-1.5 text-[12px] font-semibold transition-colors ${
+                  !photoFrames.some((f) => f.presetId === 'custom')
+                    ? 'border-[var(--iqc-accent)] bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                    : 'border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] text-[var(--iqc-text-muted)] hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)]'
+                }`}
+              >
+                None
+              </button>
+              <button
+                type="button"
+                onClick={() => customFrameInputRef.current?.click()}
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-3 py-1.5 text-[12px] font-semibold text-[var(--iqc-text)] transition-colors hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-accent-text)]"
+              >
+                <Upload className="h-3.5 w-3.5 text-[var(--iqc-accent-text)]" />
+                Upload Custom Frame
+              </button>
+            </div>
             <input
               ref={customFrameInputRef}
               type="file"
@@ -385,7 +405,7 @@ export function ColorFrameTab({
             <div
               role="radiogroup"
               aria-label="Custom frame inner photo shape"
-              className="grid grid-cols-4 gap-1"
+              className="grid grid-cols-5 gap-1"
             >
               {CUSTOM_FRAME_SHAPES.map((shape) => {
                 const currentShape =

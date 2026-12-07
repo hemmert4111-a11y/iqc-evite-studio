@@ -93,7 +93,7 @@ export type PictureFramePresetId =
   | 'holiday-wreath'
   | 'custom';
 
-export type CustomFramePhotoShape = 'rectangle' | 'rounded' | 'circle' | 'arch';
+export type CustomFramePhotoShape = 'none' | 'rectangle' | 'rounded' | 'circle' | 'arch';
 
 export interface FramePosition {
   /** Center X percentage of canvas (0-100) */

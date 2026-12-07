@@ -34,6 +34,7 @@ export const CUSTOM_FRAME_SHAPES: {
   label: string;
   borderRadius: string;
 }[] = [
+  { id: 'none', label: 'None', borderRadius: '0px' },
   { id: 'rectangle', label: 'Rectangle', borderRadius: '0px' },
   { id: 'rounded', label: 'Rounded', borderRadius: '16px' },
   { id: 'circle', label: 'Circle', borderRadius: '9999px' },
