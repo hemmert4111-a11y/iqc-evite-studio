@@ -18,8 +18,9 @@ import type { User } from '@supabase/supabase-js';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { FONT_STYLE_OPTIONS, TEMPLATE_CATEGORIES } from '../data/templates';
 import {
-  BUILTIN_PICTURE_FRAMES,
+  CLASSIC_PICTURE_FRAMES,
   CUSTOM_FRAME_SHAPES,
+  EVENT_PICTURE_FRAMES,
   getCustomFrameBorderRadius,
   getPictureFrameDef,
 } from '../data/pictureFrames';
@@ -727,17 +728,35 @@ export function AdminUploaderModal({
                   <select
                     id="admin-frame-choice"
                     value={frameChoice}
-                    onChange={(e) =>
-                      setFrameChoice(e.target.value as 'none' | PictureFramePresetId)
-                    }
+                    onChange={(e) => {
+                      const next = e.target.value as 'none' | PictureFramePresetId;
+                      setFrameChoice(next);
+                      if (next !== 'none' && next !== 'custom') {
+                        const def = getPictureFrameDef(next);
+                        if (def) {
+                          const mappedShape: CustomFramePhotoShape =
+                            def.cutoutShape === 'heart' ? 'rounded' : def.cutoutShape;
+                          setFrameShape(mappedShape);
+                        }
+                      }
+                    }}
                     className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-2.5 py-2 text-[13px] text-[var(--iqc-text)]"
                   >
                     <option value="none">None</option>
-                    {BUILTIN_PICTURE_FRAMES.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {f.label}
-                      </option>
-                    ))}
+                    <optgroup label="Classic Frames (8)">
+                      {CLASSIC_PICTURE_FRAMES.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Event & Holiday Frames (6)">
+                      {EVENT_PICTURE_FRAMES.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.label}
+                        </option>
+                      ))}
+                    </optgroup>
                     <option value="custom">Upload Custom Frame Overlay (.png / .svg)</option>
                   </select>
                 </div>

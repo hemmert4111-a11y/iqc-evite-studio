@@ -81,9 +81,16 @@ export type PictureFramePresetId =
   | 'bridal-arch'
   | 'classic-polaroid'
   | 'romantic-heart'
-  | 'holiday-wreath'
   | 'vintage-scallop'
   | 'editorial-double'
+  | 'art-deco-gold'
+  | 'christmas-pine'
+  | 'nye-fireworks'
+  | 'wedding-floral-arch'
+  | 'baby-shower-clouds'
+  | 'quinceanera-tiara'
+  | 'birthday-balloons'
+  | 'holiday-wreath'
   | 'custom';
 
 export type CustomFramePhotoShape = 'rectangle' | 'rounded' | 'circle' | 'arch';

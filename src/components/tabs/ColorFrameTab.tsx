@@ -17,8 +17,9 @@ import type {
 } from '../../types/evite';
 import { COLOR_THEME_PRESETS } from '../../data/templates';
 import {
-  BUILTIN_PICTURE_FRAMES,
+  CLASSIC_PICTURE_FRAMES,
   CUSTOM_FRAME_SHAPES,
+  EVENT_PICTURE_FRAMES,
   getPictureFrameDef,
 } from '../../data/pictureFrames';
 import {
@@ -284,28 +285,63 @@ export function ColorFrameTab({
           </span>
         </div>
 
-        {/* 8 Built-In SVG/CSS Default Frames */}
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {BUILTIN_PICTURE_FRAMES.map((frame) => (
-            <button
-              key={frame.id}
-              type="button"
-              onClick={() => onAddPhotoFrame(frame.id)}
-              title={frame.description}
-              className="group flex min-h-[86px] flex-col items-center justify-center gap-1.5 rounded-[12px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] p-2 text-center transition-[border-color,background-color] duration-150 hover:border-[var(--iqc-accent)] hover:bg-[var(--iqc-surface-elevated)]"
-            >
-              <div className="flex h-11 w-10 items-center justify-center">
-                <svg
-                  viewBox={frame.viewBox}
-                  className="h-full w-full overflow-visible"
-                  dangerouslySetInnerHTML={{ __html: frame.svgOverlay }}
-                />
-              </div>
-              <span className="line-clamp-2 text-[11px] font-semibold leading-tight text-[var(--iqc-text)]">
-                {frame.label}
-              </span>
-            </button>
-          ))}
+        {/* 14 Built-In SVG/CSS Default Frames (8 Classic + 6 Event & Holiday) */}
+        <div className="space-y-3">
+          <div>
+            <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--iqc-text-muted)]">
+              Classic Frames ({CLASSIC_PICTURE_FRAMES.length})
+            </span>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {CLASSIC_PICTURE_FRAMES.map((frame) => (
+                <button
+                  key={frame.id}
+                  type="button"
+                  onClick={() => onAddPhotoFrame(frame.id)}
+                  title={frame.description}
+                  className="group flex min-h-[86px] flex-col items-center justify-center gap-1.5 rounded-[12px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] p-2 text-center transition-[border-color,background-color] duration-150 hover:border-[var(--iqc-accent)] hover:bg-[var(--iqc-surface-elevated)]"
+                >
+                  <div className="flex h-11 w-10 items-center justify-center">
+                    <svg
+                      viewBox={frame.viewBox}
+                      className="h-full w-full overflow-visible"
+                      dangerouslySetInnerHTML={{ __html: frame.svgOverlay }}
+                    />
+                  </div>
+                  <span className="line-clamp-2 text-[11px] font-semibold leading-tight text-[var(--iqc-text)]">
+                    {frame.label}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--iqc-text-muted)]">
+              Event &amp; Holiday Frames ({EVENT_PICTURE_FRAMES.length})
+            </span>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {EVENT_PICTURE_FRAMES.map((frame) => (
+                <button
+                  key={frame.id}
+                  type="button"
+                  onClick={() => onAddPhotoFrame(frame.id)}
+                  title={frame.description}
+                  className="group flex min-h-[88px] flex-col items-center justify-center gap-1.5 rounded-[12px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] p-2 text-center transition-[border-color,background-color] duration-150 hover:border-[var(--iqc-accent)] hover:bg-[var(--iqc-surface-elevated)]"
+                >
+                  <div className="flex h-11 w-10 items-center justify-center">
+                    <svg
+                      viewBox={frame.viewBox}
+                      className="h-full w-full overflow-visible"
+                      dangerouslySetInnerHTML={{ __html: frame.svgOverlay }}
+                    />
+                  </div>
+                  <span className="line-clamp-2 text-[11px] font-semibold leading-tight text-[var(--iqc-text)]">
+                    {frame.label}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
 
         {/* Upload Custom Frame (PNG/SVG) + Inner Photo Shape Selector */}
@@ -417,6 +453,47 @@ export function ColorFrameTab({
                 <Trash2 className="h-3.5 w-3.5" />
                 Remove
               </button>
+            </div>
+
+            {/* Swap Frame Style (keeps uploaded photo, zoom & pan intact) */}
+            <div>
+              <label
+                htmlFor="swap-frame-style"
+                className="mb-1 block text-[12px] font-medium text-[var(--iqc-text)]"
+              >
+                Swap Frame Style
+              </label>
+              <select
+                id="swap-frame-style"
+                value={
+                  activeFrame.presetId === 'holiday-wreath'
+                    ? 'christmas-pine'
+                    : activeFrame.presetId
+                }
+                onChange={(e) => {
+                  const nextId = e.target.value as PictureFramePresetId;
+                  onUpdatePhotoFrame(activeFrame.uid, { presetId: nextId });
+                }}
+                className="min-h-[40px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-2.5 py-1.5 text-[12px] font-medium text-[var(--iqc-text)]"
+              >
+                <optgroup label="Classic Frames">
+                  {CLASSIC_PICTURE_FRAMES.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.label}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Event & Holiday Frames">
+                  {EVENT_PICTURE_FRAMES.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.label}
+                    </option>
+                  ))}
+                </optgroup>
+                {activeFrame.customFrameUrl && (
+                  <option value="custom">Custom Uploaded Frame</option>
+                )}
+              </select>
             </div>
 
             {/* Upload Photo into Frame CTA */}

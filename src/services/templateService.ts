@@ -91,15 +91,22 @@ function normalizeFrameShape(raw?: string | null): CustomFramePhotoShape | null 
 }
 
 function normalizeFrameId(raw?: string | null): PictureFramePresetId | null {
+  if (raw === 'holiday-wreath') return 'christmas-pine';
   const valid: PictureFramePresetId[] = [
     'gold-ornate',
     'modern-circle',
     'bridal-arch',
     'classic-polaroid',
     'romantic-heart',
-    'holiday-wreath',
     'vintage-scallop',
     'editorial-double',
+    'art-deco-gold',
+    'christmas-pine',
+    'nye-fireworks',
+    'wedding-floral-arch',
+    'baby-shower-clouds',
+    'quinceanera-tiara',
+    'birthday-balloons',
     'custom',
   ];
   return valid.includes(raw as PictureFramePresetId)
