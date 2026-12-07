@@ -1,4 +1,5 @@
-import { forwardRef, useEffect, useRef } from 'react';
+import { forwardRef, useEffect, useRef, useState } from 'react';
+import { Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import type {
   BackdropCornerRadius,
   ElementFinish,
@@ -51,20 +52,137 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
     const headlineFont = getFontStyleOption(design.fontStyle);
     const bodyFont = getFontStyleOption(styleConfig.bodyFontStyle);
     const bgVideoRef = useRef<HTMLVideoElement>(null);
-    const bgMediaType = detectMediaTypeFromUrl(template.imageUrl, template.mediaType);
+    const isVideoBackground =
+      detectMediaTypeFromUrl(template.imageUrl, template.mediaType) === 'video';
 
-    // Ensure reliable muted inline autoplay on iOS Safari & Android Chrome
+    const [isVideoPlaying, setIsVideoPlaying] = useState(true);
+    const [isVideoMuted, setIsVideoMuted] = useState(false);
+    const [videoVolume, setVideoVolume] = useState(1);
+    const [videoCurrentTime, setVideoCurrentTime] = useState(0);
+    const [videoDuration, setVideoDuration] = useState(0);
+    const [controlsVisibleOnTap, setControlsVisibleOnTap] = useState(false);
+    const volumeRef = useRef(1);
+
+    // Mount playback + explicit hardware decoder teardown on switch/unmount
     useEffect(() => {
-      if (bgMediaType !== 'video') return;
-      const video = bgVideoRef.current;
-      if (!video) return;
-      video.muted = true;
-      video.defaultMuted = true;
-      video.playsInline = true;
-      void video.play().catch(() => {
-        // Ignore autoplay promise rejection if browser defers playback
-      });
-    }, [bgMediaType, template.imageUrl]);
+      if (!isVideoBackground || hideBackgroundForOverlayCapture) return;
+      const videoEl = bgVideoRef.current;
+      if (!videoEl) return;
+
+      let cancelled = false;
+      setVideoCurrentTime(0);
+      setVideoDuration(0);
+
+      videoEl.style.opacity = '1';
+      videoEl.style.display = 'block';
+      videoEl.playsInline = true;
+      videoEl.loop = true;
+      try {
+        videoEl.currentTime = 0;
+      } catch {
+        // Ignore if metadata has not loaded yet
+      }
+
+      const startPlayback = async () => {
+        try {
+          videoEl.muted = false;
+          videoEl.defaultMuted = false;
+          videoEl.volume = volumeRef.current;
+          await videoEl.play();
+          if (!cancelled) {
+            setIsVideoMuted(false);
+            setIsVideoPlaying(true);
+          }
+        } catch {
+          // Automatic muted fallback + "Tap to Unmute" pill when browser blocks unmuted autoplay
+          try {
+            videoEl.muted = true;
+            videoEl.defaultMuted = true;
+            await videoEl.play();
+            if (!cancelled) {
+              setIsVideoMuted(true);
+              setIsVideoPlaying(true);
+            }
+          } catch {
+            if (!cancelled) {
+              setIsVideoMuted(true);
+              setIsVideoPlaying(false);
+            }
+          }
+        }
+      };
+
+      void startPlayback();
+
+      return () => {
+        cancelled = true;
+        if (videoEl) {
+          videoEl.pause();
+          videoEl.removeAttribute('src');
+          videoEl.load();
+        }
+      };
+    }, [
+      isVideoBackground,
+      template.id,
+      template.imageUrl,
+      hideBackgroundForOverlayCapture,
+    ]);
+
+    const handleToggleVideoPlay = (e: React.MouseEvent) => {
+      e.stopPropagation();
+      const videoEl = bgVideoRef.current;
+      if (!videoEl) return;
+      if (videoEl.paused) {
+        void videoEl.play().then(() => setIsVideoPlaying(true)).catch(() => {});
+      } else {
+        videoEl.pause();
+        setIsVideoPlaying(false);
+      }
+    };
+
+    const handleToggleVideoMute = (e: React.MouseEvent) => {
+      e.stopPropagation();
+      const videoEl = bgVideoRef.current;
+      if (!videoEl) return;
+      const nextMuted = !isVideoMuted;
+      videoEl.muted = nextMuted;
+      videoEl.defaultMuted = nextMuted;
+      if (!nextMuted) {
+        const nextVol = volumeRef.current > 0 ? volumeRef.current : 1;
+        volumeRef.current = nextVol;
+        videoEl.volume = nextVol;
+        setVideoVolume(nextVol);
+        if (videoEl.paused) {
+          void videoEl.play().then(() => setIsVideoPlaying(true)).catch(() => {});
+        }
+      }
+      setIsVideoMuted(nextMuted);
+    };
+
+    const handleVideoVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+      e.stopPropagation();
+      const nextVol = Number(e.target.value);
+      volumeRef.current = nextVol;
+      setVideoVolume(nextVol);
+      const videoEl = bgVideoRef.current;
+      if (!videoEl) return;
+      videoEl.volume = nextVol;
+      const muted = nextVol === 0;
+      videoEl.muted = muted;
+      videoEl.defaultMuted = muted;
+      setIsVideoMuted(muted);
+    };
+
+    const handleVideoSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
+      e.stopPropagation();
+      const nextTime = Number(e.target.value);
+      setVideoCurrentTime(nextTime);
+      const videoEl = bgVideoRef.current;
+      if (videoEl) {
+        videoEl.currentTime = nextTime;
+      }
+    };
 
     const bgZoom = styleConfig.bgZoom ?? 100;
     const bgPanX = styleConfig.bgPanX ?? 0;
@@ -334,32 +452,48 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
       <div
         ref={ref}
         data-evite-canvas="true"
-        onClick={() => onSelectElement(null)}
+        onClick={() => {
+          onSelectElement(null);
+          if (isVideoBackground) {
+            setControlsVisibleOnTap((prev) => !prev);
+          }
+        }}
         onContextMenu={!design.isPaid ? (e) => e.preventDefault() : undefined}
-        className={`relative w-full overflow-hidden transition-[max-width] duration-200 ${aspectClass} ${
+        className={`group/card relative w-full overflow-hidden transition-[max-width] duration-200 ${aspectClass} ${
           hideBackgroundForOverlayCapture
             ? 'rounded-none bg-transparent shadow-none ring-0'
             : 'rounded-2xl bg-[#1F2937] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.45)] ring-1 ring-black/15'
         } ${!design.isPaid ? 'select-none' : ''}`}
       >
-        {/* Background Template Media (Image, Animated GIF, or Looping Muted Video) */}
+        {/* Background Template Media: strictly ONE active <video> OR <img> branch */}
         {!hideBackgroundForOverlayCapture &&
-          (bgMediaType === 'video' ? (
+          (isVideoBackground ? (
             <video
               ref={bgVideoRef}
-              key={template.imageUrl}
+              key={`${template.id}-${template.imageUrl}`}
               crossOrigin="anonymous"
               src={template.imageUrl}
               autoPlay
               loop
-              muted
               playsInline
+              onLoadedMetadata={(e) => {
+                const dur = e.currentTarget.duration;
+                if (Number.isFinite(dur) && dur > 0) {
+                  setVideoDuration(dur);
+                }
+              }}
+              onTimeUpdate={(e) => {
+                setVideoCurrentTime(e.currentTarget.currentTime);
+              }}
+              onPlay={() => setIsVideoPlaying(true)}
+              onPause={() => setIsVideoPlaying(false)}
               data-evite-bg-video="true"
-              className="absolute inset-0 h-full w-full object-cover"
+              className="absolute inset-0 block h-full w-full object-cover opacity-100"
               style={bgTransformStyle}
             />
           ) : (
             <img
+              key={`${template.id}-${template.imageUrl}`}
               src={template.imageUrl}
               alt={template.name}
               crossOrigin="anonymous"
@@ -955,6 +1089,80 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
               ))}
             </div>
           </div>
+        )}
+        {/* Tap to Unmute Pill + Hover/Tap Video Controls (z-30 above text, stickers & watermark) */}
+        {isVideoBackground && !isExporting && !hideBackgroundForOverlayCapture && (
+          <>
+            {isVideoMuted && (
+              <button
+                type="button"
+                onClick={handleToggleVideoMute}
+                aria-label="Tap to unmute video background"
+                className="absolute right-3 top-3 z-30 inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[#E5C567]/60 bg-[#0F1C2E]/85 px-3 py-1.5 text-[12px] font-semibold text-[#FBF4E8] shadow-md backdrop-blur-sm transition-colors hover:bg-[#0F1C2E]"
+              >
+                <VolumeX className="h-3.5 w-3.5 text-[#E5C567]" />
+                Tap to Unmute
+              </button>
+            )}
+
+            <div
+              onClick={(e) => e.stopPropagation()}
+              onPointerDown={(e) => e.stopPropagation()}
+              className={`absolute inset-x-3 bottom-3 z-30 flex items-center gap-2 rounded-xl border border-white/15 bg-[#0F1C2E]/85 px-2.5 py-2 text-white shadow-lg backdrop-blur-md transition-opacity duration-200 ${
+                controlsVisibleOnTap || !isVideoPlaying
+                  ? 'opacity-100'
+                  : 'opacity-0 group-hover/card:opacity-100 group-focus-within/card:opacity-100'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={handleToggleVideoPlay}
+                aria-label={isVideoPlaying ? 'Pause video' : 'Play video'}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-white transition-colors hover:bg-[#C8A23A] hover:text-[#0F1C2E]"
+              >
+                {isVideoPlaying ? (
+                  <Pause className="h-4 w-4" />
+                ) : (
+                  <Play className="h-4 w-4" />
+                )}
+              </button>
+
+              <input
+                type="range"
+                aria-label="Seek video timeline"
+                min={0}
+                max={videoDuration || 1}
+                step={0.05}
+                value={Math.min(videoCurrentTime, videoDuration || 1)}
+                onChange={handleVideoSeek}
+                className="h-1.5 min-w-0 flex-1 cursor-pointer accent-[#C8A23A]"
+              />
+
+              <button
+                type="button"
+                onClick={handleToggleVideoMute}
+                aria-label={isVideoMuted ? 'Unmute video' : 'Mute video'}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-white transition-colors hover:bg-[#C8A23A] hover:text-[#0F1C2E]"
+              >
+                {isVideoMuted ? (
+                  <VolumeX className="h-4 w-4 text-[#E5C567]" />
+                ) : (
+                  <Volume2 className="h-4 w-4" />
+                )}
+              </button>
+
+              <input
+                type="range"
+                aria-label="Video volume"
+                min={0}
+                max={1}
+                step={0.05}
+                value={isVideoMuted ? 0 : videoVolume}
+                onChange={handleVideoVolumeChange}
+                className="hidden h-1.5 w-14 shrink-0 cursor-pointer accent-[#C8A23A] sm:block"
+              />
+            </div>
+          </>
         )}
       </div>
     );

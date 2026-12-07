@@ -1,11 +1,16 @@
 export type BackgroundMediaType = 'image' | 'video' | 'gif';
 
-const VIDEO_EXT_RE = /\.(mp4|webm)$/i;
+const VIDEO_EXT_RE = /\.(mp4|webm|mov)$/i;
 const GIF_EXT_RE = /\.gif$/i;
 
 export function detectMediaTypeFromFile(file: File): BackgroundMediaType {
   const mime = (file.type || '').toLowerCase();
-  if (mime === 'video/mp4' || mime === 'video/webm' || VIDEO_EXT_RE.test(file.name)) {
+  if (
+    mime === 'video/mp4' ||
+    mime === 'video/webm' ||
+    mime === 'video/quicktime' ||
+    VIDEO_EXT_RE.test(file.name)
+  ) {
     return 'video';
   }
   if (mime === 'image/gif' || GIF_EXT_RE.test(file.name)) {
@@ -22,7 +27,7 @@ export function detectMediaTypeFromUrl(
   const trimmed = (url || '').trim();
   if (!trimmed) return 'image';
 
-  if (/^data:video\/(mp4|webm)/i.test(trimmed)) return 'video';
+  if (/^data:video\/(mp4|webm|quicktime)/i.test(trimmed)) return 'video';
   if (/^data:image\/gif/i.test(trimmed)) return 'gif';
 
   try {
