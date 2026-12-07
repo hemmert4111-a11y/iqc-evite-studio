@@ -24,6 +24,7 @@ interface TemplateRow {
   default_frame_id?: string | null;
   custom_frame_url?: string | null;
   frame_shape?: string | null;
+  frame_mask_scale?: number | null;
   frame_position?: FramePosition | null;
   // Legacy fallback fields if older rows exist
   default_font_style?: string | null;
@@ -39,6 +40,7 @@ export interface PreAttachedFrameInput {
   customFrameContentType?: string;
   customFrameUrl?: string | null;
   frameShape?: CustomFramePhotoShape | null;
+  frameMaskScale?: number | null;
   framePosition?: FramePosition | null;
 }
 
@@ -165,6 +167,11 @@ function mapTemplateRow(row: TemplateRow): EviteTemplate {
     defaultFrameId: normalizeFrameId(row.default_frame_id),
     customFrameUrl: row.custom_frame_url || null,
     frameShape: normalizeFrameShape(row.frame_shape),
+    frameMaskScale:
+      typeof row.frame_mask_scale === 'number' &&
+      Number.isFinite(row.frame_mask_scale)
+        ? Math.max(50, Math.min(100, row.frame_mask_scale))
+        : null,
     framePosition: normalizeFramePosition(row.frame_position),
     fromSupabase: true,
   };
@@ -261,8 +268,9 @@ async function buildFrameInsertFields(
   return {
     default_frame_id: input.defaultFrameId,
     custom_frame_url: resolvedCustomFrameUrl,
-    frame_shape: input.frameShape ?? 'rounded',
-    frame_position: input.framePosition ?? { x: 50, y: 36, width: 46, height: 40 },
+    frame_shape: input.frameShape ?? 'circle',
+    frame_mask_scale: input.frameMaskScale ?? 82,
+    frame_position: input.framePosition ?? { x: 50, y: 36, width: 48, height: 42 },
   };
 }
 

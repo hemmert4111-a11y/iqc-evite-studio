@@ -29,6 +29,7 @@ import {
   HEART_CLIP_PATH_D,
 } from '../data/pictureFrames';
 import { detectMediaTypeFromUrl } from '../utils/mediaUtils';
+import { computeSilhouetteMaskFromUrl } from '../utils/frameTransparency';
 import { MotionOverlayCanvas } from './MotionOverlayCanvas';
 
 interface EvitePreviewCardProps {
@@ -258,6 +259,40 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
       'pan-photo' | 'move-frame'
     >('pan-photo');
     const [isPanningPhoto, setIsPanningPhoto] = useState(false);
+    const [computedRemoteMasks, setComputedRemoteMasks] = useState<
+      Record<string, string>
+    >({});
+
+    // Lazily compute silhouette masks for remote Supabase custom_frame_url overlays
+    useEffect(() => {
+      const frames = styleConfig.photoFrames ?? [];
+      const missingUrls = frames
+        .filter(
+          (f) =>
+            f.presetId === 'custom' &&
+            f.customFrameUrl &&
+            !f.silhouetteMaskUrl &&
+            !computedRemoteMasks[f.customFrameUrl]
+        )
+        .map((f) => f.customFrameUrl!);
+
+      if (missingUrls.length === 0) return;
+      let cancelled = false;
+
+      for (const url of missingUrls) {
+        void computeSilhouetteMaskFromUrl(url).then((maskUrl) => {
+          if (!cancelled && maskUrl) {
+            setComputedRemoteMasks((prev) =>
+              prev[url] ? prev : { ...prev, [url]: maskUrl }
+            );
+          }
+        });
+      }
+
+      return () => {
+        cancelled = true;
+      };
+    }, [styleConfig.photoFrames, computedRemoteMasks]);
 
     const clickToUploadFrameUidRef = useRef<string | null>(null);
     const framePhotoUploadInputRef = useRef<HTMLInputElement>(null);
@@ -825,11 +860,14 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
               const clipId = `pf-clip-${frame.uid}`;
               const maskScalePct = Math.max(50, Math.min(100, frame.photoMaskScale ?? 82));
               const isCustomCircle = !def && frame.customShape === 'circle';
+              const resolvedSilhouetteMask =
+                frame.silhouetteMaskUrl ||
+                (frame.customFrameUrl ? computedRemoteMasks[frame.customFrameUrl] : undefined);
               const silhouetteMaskStyle: React.CSSProperties =
-                !def && frame.silhouetteMaskUrl
+                !def && resolvedSilhouetteMask
                   ? {
-                      maskImage: `url(${frame.silhouetteMaskUrl})`,
-                      WebkitMaskImage: `url(${frame.silhouetteMaskUrl})`,
+                      maskImage: `url(${resolvedSilhouetteMask})`,
+                      WebkitMaskImage: `url(${resolvedSilhouetteMask})`,
                       maskSize: 'contain',
                       WebkitMaskSize: 'contain',
                       maskRepeat: 'no-repeat',

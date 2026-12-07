@@ -269,6 +269,7 @@ export interface EviteTemplate {
   defaultFrameId?: PictureFramePresetId | null;
   customFrameUrl?: string | null;
   frameShape?: CustomFramePhotoShape | null;
+  frameMaskScale?: number | null;
   framePosition?: FramePosition | null;
   isCustom?: boolean;
   fromSupabase?: boolean;

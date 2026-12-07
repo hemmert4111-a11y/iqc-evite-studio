@@ -466,3 +466,58 @@ export async function processCustomFrameImage(
     detectedShape,
   };
 }
+
+const remoteMaskCache = new Map<string, string>();
+
+/**
+ * Computes and caches a solid silhouette alpha mask from a remote (Supabase)
+ * transparent PNG custom frame URL so published `/admin` custom frames get the
+ * exact same zero-bleed clipping guarantee as locally uploaded frames.
+ */
+export async function computeSilhouetteMaskFromUrl(
+  frameUrl: string
+): Promise<string | null> {
+  if (!frameUrl || /\.svg(\?|#|$)/i.test(frameUrl)) return null;
+  const cached = remoteMaskCache.get(frameUrl);
+  if (cached) return cached;
+
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.crossOrigin = 'anonymous';
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Failed to load frame URL for mask'));
+      el.src = frameUrl;
+    });
+
+    const maxDim = 640;
+    let width = img.naturalWidth || img.width || 400;
+    let height = img.naturalHeight || img.height || 400;
+    if (width > maxDim || height > maxDim) {
+      const ratio = Math.min(maxDim / width, maxDim / height);
+      width = Math.max(1, Math.round(width * ratio));
+      height = Math.max(1, Math.round(height * ratio));
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return null;
+
+    ctx.drawImage(img, 0, 0, width, height);
+    const { data } = ctx.getImageData(0, 0, width, height);
+    const { silhouetteMaskDataUrl } = buildSilhouetteMaskAndDetectShape(
+      data,
+      width,
+      height
+    );
+    if (silhouetteMaskDataUrl) {
+      remoteMaskCache.set(frameUrl, silhouetteMaskDataUrl);
+      return silhouetteMaskDataUrl;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}

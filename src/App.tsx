@@ -131,6 +131,7 @@ function buildTemplatePreAttachedFrames(tpl: EviteTemplate): PlacedPhotoFrame[] 
       presetId: tpl.defaultFrameId,
       ...(tpl.customFrameUrl ? { customFrameUrl: tpl.customFrameUrl } : {}),
       ...(tpl.frameShape ? { customShape: tpl.frameShape } : {}),
+      ...(tpl.frameMaskScale ? { photoMaskScale: tpl.frameMaskScale } : {}),
       x: tpl.framePosition?.x ?? 50,
       y: tpl.framePosition?.y ?? 36,
       ...(tpl.framePosition?.width ? { widthPct: tpl.framePosition.width } : {}),

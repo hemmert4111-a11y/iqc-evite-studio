@@ -57,6 +57,7 @@ create table if not exists public.templates (
   default_frame_id text,
   custom_frame_url text,
   frame_shape text,
+  frame_mask_scale integer default 82,
   frame_position jsonb,
   created_at timestamptz not null default now()
 );
@@ -66,6 +67,7 @@ alter table public.templates
   add column if not exists default_frame_id text,
   add column if not exists custom_frame_url text,
   add column if not exists frame_shape text,
+  add column if not exists frame_mask_scale integer default 82,
   add column if not exists frame_position jsonb;
 
 alter table public.templates enable row level security;

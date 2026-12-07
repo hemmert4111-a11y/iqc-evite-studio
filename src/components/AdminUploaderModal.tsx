@@ -96,7 +96,8 @@ export function AdminUploaderModal({
 
   // Pre-Attached Picture Frame state (optional)
   const [frameChoice, setFrameChoice] = useState<'none' | PictureFramePresetId>('none');
-  const [frameShape, setFrameShape] = useState<CustomFramePhotoShape>('rounded');
+  const [frameShape, setFrameShape] = useState<CustomFramePhotoShape>('circle');
+  const [frameMaskScale, setFrameMaskScale] = useState<number>(82);
   const [framePosition, setFramePosition] = useState<FramePosition>({
     x: 50,
     y: 36,
@@ -123,8 +124,15 @@ export function AdminUploaderModal({
     offsetX: number;
     offsetY: number;
   } | null>(null);
+  const frameResizeRef = useRef<{
+    stageRect: DOMRect;
+    startClientX: number;
+    startClientY: number;
+    startWidth: number;
+    startHeight: number;
+  } | null>(null);
 
-  // Re-process custom frame overlay whenever file or white-bg toggle changes
+  // Re-process custom frame overlay whenever file or auto-remove background toggle changes
   useEffect(() => {
     if (!rawCustomFrameFile) {
       setProcessedCustomFrame(null);
@@ -134,7 +142,12 @@ export function AdminUploaderModal({
     setProcessingFrame(true);
     void processCustomFrameImage(rawCustomFrameFile, autoRemoveWhiteBg)
       .then((res) => {
-        if (!cancelled) setProcessedCustomFrame(res);
+        if (!cancelled) {
+          setProcessedCustomFrame(res);
+          if (res.detectedShape) {
+            setFrameShape(res.detectedShape);
+          }
+        }
       })
       .catch(() => {
         if (!cancelled) setProcessedCustomFrame(null);
@@ -288,6 +301,7 @@ export function AdminUploaderModal({
             customFrameExt: processedCustomFrame?.fileExtension,
             customFrameContentType: processedCustomFrame?.contentType,
             frameShape,
+            frameMaskScale,
             framePosition,
           };
 
@@ -738,7 +752,7 @@ export function AdminUploaderModal({
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-3">
                 <div>
                   <label
                     htmlFor="admin-frame-choice"
@@ -769,9 +783,7 @@ export function AdminUploaderModal({
                       if (next !== 'none' && next !== 'custom') {
                         const def = getPictureFrameDef(next);
                         if (def) {
-                          const mappedShape: CustomFramePhotoShape =
-                            def.cutoutShape === 'heart' ? 'rounded' : def.cutoutShape;
-                          setFrameShape(mappedShape);
+                          setFrameShape(def.cutoutShape);
                         }
                       }
                     }}
@@ -801,32 +813,66 @@ export function AdminUploaderModal({
                         ))}
                       </optgroup>
                     )}
-                    <option value="custom">Upload New Custom Frame Overlay (.png / .svg)</option>
+                    <option value="custom">Upload Custom Frame (.png / .jpg / .webp / .svg)</option>
                   </select>
                 </div>
 
                 {frameChoice !== 'none' && (
-                  <div>
-                    <label
-                      htmlFor="admin-frame-shape"
-                      className="mb-1 block text-[12px] font-medium text-[var(--iqc-text-muted)]"
-                    >
-                      Inner photo cutout shape
-                    </label>
-                    <select
-                      id="admin-frame-shape"
-                      value={frameShape}
-                      onChange={(e) =>
-                        setFrameShape(e.target.value as CustomFramePhotoShape)
-                      }
-                      className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-2.5 py-2 text-[13px] text-[var(--iqc-text)]"
-                    >
-                      {CUSTOM_FRAME_SHAPES.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.label}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="space-y-2.5">
+                    <div>
+                      <span className="mb-1 block text-[12px] font-medium text-[var(--iqc-text-muted)]">
+                        Inner Photo Cutout Shape
+                      </span>
+                      <div
+                        role="radiogroup"
+                        aria-label="Admin inner photo cutout shape"
+                        className="grid grid-cols-3 gap-1.5 sm:grid-cols-6"
+                      >
+                        {CUSTOM_FRAME_SHAPES.map((s) => {
+                          const active = frameShape === s.id;
+                          return (
+                            <button
+                              key={s.id}
+                              type="button"
+                              role="radio"
+                              aria-checked={active}
+                              onClick={() => setFrameShape(s.id)}
+                              className={`min-h-[36px] rounded-[8px] border px-2 text-[11px] font-semibold transition-colors ${
+                                active
+                                  ? 'border-[var(--iqc-accent)] bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                                  : 'border-[var(--iqc-border)] bg-[var(--iqc-surface)] text-[var(--iqc-text-muted)] hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)]'
+                              }`}
+                            >
+                              {s.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="mb-1 flex items-center justify-between">
+                        <label
+                          htmlFor="admin-frame-mask-scale"
+                          className="text-[12px] font-medium text-[var(--iqc-text-muted)]"
+                        >
+                          Inner Photo Mask Scale
+                        </label>
+                        <span className="tabular-nums text-[12px] font-semibold text-[var(--iqc-accent-text)]">
+                          {frameMaskScale}%
+                        </span>
+                      </div>
+                      <input
+                        id="admin-frame-mask-scale"
+                        type="range"
+                        min={50}
+                        max={100}
+                        step={1}
+                        value={frameMaskScale}
+                        onChange={(e) => setFrameMaskScale(Number(e.target.value))}
+                        className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
+                      />
+                    </div>
                   </div>
                 )}
               </div>
@@ -915,7 +961,7 @@ export function AdminUploaderModal({
                       onChange={(e) => setAutoRemoveWhiteBg(e.target.checked)}
                       className="h-4 w-4 rounded accent-[var(--iqc-accent)]"
                     />
-                    <span>Auto-remove white background (make white transparent)</span>
+                    <span>Auto-remove solid background (make white/corner color transparent)</span>
                   </label>
 
                   {savedAdminFrames.length > 0 && (
@@ -1130,6 +1176,64 @@ export function AdminUploaderModal({
                                 draggable={false}
                               />
                             ) : null}
+
+                            {/* Direct Bottom-Right Corner Resize Handle */}
+                            <div
+                              role="slider"
+                              aria-label="Drag corner to resize frame"
+                              aria-valuemin={20}
+                              aria-valuemax={90}
+                              aria-valuenow={framePosition.width}
+                              tabIndex={0}
+                              onPointerDown={(e) => {
+                                e.stopPropagation();
+                                const stage = previewStageRef.current;
+                                if (!stage) return;
+                                frameResizeRef.current = {
+                                  stageRect: stage.getBoundingClientRect(),
+                                  startClientX: e.clientX,
+                                  startClientY: e.clientY,
+                                  startWidth: framePosition.width,
+                                  startHeight: framePosition.height,
+                                };
+                                e.currentTarget.setPointerCapture(e.pointerId);
+                              }}
+                              onPointerMove={(e) => {
+                                const resize = frameResizeRef.current;
+                                if (!resize) return;
+                                e.stopPropagation();
+                                const dxPct =
+                                  ((e.clientX - resize.startClientX) /
+                                    Math.max(1, resize.stageRect.width)) *
+                                  200;
+                                const dyPct =
+                                  ((e.clientY - resize.startClientY) /
+                                    Math.max(1, resize.stageRect.height)) *
+                                  200;
+                                setFramePosition((prev) => ({
+                                  ...prev,
+                                  width: Math.max(
+                                    20,
+                                    Math.min(90, Math.round(resize.startWidth + dxPct))
+                                  ),
+                                  height: Math.max(
+                                    20,
+                                    Math.min(90, Math.round(resize.startHeight + dyPct))
+                                  ),
+                                }));
+                              }}
+                              onPointerUp={(e) => {
+                                if (frameResizeRef.current) {
+                                  e.stopPropagation();
+                                  frameResizeRef.current = null;
+                                  if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                                    e.currentTarget.releasePointerCapture(e.pointerId);
+                                  }
+                                }
+                              }}
+                              title="Drag corner to resize"
+                              className="absolute -bottom-1.5 -right-1.5 z-10 h-4 w-4 cursor-nwse-resize rounded-full border-2 border-[#0F1C2E] bg-[#E5C567] shadow-md"
+                            />
                           </div>
                         );
                       })()}
