@@ -45,7 +45,10 @@ import {
   loadCheckoutDraft,
   saveCheckoutDraft,
 } from './services/eviteService';
-import { fetchTemplatesWithFallback } from './services/templateService';
+import {
+  fetchTemplatesWithFallback,
+  listSavedSupabaseCustomFrames,
+} from './services/templateService';
 import {
   EVITE_PRICE_DISPLAY,
   startStripeCheckout,
@@ -169,6 +172,7 @@ export default function App() {
   );
   const [selectedElementUid, setSelectedElementUid] = useState<string | null>(null);
   const [selectedFrameUid, setSelectedFrameUid] = useState<string | null>(null);
+  const [remoteCustomFrames, setRemoteCustomFrames] = useState<SavedCustomFrame[]>([]);
   const [savedCustomFrames, setSavedCustomFrames] = useState<SavedCustomFrame[]>([]);
   const [recentColors, setRecentColors] = useState<string[]>([]);
 
@@ -199,11 +203,14 @@ export default function App() {
     document.documentElement.dataset.iqcTheme = theme;
   }, [theme]);
 
-  // Fetch templates from Supabase `public.templates` with built-in fallback
+  // Fetch templates from Supabase `public.templates` & reusable frames from `public.custom_frames`
   useEffect(() => {
     let active = true;
     void fetchTemplatesWithFallback().then((list) => {
       if (active) setRemoteTemplates(list);
+    });
+    void listSavedSupabaseCustomFrames().then((frames) => {
+      if (active) setRemoteCustomFrames(frames);
     });
     return () => {
       active = false;
@@ -807,9 +814,135 @@ export default function App() {
     setSavedCustomFrames((prev) => [{ ...frame, id }, ...prev]);
   }, []);
 
+  const allSavedCustomFrames = useMemo(() => {
+    const seen = new Set<string>();
+    const merged: SavedCustomFrame[] = [];
+    for (const f of [...savedCustomFrames, ...remoteCustomFrames]) {
+      if (!seen.has(f.imageUrl)) {
+        seen.add(f.imageUrl);
+        merged.push(f);
+      }
+    }
+    return merged;
+  }, [savedCustomFrames, remoteCustomFrames]);
+
   const handleRemoveSavedCustomFrame = useCallback((id: string) => {
     setSavedCustomFrames((prev) => prev.filter((f) => f.id !== id));
   }, []);
+
+  /**
+   * Smart frame switcher for the Picture Frames gallery panel:
+   * - Clicking "No Frame" removes active frames cleanly.
+   * - Clicking any built-in or custom frame swaps the active frame in-place while
+   *   preserving any already-inserted buyer photo, zoom (0.25x-3.00x), and pan position.
+   */
+  const handleSelectGalleryFrame = useCallback(
+    (
+      selection:
+        | { kind: 'none' }
+        | {
+            kind: 'frame';
+            presetId: PictureFramePresetId;
+            customFrameUrl?: string;
+            customShape?: CustomFramePhotoShape;
+            silhouetteMaskUrl?: string;
+            photoMaskScale?: number;
+          }
+    ) => {
+      if (selection.kind === 'none') {
+        setDesign((prev) => ({
+          ...prev,
+          styleConfig: {
+            ...prev.styleConfig,
+            photoFrames: [],
+          },
+        }));
+        setSelectedFrameUid(null);
+        return;
+      }
+
+      let nextSelectedUid = '';
+      setDesign((prev) => {
+        const existing = prev.styleConfig.photoFrames ?? [];
+        const targetIndex =
+          selectedFrameUid !== null
+            ? existing.findIndex((f) => f.uid === selectedFrameUid)
+            : existing.length - 1;
+
+        if (targetIndex >= 0 && existing[targetIndex]) {
+          const current = existing[targetIndex];
+          nextSelectedUid = current.uid;
+          const updated: PlacedPhotoFrame = {
+            ...current,
+            presetId: selection.presetId,
+            customFrameUrl:
+              selection.presetId === 'custom' ? selection.customFrameUrl : undefined,
+            silhouetteMaskUrl:
+              selection.presetId === 'custom'
+                ? selection.silhouetteMaskUrl
+                : undefined,
+            customShape:
+              selection.presetId === 'custom'
+                ? selection.customShape ?? current.customShape ?? 'circle'
+                : undefined,
+            photoMaskScale:
+              selection.presetId === 'custom'
+                ? selection.photoMaskScale ?? current.photoMaskScale ?? 82
+                : undefined,
+            fromTemplate: false,
+          };
+          const nextFrames = existing.map((f, idx) =>
+            idx === targetIndex ? updated : f
+          );
+          return {
+            ...prev,
+            styleConfig: {
+              ...prev.styleConfig,
+              photoFrames: nextFrames,
+            },
+          };
+        }
+
+        const uid = `pf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+        nextSelectedUid = uid;
+        const created: PlacedPhotoFrame = {
+          uid,
+          presetId: selection.presetId,
+          ...(selection.presetId === 'custom' && selection.customFrameUrl
+            ? { customFrameUrl: selection.customFrameUrl }
+            : {}),
+          ...(selection.presetId === 'custom' && selection.silhouetteMaskUrl
+            ? { silhouetteMaskUrl: selection.silhouetteMaskUrl }
+            : {}),
+          ...(selection.presetId === 'custom'
+            ? {
+                customShape: selection.customShape ?? 'circle',
+                photoMaskScale: selection.photoMaskScale ?? 82,
+              }
+            : {}),
+          x: 50,
+          y: 36,
+          scale: 1,
+          photoZoom: 1,
+          photoPanX: 0,
+          photoPanY: 0,
+        };
+        return {
+          ...prev,
+          styleConfig: {
+            ...prev.styleConfig,
+            photoFrames: [created],
+          },
+        };
+      });
+
+      setSelectedElementUid(null);
+      if (nextSelectedUid) {
+        setSelectedFrameUid(nextSelectedUid);
+      }
+    },
+    [selectedFrameUid, setDesign]
+  );
 
   const handleStripeCheckout = async () => {
     setIsCheckingOut(true);
@@ -946,6 +1079,10 @@ export default function App() {
 
   const handleCloseAdmin = () => {
     setIsAdminOpen(false);
+    // Sync any newly saved or deleted admin custom frames into the buyer Picture Frames gallery
+    void listSavedSupabaseCustomFrames().then((frames) =>
+      setRemoteCustomFrames(frames)
+    );
     if (isAdminPath()) {
       window.history.replaceState({}, '', '/');
     }
@@ -1134,7 +1271,7 @@ export default function App() {
               templates={allTemplates}
               selectedElementUid={selectedElementUid}
               selectedFrameUid={selectedFrameUid}
-              savedCustomFrames={savedCustomFrames}
+              savedCustomFrames={allSavedCustomFrames}
               recentColors={recentColors}
               onRecordRecentColor={handleRecordRecentColor}
               onUpdateField={handleUpdateField}
@@ -1152,6 +1289,7 @@ export default function App() {
               onMatchElementToTheme={handleMatchElementToTheme}
               onDeleteElement={handleDeleteElement}
               onAddPhotoFrame={handleAddPhotoFrame}
+              onSelectGalleryFrame={handleSelectGalleryFrame}
               onSaveCustomFrame={handleSaveCustomFrame}
               onRemoveSavedCustomFrame={handleRemoveSavedCustomFrame}
               onSelectPhotoFrame={setSelectedFrameUid}

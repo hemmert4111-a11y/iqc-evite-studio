@@ -66,6 +66,18 @@ interface StudioSidebarProps {
     silhouetteMaskUrl?: string,
     photoMaskScale?: number
   ) => void;
+  onSelectGalleryFrame: (
+    selection:
+      | { kind: 'none' }
+      | {
+          kind: 'frame';
+          presetId: PictureFramePresetId;
+          customFrameUrl?: string;
+          customShape?: CustomFramePhotoShape;
+          silhouetteMaskUrl?: string;
+          photoMaskScale?: number;
+        }
+  ) => void;
   onSaveCustomFrame: (frame: Omit<SavedCustomFrame, 'id'>) => void;
   onRemoveSavedCustomFrame: (id: string) => void;
   onSelectPhotoFrame: (uid: string | null) => void;
@@ -115,6 +127,7 @@ export function StudioSidebar({
   onMatchElementToTheme,
   onDeleteElement,
   onAddPhotoFrame,
+  onSelectGalleryFrame,
   onSaveCustomFrame,
   onRemoveSavedCustomFrame,
   onSelectPhotoFrame,
@@ -174,10 +187,15 @@ export function StudioSidebar({
           <TemplatesTab
             design={design}
             templates={templates}
+            savedCustomFrames={savedCustomFrames}
+            selectedFrameUid={selectedFrameUid}
             onSelectTemplate={onSelectTemplate}
             onUploadTemplate={onUploadTemplate}
             onApplyGeneratedBackground={onApplyGeneratedBackground}
             onRemoveCustomTemplate={onRemoveCustomTemplate}
+            onSelectGalleryFrame={onSelectGalleryFrame}
+            onSaveCustomFrame={onSaveCustomFrame}
+            onRemoveSavedCustomFrame={onRemoveSavedCustomFrame}
             onUpdateStyle={onUpdateStyle}
           />
         )}

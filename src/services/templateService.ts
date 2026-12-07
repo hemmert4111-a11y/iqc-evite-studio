@@ -444,38 +444,62 @@ export function extractStorageFilePath(
   return null;
 }
 
+interface CustomFrameRow {
+  id: string;
+  name: string;
+  frame_url: string;
+  frame_shape?: string | null;
+  frame_mask_scale?: number | null;
+  created_at?: string;
+}
+
 /**
- * Permanently deletes a published template from both Supabase Storage
- * (`template-backgrounds` bucket) and the `public.templates` table.
+ * Checks whether a custom frame URL is still referenced by `public.custom_frames`
+ * or any template row in `public.templates`.
+ */
+async function isFrameUrlStillReferenced(
+  frameUrl: string,
+  excludeTemplateId?: string
+): Promise<boolean> {
+  if (!supabase || !frameUrl) return false;
+
+  // Check public.custom_frames
+  const { data: savedRows, error: savedErr } = await supabase
+    .from('custom_frames')
+    .select('id')
+    .eq('frame_url', frameUrl)
+    .limit(1);
+  if (!savedErr && savedRows && savedRows.length > 0) {
+    return true;
+  }
+
+  // Check public.templates
+  let query = supabase
+    .from('templates')
+    .select('id')
+    .eq('custom_frame_url', frameUrl)
+    .limit(1);
+  if (excludeTemplateId) {
+    query = query.neq('id', excludeTemplateId);
+  }
+  const { data: tplRows, error: tplErr } = await query;
+  if (!tplErr && tplRows && tplRows.length > 0) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Permanently deletes a published template from `public.templates` and cleans up
+ * its background file from Supabase Storage. Only deletes `custom_frame_url` from
+ * Storage if it is NOT referenced by `public.custom_frames` or any other template.
  */
 export async function deleteAdminTemplate(template: EviteTemplate): Promise<void> {
   if (!supabase) {
     throw new Error(
       'Supabase is not configured. Check VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.'
     );
-  }
-
-  const pathsToRemove: string[] = [];
-  const bgPath = extractStorageFilePath(template.imageUrl, 'template-backgrounds');
-  if (bgPath) pathsToRemove.push(bgPath);
-  if (template.customFrameUrl) {
-    const framePath = extractStorageFilePath(
-      template.customFrameUrl,
-      'template-backgrounds'
-    );
-    if (framePath) pathsToRemove.push(framePath);
-  }
-
-  if (pathsToRemove.length > 0) {
-    const { error: storageError } = await supabase.storage
-      .from('template-backgrounds')
-      .remove(pathsToRemove);
-    if (storageError) {
-      console.warn(
-        '[templateService] Storage file removal warning (continuing DB delete):',
-        storageError.message
-      );
-    }
   }
 
   const { error: deleteError } = await supabase
@@ -487,27 +511,84 @@ export async function deleteAdminTemplate(template: EviteTemplate): Promise<void
     console.error('[templateService] public.templates delete failed:', deleteError);
     throw new Error(formatSupabaseError('Database delete failed', deleteError));
   }
+
+  const pathsToRemove: string[] = [];
+  const bgPath = extractStorageFilePath(template.imageUrl, 'template-backgrounds');
+  if (bgPath) pathsToRemove.push(bgPath);
+
+  if (template.customFrameUrl) {
+    const stillUsed = await isFrameUrlStillReferenced(
+      template.customFrameUrl,
+      template.id
+    );
+    if (!stillUsed) {
+      const framePath = extractStorageFilePath(
+        template.customFrameUrl,
+        'template-backgrounds'
+      );
+      if (framePath) pathsToRemove.push(framePath);
+    }
+  }
+
+  if (pathsToRemove.length > 0) {
+    const { error: storageError } = await supabase.storage
+      .from('template-backgrounds')
+      .remove(pathsToRemove);
+    if (storageError) {
+      console.warn(
+        '[templateService] Storage file removal warning:',
+        storageError.message
+      );
+    }
+  }
 }
 
 /**
- * Lists all reusable custom frame overlays saved in the `template-backgrounds`
- * Supabase Storage bucket under `frames/`.
+ * Lists all reusable custom frames saved in `public.custom_frames` (newest first),
+ * falling back cleanly to listing `template-backgrounds/frames/` if the table
+ * has not been migrated yet.
  */
 export async function listSavedSupabaseCustomFrames(): Promise<SavedCustomFrame[]> {
   if (!supabase) return [];
 
   try {
-    const { data, error } = await supabase.storage
+    const { data, error } = await supabase
+      .from('custom_frames')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (!error && data) {
+      return (data as CustomFrameRow[]).map((row) => ({
+        id: row.id,
+        name: row.name,
+        imageUrl: row.frame_url,
+        defaultShape: normalizeFrameShape(row.frame_shape) ?? 'circle',
+        photoMaskScale:
+          typeof row.frame_mask_scale === 'number' &&
+          Number.isFinite(row.frame_mask_scale)
+            ? Math.max(50, Math.min(100, row.frame_mask_scale))
+            : 82,
+        fromSupabase: true,
+      }));
+    }
+
+    // Fallback to storage listing if public.custom_frames table is not yet created
+    const { data: storageData, error: storageErr } = await supabase.storage
       .from('template-backgrounds')
       .list('frames', {
         limit: 50,
         sortBy: { column: 'created_at', order: 'desc' },
       });
 
-    if (error || !data) return [];
+    if (storageErr || !storageData) return [];
 
-    return data
-      .filter((item) => item.name && !item.name.startsWith('.') && /\.(png|svg|webp)$/i.test(item.name))
+    return storageData
+      .filter(
+        (item) =>
+          item.name &&
+          !item.name.startsWith('.') &&
+          /\.(png|svg|webp)$/i.test(item.name)
+      )
       .map((item) => {
         const path = `frames/${item.name}`;
         const { data: urlData } = supabase!.storage
@@ -522,7 +603,8 @@ export async function listSavedSupabaseCustomFrames(): Promise<SavedCustomFrame[
           id: path,
           name: cleanLabel || 'Custom Frame',
           imageUrl: urlData.publicUrl,
-          defaultShape: 'rounded' as CustomFramePhotoShape,
+          defaultShape: 'circle' as CustomFramePhotoShape,
+          photoMaskScale: 82,
           fromSupabase: true,
         };
       });
@@ -532,38 +614,103 @@ export async function listSavedSupabaseCustomFrames(): Promise<SavedCustomFrame[
 }
 
 /**
- * Uploads and saves a reusable transparent custom frame overlay into
- * `template-backgrounds/frames/...` so it can be picked on any template.
+ * Uploads a transparent custom frame overlay to `template-backgrounds/frames/...`
+ * and inserts a reusable record into `public.custom_frames`.
  */
 export async function saveAdminCustomFrame(
   blob: Blob,
   name: string,
   ext = 'png',
   contentType = 'image/png',
-  defaultShape: CustomFramePhotoShape = 'rounded'
+  defaultShape: CustomFramePhotoShape = 'circle',
+  photoMaskScale = 82
 ): Promise<SavedCustomFrame> {
-  const imageUrl = await uploadCustomFrameOverlay(blob, name, ext, contentType);
-  const path = extractStorageFilePath(imageUrl, 'template-backgrounds') || `frames/${Date.now()}`;
+  if (!supabase) {
+    throw new Error('Supabase is not configured.');
+  }
+
+  const cleanName = name.trim() || 'Custom Frame';
+  const frameUrl = await uploadCustomFrameOverlay(blob, cleanName, ext, contentType);
+
+  const { data: inserted, error: insertError } = await supabase
+    .from('custom_frames')
+    .insert([
+      {
+        name: cleanName,
+        frame_url: frameUrl,
+        frame_shape: defaultShape,
+        frame_mask_scale: photoMaskScale,
+      },
+    ])
+    .select('*')
+    .single<CustomFrameRow>();
+
+  if (!insertError && inserted) {
+    return {
+      id: inserted.id,
+      name: inserted.name,
+      imageUrl: inserted.frame_url,
+      defaultShape: normalizeFrameShape(inserted.frame_shape) ?? defaultShape,
+      photoMaskScale: inserted.frame_mask_scale ?? photoMaskScale,
+      fromSupabase: true,
+    };
+  }
+
+  // If public.custom_frames table is not yet created, still return the uploaded Storage URL
+  console.warn(
+    '[templateService] public.custom_frames insert warning (using storage fallback):',
+    insertError?.message
+  );
+  const path =
+    extractStorageFilePath(frameUrl, 'template-backgrounds') ||
+    `frames/${Date.now()}`;
   return {
     id: path,
-    name: name.trim() || 'Custom Frame',
-    imageUrl,
+    name: cleanName,
+    imageUrl: frameUrl,
     defaultShape,
+    photoMaskScale,
     fromSupabase: true,
   };
 }
 
 /**
- * Deletes a saved custom frame overlay from `template-backgrounds/frames/...`.
+ * Removes a saved frame from `public.custom_frames` and deletes its underlying
+ * file from Supabase Storage only if no template still references it.
  */
-export async function deleteAdminCustomFrame(imageUrl: string): Promise<void> {
+export async function deleteAdminCustomFrame(frame: SavedCustomFrame): Promise<void> {
   if (!supabase) return;
-  const path = extractStorageFilePath(imageUrl, 'template-backgrounds');
-  if (!path) return;
-  const { error } = await supabase.storage
-    .from('template-backgrounds')
-    .remove([path]);
-  if (error) {
-    throw new Error(`Failed to remove saved frame: ${error.message}`);
+
+  // Delete DB row if ID looks like a UUID (not a fallback storage path)
+  if (!frame.id.startsWith('frames/')) {
+    const { error: dbErr } = await supabase
+      .from('custom_frames')
+      .delete()
+      .eq('id', frame.id);
+    if (dbErr) {
+      throw new Error(formatSupabaseError('Failed to delete saved frame', dbErr));
+    }
+  }
+
+  // Only delete underlying storage object if no template still uses this frame URL
+  const { data: tplRows } = await supabase
+    .from('templates')
+    .select('id')
+    .eq('custom_frame_url', frame.imageUrl)
+    .limit(1);
+
+  if (!tplRows || tplRows.length === 0) {
+    const path = extractStorageFilePath(frame.imageUrl, 'template-backgrounds');
+    if (path) {
+      const { error: storageErr } = await supabase.storage
+        .from('template-backgrounds')
+        .remove([path]);
+      if (storageErr) {
+        console.warn(
+          '[templateService] Storage removal warning for custom frame:',
+          storageErr.message
+        );
+      }
+    }
   }
 }

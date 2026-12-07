@@ -105,6 +105,7 @@ export function AdminUploaderModal({
     height: 42,
   });
   const [rawCustomFrameFile, setRawCustomFrameFile] = useState<File | null>(null);
+  const [customFrameName, setCustomFrameName] = useState<string>('');
   const [autoRemoveWhiteBg, setAutoRemoveWhiteBg] = useState<boolean>(true);
   const [processedCustomFrame, setProcessedCustomFrame] =
     useState<ProcessedFrameImage | null>(null);
@@ -132,7 +133,7 @@ export function AdminUploaderModal({
     startHeight: number;
   } | null>(null);
 
-  // Re-process custom frame overlay whenever file or auto-remove background toggle changes
+  // Re-process custom frame overlay & auto-save into public.custom_frames when a new file is uploaded
   useEffect(() => {
     if (!rawCustomFrameFile) {
       setProcessedCustomFrame(null);
@@ -141,12 +142,49 @@ export function AdminUploaderModal({
     let cancelled = false;
     setProcessingFrame(true);
     void processCustomFrameImage(rawCustomFrameFile, autoRemoveWhiteBg)
-      .then((res) => {
-        if (!cancelled) {
-          setProcessedCustomFrame(res);
-          if (res.detectedShape) {
-            setFrameShape(res.detectedShape);
+      .then(async (res) => {
+        if (cancelled) return;
+        setProcessedCustomFrame(res);
+        const nextShape = res.detectedShape ?? 'circle';
+        setFrameShape(nextShape);
+
+        // Auto-save processed transparent frame into Supabase Storage + public.custom_frames
+        const defaultName =
+          rawCustomFrameFile.name
+            .replace(/\.[^.]+$/, '')
+            .replace(/[-_]+/g, ' ')
+            .replace(/\b\w/g, (ch) => ch.toUpperCase())
+            .trim() || 'Custom Frame';
+        const resolvedName = customFrameName.trim() || defaultName;
+        setCustomFrameName(resolvedName);
+        setSavingReusableFrame(true);
+        try {
+          const saved = await saveAdminCustomFrame(
+            res.blob,
+            resolvedName,
+            res.fileExtension,
+            res.contentType,
+            nextShape,
+            frameMaskScale
+          );
+          if (!cancelled) {
+            setSavedAdminFrames((prev) => [
+              saved,
+              ...prev.filter((item) => item.id !== saved.id),
+            ]);
+            setSelectedSavedFrameUrl(saved.imageUrl);
+            setUploadSuccess(`Saved "${saved.name}" to Admin Saved Custom Frames.`);
           }
+        } catch (err) {
+          if (!cancelled) {
+            setUploadError(
+              err instanceof Error
+                ? err.message
+                : 'Could not auto-save frame to library.'
+            );
+          }
+        } finally {
+          if (!cancelled) setSavingReusableFrame(false);
         }
       })
       .catch(() => {
@@ -158,6 +196,7 @@ export function AdminUploaderModal({
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rawCustomFrameFile, autoRemoveWhiteBg]);
 
   // Published templates management state (authenticated /admin only)
@@ -771,8 +810,15 @@ export function AdminUploaderModal({
                       const val = e.target.value;
                       if (val.startsWith('saved:')) {
                         const url = val.slice('saved:'.length);
+                        const match = savedAdminFrames.find((sf) => sf.imageUrl === url);
                         setFrameChoice('custom');
                         setSelectedSavedFrameUrl(url);
+                        if (match) {
+                          setFrameShape(match.defaultShape);
+                          if (typeof match.photoMaskScale === 'number') {
+                            setFrameMaskScale(match.photoMaskScale);
+                          }
+                        }
                         setRawCustomFrameFile(null);
                         setProcessedCustomFrame(null);
                         return;
@@ -805,7 +851,7 @@ export function AdminUploaderModal({
                       ))}
                     </optgroup>
                     {savedAdminFrames.length > 0 && (
-                      <optgroup label={`Saved Custom Frames (${savedAdminFrames.length})`}>
+                      <optgroup label={`Admin Saved Custom Frames (${savedAdminFrames.length})`}>
                         {savedAdminFrames.map((sf) => (
                           <option key={sf.id} value={`saved:${sf.imageUrl}`}>
                             {sf.name}
@@ -877,8 +923,109 @@ export function AdminUploaderModal({
                 )}
               </div>
 
+              {/* Always-Accessible Admin Saved Custom Frames Visual Picker */}
+              {savedAdminFrames.length > 0 && (
+                <div className="space-y-1.5 rounded-[10px] border border-[var(--iqc-border)] bg-[var(--iqc-surface)] p-2.5">
+                  <span className="block text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--iqc-accent-text)]">
+                    Admin Saved Custom Frames ({savedAdminFrames.length})
+                  </span>
+                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                    {savedAdminFrames.map((sf) => {
+                      const active =
+                        frameChoice === 'custom' && selectedSavedFrameUrl === sf.imageUrl;
+                      return (
+                        <div
+                          key={sf.id}
+                          className={`relative rounded-[8px] border p-1.5 transition-colors ${
+                            active
+                              ? 'border-[var(--iqc-accent)] bg-[var(--iqc-gold-bg)]'
+                              : 'border-[var(--iqc-border)] bg-[var(--iqc-input-bg)] hover:border-[var(--iqc-accent)]'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFrameChoice('custom');
+                              setSelectedSavedFrameUrl(sf.imageUrl);
+                              setFrameShape(sf.defaultShape);
+                              setFrameMaskScale(sf.photoMaskScale ?? 82);
+                              setRawCustomFrameFile(null);
+                              setProcessedCustomFrame(null);
+                            }}
+                            title={`Apply "${sf.name}" (${sf.defaultShape}, ${sf.photoMaskScale ?? 82}%)`}
+                            className="flex w-full flex-col items-center gap-1 text-center"
+                          >
+                            <div className="flex h-11 w-11 items-center justify-center">
+                              <img
+                                src={sf.imageUrl}
+                                alt={sf.name}
+                                crossOrigin="anonymous"
+                                className="max-h-full max-w-full object-contain"
+                                draggable={false}
+                              />
+                            </div>
+                            <span className="w-full truncate text-[10px] font-medium text-[var(--iqc-text)]">
+                              {sf.name}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Delete saved frame ${sf.name}`}
+                            title="Delete saved frame"
+                            onClick={async () => {
+                              if (
+                                !window.confirm(
+                                  `Delete saved custom frame "${sf.name}" from library?`
+                                )
+                              ) {
+                                return;
+                              }
+                              try {
+                                await deleteAdminCustomFrame(sf);
+                                setSavedAdminFrames((prev) =>
+                                  prev.filter((item) => item.id !== sf.id)
+                                );
+                                if (selectedSavedFrameUrl === sf.imageUrl) {
+                                  setSelectedSavedFrameUrl(null);
+                                }
+                              } catch (err) {
+                                setUploadError(
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'Failed to delete saved frame.'
+                                );
+                              }
+                            }}
+                            className="absolute right-0.5 top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-black/75 text-white hover:bg-red-600"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {frameChoice === 'custom' && (
                 <div className="space-y-2.5 rounded-[10px] border border-[var(--iqc-border)] bg-[var(--iqc-surface)] p-3">
+                  <div>
+                    <label
+                      htmlFor="admin-custom-frame-name"
+                      className="mb-1 block text-[11px] font-medium text-[var(--iqc-text-muted)]"
+                    >
+                      Frame Name (auto-filled from filename)
+                    </label>
+                    <input
+                      id="admin-custom-frame-name"
+                      type="text"
+                      value={customFrameName}
+                      onChange={(e) => setCustomFrameName(e.target.value)}
+                      placeholder="e.g., Christmas Ornament Wreath"
+                      className="min-h-[38px] w-full rounded-[8px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-2.5 py-1.5 text-[12px] text-[var(--iqc-text)]"
+                    />
+                  </div>
+
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <label
                       htmlFor="admin-custom-frame-file"
@@ -887,7 +1034,7 @@ export function AdminUploaderModal({
                       <Upload className="h-3.5 w-3.5 text-[var(--iqc-accent-text)]" />
                       {rawCustomFrameFile
                         ? rawCustomFrameFile.name
-                        : 'Choose Custom Frame (.png / .jpg / .webp / .svg)'}
+                        : 'Upload New Custom Frame (.png / .jpg / .webp / .svg)'}
                       <input
                         id="admin-custom-frame-file"
                         type="file"
@@ -895,61 +1042,26 @@ export function AdminUploaderModal({
                         onChange={(e) => {
                           const f = e.target.files?.[0] ?? null;
                           setSelectedSavedFrameUrl(null);
-                          setRawCustomFrameFile(f);
                           if (f) {
+                            const cleaned = f.name
+                              .replace(/\.[^.]+$/, '')
+                              .replace(/[-_]+/g, ' ')
+                              .replace(/\b\w/g, (ch) => ch.toUpperCase())
+                              .trim();
+                            setCustomFrameName(cleaned || 'Custom Frame');
                             setAutoRemoveWhiteBg(!isSvgFrameFile(f));
                           }
+                          setRawCustomFrameFile(f);
                         }}
                         className="sr-only"
                       />
                     </label>
-                    {processedCustomFrame && !selectedSavedFrameUrl && (
-                      <button
-                        type="button"
-                        disabled={savingReusableFrame}
-                        onClick={async () => {
-                          setSavingReusableFrame(true);
-                          setUploadError(null);
-                          try {
-                            const frameName =
-                              rawCustomFrameFile?.name
-                                .replace(/\.[^.]+$/, '')
-                                .replace(/[-_]+/g, ' ')
-                                .trim() || 'Custom Frame';
-                            const saved = await saveAdminCustomFrame(
-                              processedCustomFrame.blob,
-                              frameName,
-                              processedCustomFrame.fileExtension,
-                              processedCustomFrame.contentType,
-                              frameShape
-                            );
-                            setSavedAdminFrames((prev) => [saved, ...prev]);
-                            setSelectedSavedFrameUrl(saved.imageUrl);
-                            setUploadSuccess(`Saved "${saved.name}" to reusable frames.`);
-                          } catch (err) {
-                            setUploadError(
-                              err instanceof Error
-                                ? err.message
-                                : 'Failed to save reusable frame.'
-                            );
-                          } finally {
-                            setSavingReusableFrame(false);
-                          }
-                        }}
-                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[8px] border border-[var(--iqc-accent)] bg-[var(--iqc-gold-bg)] px-3 py-1.5 text-[12px] font-semibold text-[var(--iqc-accent-text)] transition-colors hover:bg-[var(--iqc-accent)] hover:text-[var(--iqc-on-accent)] disabled:opacity-60"
-                      >
-                        {savingReusableFrame ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Frame className="h-3.5 w-3.5" />
-                        )}
-                        Save to Reusable Frames
-                      </button>
-                    )}
-                    {processingFrame && (
+                    {(processingFrame || savingReusableFrame) && (
                       <span className="inline-flex items-center gap-1 text-[11px] text-[var(--iqc-accent-text)]">
                         <Loader2 className="h-3 w-3 animate-spin" />
-                        Processing transparency...
+                        {savingReusableFrame
+                          ? 'Auto-saving to library...'
+                          : 'Processing transparency...'}
                       </span>
                     )}
                   </div>
@@ -963,73 +1075,6 @@ export function AdminUploaderModal({
                     />
                     <span>Auto-remove solid background (make white/corner color transparent)</span>
                   </label>
-
-                  {savedAdminFrames.length > 0 && (
-                    <div className="border-t border-[var(--iqc-divider)] pt-2">
-                      <span className="mb-1.5 block text-[11px] font-semibold text-[var(--iqc-text-muted)]">
-                        Saved Reusable Frames ({savedAdminFrames.length})
-                      </span>
-                      <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-5">
-                        {savedAdminFrames.map((sf) => {
-                          const active = selectedSavedFrameUrl === sf.imageUrl;
-                          return (
-                            <div
-                              key={sf.id}
-                              className={`relative rounded-[8px] border p-1 ${
-                                active
-                                  ? 'border-[var(--iqc-accent)] bg-[var(--iqc-gold-bg)]'
-                                  : 'border-[var(--iqc-border)] bg-[var(--iqc-input-bg)]'
-                              }`}
-                            >
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setSelectedSavedFrameUrl(sf.imageUrl);
-                                  setRawCustomFrameFile(null);
-                                  setProcessedCustomFrame(null);
-                                }}
-                                title={sf.name}
-                                className="flex h-12 w-full items-center justify-center"
-                              >
-                                <img
-                                  src={sf.imageUrl}
-                                  alt={sf.name}
-                                  crossOrigin="anonymous"
-                                  className="max-h-full max-w-full object-contain"
-                                  draggable={false}
-                                />
-                              </button>
-                              <button
-                                type="button"
-                                aria-label={`Delete saved frame ${sf.name}`}
-                                onClick={async () => {
-                                  if (!window.confirm(`Delete saved frame "${sf.name}"?`)) return;
-                                  try {
-                                    await deleteAdminCustomFrame(sf.imageUrl);
-                                    setSavedAdminFrames((prev) =>
-                                      prev.filter((item) => item.id !== sf.id)
-                                    );
-                                    if (selectedSavedFrameUrl === sf.imageUrl) {
-                                      setSelectedSavedFrameUrl(null);
-                                    }
-                                  } catch (err) {
-                                    setUploadError(
-                                      err instanceof Error
-                                        ? err.message
-                                        : 'Failed to delete saved frame.'
-                                    );
-                                  }
-                                }}
-                                className="absolute right-0.5 top-0.5 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-black/75 text-white hover:bg-red-600"
-                              >
-                                <X className="h-2.5 w-2.5" />
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
                 </div>
               )}
 

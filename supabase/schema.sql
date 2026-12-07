@@ -93,6 +93,40 @@ create policy "Authenticated admin can delete templates"
   using (true);
 
 -- ------------------------------------------------------------
+-- Reusable admin-saved custom picture frames library
+-- ------------------------------------------------------------
+create table if not exists public.custom_frames (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  frame_url text not null,
+  frame_shape text not null default 'circle',
+  frame_mask_scale integer not null default 82,
+  created_at timestamptz not null default now()
+);
+
+alter table public.custom_frames enable row level security;
+
+drop policy if exists "Public can read custom_frames" on public.custom_frames;
+create policy "Public can read custom_frames"
+  on public.custom_frames
+  for select
+  using (true);
+
+drop policy if exists "Authenticated admin can insert custom_frames" on public.custom_frames;
+create policy "Authenticated admin can insert custom_frames"
+  on public.custom_frames
+  for insert
+  to authenticated
+  with check (true);
+
+drop policy if exists "Authenticated admin can delete custom_frames" on public.custom_frames;
+create policy "Authenticated admin can delete custom_frames"
+  on public.custom_frames
+  for delete
+  to authenticated
+  using (true);
+
+-- ------------------------------------------------------------
 -- Public storage bucket for template backgrounds
 -- ------------------------------------------------------------
 insert into storage.buckets (id, name, public)
