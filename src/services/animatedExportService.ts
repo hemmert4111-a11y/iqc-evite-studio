@@ -33,7 +33,16 @@ export interface AnimatedExportOptions {
   onProgress?: (percent: number) => void;
 }
 
-const PREFERRED_MIME_TYPES: AnimatedVideoFormat[] = [
+const PREFERRED_AUDIO_VIDEO_MIME_TYPES: AnimatedVideoFormat[] = [
+  { mimeType: 'video/mp4;codecs=avc1,mp4a.40.2', extension: 'mp4' },
+  { mimeType: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', extension: 'mp4' },
+  { mimeType: 'video/mp4', extension: 'mp4' },
+  { mimeType: 'video/webm;codecs=vp9,opus', extension: 'webm' },
+  { mimeType: 'video/webm;codecs=vp8,opus', extension: 'webm' },
+  { mimeType: 'video/webm', extension: 'webm' },
+];
+
+const PREFERRED_VIDEO_ONLY_MIME_TYPES: AnimatedVideoFormat[] = [
   { mimeType: 'video/mp4;codecs=avc1.42E01E', extension: 'mp4' },
   { mimeType: 'video/mp4;codecs=h264', extension: 'mp4' },
   { mimeType: 'video/mp4', extension: 'mp4' },
@@ -42,7 +51,29 @@ const PREFERRED_MIME_TYPES: AnimatedVideoFormat[] = [
   { mimeType: 'video/webm', extension: 'webm' },
 ];
 
-export function detectAnimatedVideoFormat(): AnimatedVideoFormat | null {
+interface CaptureableVideoElement extends HTMLVideoElement {
+  captureStream?: (frameRate?: number) => MediaStream;
+  mozCaptureStream?: (frameRate?: number) => MediaStream;
+}
+
+let sharedAudioContext: AudioContext | null = null;
+
+function getSharedAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext })
+      .webkitAudioContext;
+  if (!AudioCtx) return null;
+  if (!sharedAudioContext || sharedAudioContext.state === 'closed') {
+    sharedAudioContext = new AudioCtx();
+  }
+  return sharedAudioContext;
+}
+
+export function detectAnimatedVideoFormat(
+  withAudio = false
+): AnimatedVideoFormat | null {
   if (
     typeof window === 'undefined' ||
     typeof MediaRecorder === 'undefined' ||
@@ -51,7 +82,11 @@ export function detectAnimatedVideoFormat(): AnimatedVideoFormat | null {
     return null;
   }
 
-  for (const candidate of PREFERRED_MIME_TYPES) {
+  const candidates = withAudio
+    ? PREFERRED_AUDIO_VIDEO_MIME_TYPES
+    : PREFERRED_VIDEO_ONLY_MIME_TYPES;
+
+  for (const candidate of candidates) {
     try {
       if (MediaRecorder.isTypeSupported(candidate.mimeType)) {
         return candidate;
@@ -61,7 +96,7 @@ export function detectAnimatedVideoFormat(): AnimatedVideoFormat | null {
     }
   }
 
-  return { mimeType: 'video/webm', extension: 'webm' };
+  return null;
 }
 
 export function getExportDimensions(aspectRatio: AspectRatioMode): {
@@ -98,29 +133,41 @@ function drawCoverWithTransform(
   ctx.restore();
 }
 
-async function loadOffscreenVideo(url: string): Promise<HTMLVideoElement> {
+async function loadOffscreenVideo(url: string): Promise<CaptureableVideoElement> {
   return new Promise((resolve, reject) => {
-    const video = document.createElement('video');
+    const video = document.createElement('video') as CaptureableVideoElement;
+    // Set crossOrigin BEFORE src so CORS headers are negotiated cleanly for canvas + WebAudio
     video.crossOrigin = 'anonymous';
-    video.muted = true;
-    video.defaultMuted = true;
     video.playsInline = true;
-    video.loop = true;
+    video.loop = false;
+    video.muted = false;
+    video.defaultMuted = false;
+    video.volume = 1;
     video.preload = 'auto';
-    video.src = url;
 
-    const cleanup = () => {
+    // Attach offscreen to DOM so Chrome/Safari reliably expose media audio tracks
+    video.style.position = 'fixed';
+    video.style.left = '-9999px';
+    video.style.top = '-9999px';
+    video.style.width = '1px';
+    video.style.height = '1px';
+    video.style.opacity = '0.001';
+    video.style.pointerEvents = 'none';
+    document.body.appendChild(video);
+
+    const cleanupListeners = () => {
       video.removeEventListener('loadeddata', onReady);
       video.removeEventListener('error', onError);
     };
 
     const onReady = () => {
-      cleanup();
+      cleanupListeners();
       resolve(video);
     };
 
     const onError = () => {
-      cleanup();
+      cleanupListeners();
+      video.remove();
       reject(
         new Error(
           'Could not load the background video for export. Please verify the video URL allows CORS or re-upload the file.'
@@ -130,8 +177,86 @@ async function loadOffscreenVideo(url: string): Promise<HTMLVideoElement> {
 
     video.addEventListener('loadeddata', onReady);
     video.addEventListener('error', onError);
+    video.src = url;
     video.load();
   });
+}
+
+/**
+ * Extracts audio tracks from the source `<video>` element using `captureStream()` /
+ * `mozCaptureStream()`, with a singleton `AudioContext` + `createMediaStreamDestination()`
+ * fallback for browsers (like Safari) where `video.captureStream` is unavailable.
+ */
+async function extractVideoAudioTracks(video: CaptureableVideoElement): Promise<{
+  audioTracks: MediaStreamTrack[];
+  cleanupAudio: () => void;
+}> {
+  let sourceStream: MediaStream | null = null;
+  let audioTracks: MediaStreamTrack[] = [];
+
+  try {
+    if (typeof video.captureStream === 'function') {
+      sourceStream = video.captureStream();
+      audioTracks = sourceStream.getAudioTracks();
+    } else if (typeof video.mozCaptureStream === 'function') {
+      sourceStream = video.mozCaptureStream();
+      audioTracks = sourceStream.getAudioTracks();
+    }
+  } catch {
+    audioTracks = [];
+  }
+
+  if (audioTracks.length > 0) {
+    return {
+      audioTracks,
+      cleanupAudio: () => {
+        sourceStream?.getTracks().forEach((t) => t.stop());
+      },
+    };
+  }
+
+  // Fallback for Safari / browsers without HTMLMediaElement.captureStream
+  const hasNativeCapture =
+    typeof video.captureStream === 'function' ||
+    typeof video.mozCaptureStream === 'function';
+
+  if (!hasNativeCapture) {
+    try {
+      const audioCtx = getSharedAudioContext();
+      if (audioCtx) {
+        if (audioCtx.state === 'suspended') {
+          await audioCtx.resume();
+        }
+        const mediaSource = audioCtx.createMediaElementSource(video);
+        const dest = audioCtx.createMediaStreamDestination();
+        mediaSource.connect(dest);
+        const ctxAudioTracks = dest.stream.getAudioTracks();
+        if (ctxAudioTracks.length > 0) {
+          return {
+            audioTracks: ctxAudioTracks,
+            cleanupAudio: () => {
+              try {
+                mediaSource.disconnect();
+              } catch {
+                // Ignore disconnect errors
+              }
+              ctxAudioTracks.forEach((t) => t.stop());
+            },
+          };
+        }
+        mediaSource.disconnect();
+      }
+    } catch {
+      // Gracefully fall back to video-only if AudioContext source capture fails (e.g. CORS)
+    }
+  }
+
+  return {
+    audioTracks: [],
+    cleanupAudio: () => {
+      sourceStream?.getTracks().forEach((t) => t.stop());
+    },
+  };
 }
 
 async function loadImageElement(url: string): Promise<HTMLImageElement> {
@@ -207,7 +332,6 @@ async function tryDecodeGifFrames(url: string): Promise<DecodedGifFrame[] | null
       if (fctx) {
         fctx.drawImage(image, 0, 0, w, h);
       }
-      // VideoFrame.duration is in microseconds
       const rawDurationUs = typeof image.duration === 'number' ? image.duration : 66_000;
       const durationMs = Math.max(20, Math.round(rawDurationUs / 1000));
       image.close?.();
@@ -239,9 +363,9 @@ function getGifFrameAtTime(
  * Dual-mode animated invite exporter:
  * - Static image + Motion Overlay: captures the full card once and composites the 4s motion overlay.
  * - Animated Video (.mp4/.webm) or .gif background: captures the transparent high-res overlay
- *   (1080x1512 for 5:7 or 1080x1920 for 9:16), composites the looping video/GIF background frames
- *   with exact cover + zoom/pan framing + transparent overlay + optional motion overlay at 30fps,
- *   and encodes a share-ready .mp4 or .webm via MediaRecorder.
+ *   (1080x1512 for 5:7 or 1080x1920 for 9:16), composites looping background frames + transparent
+ *   overlay + optional motion overlay at 30fps, merges the background video's audio track when
+ *   present, and encodes a share-ready .mp4 or .webm via MediaRecorder.
  */
 export async function exportAnimatedInvite(
   options: AnimatedExportOptions
@@ -259,8 +383,11 @@ export async function exportAnimatedInvite(
     onProgress,
   } = options;
 
-  const format = detectAnimatedVideoFormat();
-  if (!format) {
+  if (
+    typeof window === 'undefined' ||
+    typeof MediaRecorder === 'undefined' ||
+    typeof HTMLCanvasElement === 'undefined'
+  ) {
     throw new Error(
       'Your browser does not support in-browser video recording. Please try Chrome, Safari, or Edge.'
     );
@@ -286,28 +413,42 @@ export async function exportAnimatedInvite(
   onOverlayCaptured?.();
   onProgress?.(10);
 
-  let offscreenVideo: HTMLVideoElement | null = null;
+  let offscreenVideo: CaptureableVideoElement | null = null;
+  let audioTracks: MediaStreamTrack[] = [];
+  let cleanupAudio: () => void = () => {};
   let gifFrames: DecodedGifFrame[] | null = null;
   let fallbackGifImg: HTMLImageElement | null = null;
   let loopDurationMs = MOTION_LOOP_DURATION_MS;
 
   if (mediaType === 'video') {
     offscreenVideo = await loadOffscreenVideo(backgroundUrl);
-    if (
-      Number.isFinite(offscreenVideo.duration) &&
-      offscreenVideo.duration >= 2 &&
-      offscreenVideo.duration <= 6
-    ) {
-      loopDurationMs = Math.round(offscreenVideo.duration * 1000);
-    } else {
-      loopDurationMs = 4500;
-    }
+    const rawDurationSec =
+      Number.isFinite(offscreenVideo.duration) && offscreenVideo.duration > 0
+        ? offscreenVideo.duration
+        : 5;
+    loopDurationMs = Math.round(Math.min(rawDurationSec, 15) * 1000);
+
+    offscreenVideo.muted = false;
+    offscreenVideo.volume = 1;
     try {
       offscreenVideo.currentTime = 0;
     } catch {
       // Ignore if seek is not ready yet
     }
-    await offscreenVideo.play();
+
+    try {
+      await offscreenVideo.play();
+    } catch {
+      // If unmuted autoplay is blocked, fall back to muted playback so video still exports
+      offscreenVideo.muted = true;
+      await offscreenVideo.play();
+    }
+
+    if (!offscreenVideo.muted) {
+      const extracted = await extractVideoAudioTracks(offscreenVideo);
+      audioTracks = extracted.audioTracks;
+      cleanupAudio = extracted.cleanupAudio;
+    }
   } else if (mediaType === 'gif') {
     gifFrames = await tryDecodeGifFrames(backgroundUrl);
     if (gifFrames) {
@@ -326,12 +467,20 @@ export async function exportAnimatedInvite(
 
   const ctx = recordCanvas.getContext('2d');
   if (!ctx) {
-    offscreenVideo?.pause();
+    cleanupAudio();
+    if (offscreenVideo) {
+      offscreenVideo.pause();
+      offscreenVideo.remove();
+    }
     throw new Error('Could not initialize 2D canvas context for video export.');
   }
 
   if (typeof recordCanvas.captureStream !== 'function') {
-    offscreenVideo?.pause();
+    cleanupAudio();
+    if (offscreenVideo) {
+      offscreenVideo.pause();
+      offscreenVideo.remove();
+    }
     throw new Error(
       'Canvas video capture is not supported in this browser. Please try Chrome, Safari, or Edge.'
     );
@@ -403,23 +552,50 @@ export async function exportAnimatedInvite(
   // Draw initial frame before starting MediaRecorder so frame 0 is never blank
   drawFrame(0, 0);
 
-  const stream = recordCanvas.captureStream(30);
-  const chunks: BlobPart[] = [];
+  const canvasStream = recordCanvas.captureStream(30);
+  const combinedTracks: MediaStreamTrack[] = [
+    ...canvasStream.getVideoTracks(),
+    ...audioTracks,
+  ];
+  const combinedStream = new MediaStream(combinedTracks);
+
+  const hasAudio = audioTracks.length > 0;
+  const format = detectAnimatedVideoFormat(hasAudio);
 
   const recorderOptions: MediaRecorderOptions = {
     videoBitsPerSecond: 6_000_000,
+    ...(hasAudio ? { audioBitsPerSecond: 128_000 } : {}),
   };
-  if (MediaRecorder.isTypeSupported(format.mimeType)) {
+  if (format && MediaRecorder.isTypeSupported(format.mimeType)) {
     recorderOptions.mimeType = format.mimeType;
   }
 
-  const recorder = new MediaRecorder(stream, recorderOptions);
+  let recorder: MediaRecorder;
+  try {
+    recorder = new MediaRecorder(combinedStream, recorderOptions);
+  } catch {
+    // Graceful fallback to browser-default MediaRecorder codec if explicit options fail
+    recorder = new MediaRecorder(combinedStream);
+  }
+
+  const chunks: BlobPart[] = [];
 
   const cleanupMedia = () => {
-    stream.getTracks().forEach((track) => track.stop());
+    canvasStream.getTracks().forEach((track) => track.stop());
+    cleanupAudio();
     if (offscreenVideo) {
       offscreenVideo.pause();
       offscreenVideo.src = '';
+      offscreenVideo.remove();
+    }
+    // Ensure the live preview <video> element keeps playing smoothly in its normal loop
+    const livePreviewVideo = cardElement.querySelector<HTMLVideoElement>(
+      'video[data-evite-bg-video="true"]'
+    );
+    if (livePreviewVideo) {
+      livePreviewVideo.muted = true;
+      livePreviewVideo.loop = true;
+      void livePreviewVideo.play().catch(() => {});
     }
   };
 
@@ -437,7 +613,7 @@ export async function exportAnimatedInvite(
 
     recorder.onstop = () => {
       cleanupMedia();
-      const finalMime = recorder.mimeType || format.mimeType;
+      const finalMime = recorder.mimeType || format?.mimeType || 'video/webm';
       const finalExt: 'mp4' | 'webm' = finalMime.includes('mp4') ? 'mp4' : 'webm';
       const blob = new Blob(chunks, { type: finalMime });
       if (blob.size === 0) {

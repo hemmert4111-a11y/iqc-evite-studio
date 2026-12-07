@@ -348,12 +348,12 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
             <video
               ref={bgVideoRef}
               key={template.imageUrl}
+              crossOrigin="anonymous"
               src={template.imageUrl}
               autoPlay
               loop
               muted
               playsInline
-              crossOrigin="anonymous"
               data-evite-bg-video="true"
               className="absolute inset-0 h-full w-full object-cover"
               style={bgTransformStyle}
