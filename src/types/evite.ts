@@ -88,6 +88,17 @@ export type PictureFramePresetId =
 
 export type CustomFramePhotoShape = 'rectangle' | 'rounded' | 'circle' | 'arch';
 
+export interface FramePosition {
+  /** Center X percentage of canvas (0-100) */
+  x: number;
+  /** Center Y percentage of canvas (0-100) */
+  y: number;
+  /** Frame width percentage of canvas (20-95) */
+  width: number;
+  /** Frame height percentage of canvas (20-95) */
+  height: number;
+}
+
 export interface PlacedPhotoFrame {
   uid: string;
   presetId: PictureFramePresetId;
@@ -101,6 +112,10 @@ export interface PlacedPhotoFrame {
   x: number;
   /** Center Y position on canvas (0-100%) */
   y: number;
+  /** Optional explicit width percentage (from admin frame_position) */
+  widthPct?: number;
+  /** Optional explicit height percentage (from admin frame_position) */
+  heightPct?: number;
   /** Frame scale multiplier (0.4 - 2.2) */
   scale: number;
   /** Photo zoom inside the frame (1 - 3) */
@@ -109,6 +124,8 @@ export interface PlacedPhotoFrame {
   photoPanX: number;
   /** Photo vertical pan (-50 to 50%) */
   photoPanY: number;
+  /** True when auto-attached from a template's default_frame_id */
+  fromTemplate?: boolean;
 }
 
 export type TextBackdropMode = 'auto' | 'soft' | 'none';
@@ -221,6 +238,10 @@ export interface EviteTemplate {
   defaultEffect?: TextEffectMode;
   recommendedBackdrop: TextBackdropMode;
   mediaType?: BackgroundMediaType;
+  defaultFrameId?: PictureFramePresetId | null;
+  customFrameUrl?: string | null;
+  frameShape?: CustomFramePhotoShape | null;
+  framePosition?: FramePosition | null;
   isCustom?: boolean;
   fromSupabase?: boolean;
 }

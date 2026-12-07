@@ -121,6 +121,28 @@ function mapTextEffectToElementFinish(effect: TextEffectMode): ElementFinish {
   return 'solid';
 }
 
+function buildTemplatePreAttachedFrames(tpl: EviteTemplate): PlacedPhotoFrame[] {
+  if (!tpl.defaultFrameId) return [];
+  const uid = `tpl-frame-${tpl.id}`;
+  return [
+    {
+      uid,
+      presetId: tpl.defaultFrameId,
+      ...(tpl.customFrameUrl ? { customFrameUrl: tpl.customFrameUrl } : {}),
+      ...(tpl.frameShape ? { customShape: tpl.frameShape } : {}),
+      x: tpl.framePosition?.x ?? 50,
+      y: tpl.framePosition?.y ?? 36,
+      ...(tpl.framePosition?.width ? { widthPct: tpl.framePosition.width } : {}),
+      ...(tpl.framePosition?.height ? { heightPct: tpl.framePosition.height } : {}),
+      scale: 1,
+      photoZoom: 1,
+      photoPanX: 0,
+      photoPanY: 0,
+      fromTemplate: true,
+    },
+  ];
+}
+
 export default function App() {
   const [view, setView] = useState<AppView>(getInitialView);
   const [theme, setTheme] = useState<IqcThemePreset>('night');
@@ -388,23 +410,33 @@ export default function App() {
       const nextAccentColor = tpl.accentColor ?? tpl.defaultTextColor;
       const nextEffect = tpl.defaultEffect ?? 'none';
       const nextLayout = tpl.defaultLayout ?? 'classic';
+      const preAttached = buildTemplatePreAttachedFrames(tpl);
 
-      setDesign((prev) => ({
-        ...prev,
-        templateId: tpl.id,
-        fontStyle: nextHeadlineFont,
-        textColor: nextHeadlineColor,
-        styleConfig: {
-          ...prev.styleConfig,
-          bodyFontStyle: nextBodyFont,
-          headlineColor: nextHeadlineColor,
-          bodyColor: nextBodyColor,
-          accentColor: nextAccentColor,
-          frameColor: nextAccentColor,
-          textEffect: nextEffect,
-          layoutPreset: nextLayout,
-        },
-      }));
+      setDesign((prev) => {
+        const userFrames = (prev.styleConfig.photoFrames ?? []).filter(
+          (f) => !f.fromTemplate
+        );
+        return {
+          ...prev,
+          templateId: tpl.id,
+          fontStyle: nextHeadlineFont,
+          textColor: nextHeadlineColor,
+          styleConfig: {
+            ...prev.styleConfig,
+            bodyFontStyle: nextBodyFont,
+            headlineColor: nextHeadlineColor,
+            bodyColor: nextBodyColor,
+            accentColor: nextAccentColor,
+            frameColor: nextAccentColor,
+            textEffect: nextEffect,
+            layoutPreset: nextLayout,
+            photoFrames: [...preAttached, ...userFrames],
+          },
+        };
+      });
+      if (preAttached.length > 0) {
+        setSelectedFrameUid(preAttached[0].uid);
+      }
     },
     [allTemplates, setDesign]
   );
@@ -906,7 +938,8 @@ export default function App() {
       newTemplate,
       ...prev.filter((t) => t.id !== newTemplate.id),
     ]);
-    // Apply newly published template immediately (using its exact metadata)
+    // Apply newly published template immediately (using its exact metadata & pre-attached frame)
+    const preAttached = buildTemplatePreAttachedFrames(newTemplate);
     setDesign((prev) => ({
       ...prev,
       templateId: newTemplate.id,
@@ -921,8 +954,12 @@ export default function App() {
         frameColor: newTemplate.accentColor ?? newTemplate.defaultTextColor,
         textEffect: newTemplate.defaultEffect ?? 'none',
         layoutPreset: newTemplate.defaultLayout ?? 'classic',
+        photoFrames: preAttached,
       },
     }));
+    if (preAttached.length > 0) {
+      setSelectedFrameUid(preAttached[0].uid);
+    }
     // Refresh from Supabase public.templates to guarantee full list sync
     void fetchTemplatesWithFallback().then((list) => setRemoteTemplates(list));
   };

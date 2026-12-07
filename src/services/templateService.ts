@@ -2,8 +2,11 @@ import { supabase } from '../lib/supabase';
 import { EVITE_TEMPLATES, TEMPLATE_CATEGORIES } from '../data/templates';
 import { detectMediaTypeFromUrl } from '../utils/mediaUtils';
 import type {
+  CustomFramePhotoShape,
   EviteTemplate,
   FontStyle,
+  FramePosition,
+  PictureFramePresetId,
   TemplateCategory,
   TextBackdropMode,
   TextLayoutPreset,
@@ -17,6 +20,10 @@ interface TemplateRow {
   default_font?: string | null;
   default_color?: string | null;
   recommended_layout?: string | null;
+  default_frame_id?: string | null;
+  custom_frame_url?: string | null;
+  frame_shape?: string | null;
+  frame_position?: FramePosition | null;
   // Legacy fallback fields if older rows exist
   default_font_style?: string | null;
   default_text_color?: string | null;
@@ -24,7 +31,17 @@ interface TemplateRow {
   recommended_backdrop?: string | null;
 }
 
-export interface UploadTemplateInput {
+export interface PreAttachedFrameInput {
+  defaultFrameId?: PictureFramePresetId | null;
+  customFrameBlob?: Blob | null;
+  customFrameExt?: string;
+  customFrameContentType?: string;
+  customFrameUrl?: string | null;
+  frameShape?: CustomFramePhotoShape | null;
+  framePosition?: FramePosition | null;
+}
+
+export interface UploadTemplateInput extends PreAttachedFrameInput {
   name: string;
   category: TemplateCategory;
   defaultTextColor: string;
@@ -66,6 +83,47 @@ function formatSupabaseError(
   return `${prefix}: ${parts.join(' — ') || 'Unknown Supabase error'}`;
 }
 
+function normalizeFrameShape(raw?: string | null): CustomFramePhotoShape | null {
+  if (raw === 'rectangle' || raw === 'rounded' || raw === 'circle' || raw === 'arch') {
+    return raw;
+  }
+  return null;
+}
+
+function normalizeFrameId(raw?: string | null): PictureFramePresetId | null {
+  const valid: PictureFramePresetId[] = [
+    'gold-ornate',
+    'modern-circle',
+    'bridal-arch',
+    'classic-polaroid',
+    'romantic-heart',
+    'holiday-wreath',
+    'vintage-scallop',
+    'editorial-double',
+    'custom',
+  ];
+  return valid.includes(raw as PictureFramePresetId)
+    ? (raw as PictureFramePresetId)
+    : null;
+}
+
+function normalizeFramePosition(raw?: FramePosition | null): FramePosition | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const x = Number(raw.x);
+  const y = Number(raw.y);
+  const width = Number(raw.width);
+  const height = Number(raw.height);
+  if (
+    !Number.isFinite(x) ||
+    !Number.isFinite(y) ||
+    !Number.isFinite(width) ||
+    !Number.isFinite(height)
+  ) {
+    return null;
+  }
+  return { x, y, width, height };
+}
+
 function mapTemplateRow(row: TemplateRow): EviteTemplate {
   const defaultColor = row.default_color || row.default_text_color || '#1B3B2B';
   const defaultFont =
@@ -88,6 +146,10 @@ function mapTemplateRow(row: TemplateRow): EviteTemplate {
     defaultLayout: layout,
     recommendedBackdrop: normalizeBackdrop(row.recommended_backdrop),
     mediaType: detectMediaTypeFromUrl(row.image_url),
+    defaultFrameId: normalizeFrameId(row.default_frame_id),
+    customFrameUrl: row.custom_frame_url || null,
+    frameShape: normalizeFrameShape(row.frame_shape),
+    framePosition: normalizeFramePosition(row.frame_position),
     fromSupabase: true,
   };
 }
@@ -126,9 +188,71 @@ export async function fetchTemplatesWithFallback(): Promise<EviteTemplate[]> {
 }
 
 /**
- * Uploads a background image to the `template-backgrounds` Supabase Storage bucket
- * and inserts a new row into `public.templates` matching exact schema columns:
- * (name, category, image_url, default_font, default_color, recommended_layout).
+ * Uploads a custom transparent frame overlay to the `template-backgrounds`
+ * bucket under `frames/...` and returns its public URL.
+ */
+async function uploadCustomFrameOverlay(
+  blob: Blob,
+  templateName: string,
+  ext = 'png',
+  contentType = 'image/png'
+): Promise<string> {
+  if (!supabase) {
+    throw new Error('Supabase is not configured.');
+  }
+  const safeSlug = templateName
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 40);
+  const framePath = `frames/${Date.now()}-${safeSlug || 'custom-frame'}.${ext}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from('template-backgrounds')
+    .upload(framePath, blob, {
+      cacheControl: '3600',
+      upsert: false,
+      contentType,
+    });
+
+  if (uploadError) {
+    console.error('[templateService] Custom frame upload failed:', uploadError);
+    throw new Error(`Custom frame upload failed: ${uploadError.message}`);
+  }
+
+  const { data } = supabase.storage
+    .from('template-backgrounds')
+    .getPublicUrl(framePath);
+  return data.publicUrl;
+}
+
+async function buildFrameInsertFields(
+  input: PreAttachedFrameInput,
+  templateName: string
+): Promise<Record<string, unknown>> {
+  if (!input.defaultFrameId) return {};
+
+  let resolvedCustomFrameUrl = input.customFrameUrl ?? null;
+  if (input.defaultFrameId === 'custom' && input.customFrameBlob) {
+    resolvedCustomFrameUrl = await uploadCustomFrameOverlay(
+      input.customFrameBlob,
+      templateName,
+      input.customFrameExt || 'png',
+      input.customFrameContentType || 'image/png'
+    );
+  }
+
+  return {
+    default_frame_id: input.defaultFrameId,
+    custom_frame_url: resolvedCustomFrameUrl,
+    frame_shape: input.frameShape ?? 'rounded',
+    frame_position: input.framePosition ?? { x: 50, y: 36, width: 46, height: 40 },
+  };
+}
+
+/**
+ * Uploads a background image/video to the `template-backgrounds` Supabase Storage bucket
+ * and inserts a new row into `public.templates` (including optional pre-attached frame fields).
  */
 export async function uploadAdminTemplate(
   input: UploadTemplateInput
@@ -167,6 +291,7 @@ export async function uploadAdminTemplate(
     .getPublicUrl(filePath);
 
   const imageUrl = publicUrlData.publicUrl;
+  const frameFields = await buildFrameInsertFields(input, input.name);
 
   const { data: inserted, error: insertError } = await supabase
     .from('templates')
@@ -178,6 +303,7 @@ export async function uploadAdminTemplate(
         default_font: input.defaultFontStyle,
         default_color: input.defaultTextColor,
         recommended_layout: input.defaultLayout,
+        ...frameFields,
       },
     ])
     .select('*')
@@ -191,7 +317,7 @@ export async function uploadAdminTemplate(
   return mapTemplateRow(inserted);
 }
 
-export interface PublishTemplateUrlInput {
+export interface PublishTemplateUrlInput extends PreAttachedFrameInput {
   name: string;
   category: TemplateCategory;
   imageUrl: string;
@@ -213,6 +339,8 @@ export async function publishTemplateUrl(
     );
   }
 
+  const frameFields = await buildFrameInsertFields(input, input.name);
+
   const { data: inserted, error } = await supabase
     .from('templates')
     .insert([
@@ -223,6 +351,7 @@ export async function publishTemplateUrl(
         default_font: input.defaultFontStyle,
         default_color: input.defaultTextColor,
         recommended_layout: input.defaultLayout,
+        ...frameFields,
       },
     ])
     .select('*')
@@ -302,11 +431,21 @@ export async function deleteAdminTemplate(template: EviteTemplate): Promise<void
     );
   }
 
-  const filePath = extractStorageFilePath(template.imageUrl, 'template-backgrounds');
-  if (filePath) {
+  const pathsToRemove: string[] = [];
+  const bgPath = extractStorageFilePath(template.imageUrl, 'template-backgrounds');
+  if (bgPath) pathsToRemove.push(bgPath);
+  if (template.customFrameUrl) {
+    const framePath = extractStorageFilePath(
+      template.customFrameUrl,
+      'template-backgrounds'
+    );
+    if (framePath) pathsToRemove.push(framePath);
+  }
+
+  if (pathsToRemove.length > 0) {
     const { error: storageError } = await supabase.storage
       .from('template-backgrounds')
-      .remove([filePath]);
+      .remove(pathsToRemove);
     if (storageError) {
       console.warn(
         '[templateService] Storage file removal warning (continuing DB delete):',

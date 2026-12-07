@@ -701,8 +701,8 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                   style={{
                     left: `${frame.x}%`,
                     top: `${frame.y}%`,
-                    width: `${baseW}px`,
-                    height: `${baseH}px`,
+                    width: frame.widthPct ? `${frame.widthPct}%` : `${baseW}px`,
+                    height: frame.heightPct ? `${frame.heightPct}%` : `${baseH}px`,
                     transform: `translate(-50%, -50%) scale(${frame.scale})`,
                     filter: isSelected
                       ? 'drop-shadow(0 0 8px rgba(200,162,58,0.9))'
@@ -752,7 +752,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-[#0F1C2E]/45 p-2 text-center text-[#FBF4E8]/90 backdrop-blur-[2px]">
                         <ImagePlus className="h-5 w-5 text-[#E5C567]" />
                         <span className="text-[10px] font-semibold leading-tight">
-                          Tap to add photo
+                          Click to Insert Photo
                         </span>
                       </div>
                     ) : null}

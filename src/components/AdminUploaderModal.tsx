@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Film,
+  Frame,
   ImagePlus,
   Loader2,
   Lock,
@@ -17,6 +18,12 @@ import type { User } from '@supabase/supabase-js';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { FONT_STYLE_OPTIONS, TEMPLATE_CATEGORIES } from '../data/templates';
 import {
+  BUILTIN_PICTURE_FRAMES,
+  CUSTOM_FRAME_SHAPES,
+  getCustomFrameBorderRadius,
+  getPictureFrameDef,
+} from '../data/pictureFrames';
+import {
   deleteAdminTemplate,
   fetchPublishedTemplates,
   publishTemplateUrl,
@@ -24,8 +31,11 @@ import {
 } from '../services/templateService';
 import type {
   AspectRatioMode,
+  CustomFramePhotoShape,
   EviteTemplate,
   FontStyle,
+  FramePosition,
+  PictureFramePresetId,
   TemplateCategory,
   TextLayoutPreset,
 } from '../types/evite';
@@ -34,6 +44,11 @@ import {
   detectMediaTypeFromFile,
   detectMediaTypeFromUrl,
 } from '../utils/mediaUtils';
+import {
+  isSvgFrameFile,
+  processCustomFrameImage,
+  type ProcessedFrameImage,
+} from '../utils/frameTransparency';
 
 interface AdminUploaderModalProps {
   isOpen: boolean;
@@ -73,6 +88,51 @@ export function AdminUploaderModal({
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
+
+  // Pre-Attached Picture Frame state (optional)
+  const [frameChoice, setFrameChoice] = useState<'none' | PictureFramePresetId>('none');
+  const [frameShape, setFrameShape] = useState<CustomFramePhotoShape>('rounded');
+  const [framePosition, setFramePosition] = useState<FramePosition>({
+    x: 50,
+    y: 36,
+    width: 48,
+    height: 42,
+  });
+  const [rawCustomFrameFile, setRawCustomFrameFile] = useState<File | null>(null);
+  const [autoRemoveWhiteBg, setAutoRemoveWhiteBg] = useState<boolean>(true);
+  const [processedCustomFrame, setProcessedCustomFrame] =
+    useState<ProcessedFrameImage | null>(null);
+  const [processingFrame, setProcessingFrame] = useState(false);
+
+  const previewStageRef = useRef<HTMLDivElement>(null);
+  const frameDragRef = useRef<{
+    stageRect: DOMRect;
+    offsetX: number;
+    offsetY: number;
+  } | null>(null);
+
+  // Re-process custom frame overlay whenever file or white-bg toggle changes
+  useEffect(() => {
+    if (!rawCustomFrameFile) {
+      setProcessedCustomFrame(null);
+      return;
+    }
+    let cancelled = false;
+    setProcessingFrame(true);
+    void processCustomFrameImage(rawCustomFrameFile, autoRemoveWhiteBg)
+      .then((res) => {
+        if (!cancelled) setProcessedCustomFrame(res);
+      })
+      .catch(() => {
+        if (!cancelled) setProcessedCustomFrame(null);
+      })
+      .finally(() => {
+        if (!cancelled) setProcessingFrame(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [rawCustomFrameFile, autoRemoveWhiteBg]);
 
   // Published templates management state (authenticated /admin only)
   const [publishedTemplates, setPublishedTemplates] = useState<EviteTemplate[]>([]);
@@ -189,9 +249,27 @@ export function AdminUploaderModal({
       return;
     }
 
+    if (frameChoice === 'custom' && !processedCustomFrame) {
+      setUploadError('Please upload a custom frame overlay image (PNG/SVG) or choose a built-in frame.');
+      return;
+    }
+
     setUploading(true);
     setUploadError(null);
     setUploadSuccess(null);
+
+    const framePayload =
+      frameChoice === 'none'
+        ? {}
+        : {
+            defaultFrameId: frameChoice,
+            customFrameBlob:
+              frameChoice === 'custom' ? processedCustomFrame?.blob ?? null : null,
+            customFrameExt: processedCustomFrame?.fileExtension,
+            customFrameContentType: processedCustomFrame?.contentType,
+            frameShape,
+            framePosition,
+          };
 
     try {
       const created =
@@ -203,6 +281,7 @@ export function AdminUploaderModal({
               defaultFontStyle,
               defaultTextColor,
               defaultLayout,
+              ...framePayload,
             })
           : await uploadAdminTemplate({
               name: name.trim(),
@@ -211,6 +290,7 @@ export function AdminUploaderModal({
               defaultTextColor,
               defaultLayout,
               file: file!,
+              ...framePayload,
             });
 
       onTemplateUploaded(created);
@@ -218,6 +298,9 @@ export function AdminUploaderModal({
       setName('');
       setFile(null);
       setAiGeneratedUrl(null);
+      setFrameChoice('none');
+      setRawCustomFrameFile(null);
+      setProcessedCustomFrame(null);
       void loadPublishedList();
     } catch (err) {
       setUploadError(
@@ -620,6 +703,316 @@ export function AdminUploaderModal({
                 </label>
               </div>
             )}
+
+            {/* Optional Pre-Attached Picture Frame Section */}
+            <div className="space-y-3 rounded-[14px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)]/60 p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--iqc-text)]">
+                  <Frame className="h-4 w-4 text-[var(--iqc-accent-text)]" />
+                  Pre-Attached Picture Frame (optional)
+                </span>
+                <span className="text-[11px] text-[var(--iqc-text-muted)]">
+                  Auto-loads when buyer selects template
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="admin-frame-choice"
+                    className="mb-1 block text-[12px] font-medium text-[var(--iqc-text-muted)]"
+                  >
+                    Frame choice
+                  </label>
+                  <select
+                    id="admin-frame-choice"
+                    value={frameChoice}
+                    onChange={(e) =>
+                      setFrameChoice(e.target.value as 'none' | PictureFramePresetId)
+                    }
+                    className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-2.5 py-2 text-[13px] text-[var(--iqc-text)]"
+                  >
+                    <option value="none">None</option>
+                    {BUILTIN_PICTURE_FRAMES.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.label}
+                      </option>
+                    ))}
+                    <option value="custom">Upload Custom Frame Overlay (.png / .svg)</option>
+                  </select>
+                </div>
+
+                {frameChoice !== 'none' && (
+                  <div>
+                    <label
+                      htmlFor="admin-frame-shape"
+                      className="mb-1 block text-[12px] font-medium text-[var(--iqc-text-muted)]"
+                    >
+                      Inner photo cutout shape
+                    </label>
+                    <select
+                      id="admin-frame-shape"
+                      value={frameShape}
+                      onChange={(e) =>
+                        setFrameShape(e.target.value as CustomFramePhotoShape)
+                      }
+                      className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-2.5 py-2 text-[13px] text-[var(--iqc-text)]"
+                    >
+                      {CUSTOM_FRAME_SHAPES.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              {frameChoice === 'custom' && (
+                <div className="space-y-2.5 rounded-[10px] border border-[var(--iqc-border)] bg-[var(--iqc-surface)] p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label
+                      htmlFor="admin-custom-frame-file"
+                      className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-[8px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3 py-1.5 text-[12px] font-semibold text-[var(--iqc-text)] hover:border-[var(--iqc-accent)]"
+                    >
+                      <Upload className="h-3.5 w-3.5 text-[var(--iqc-accent-text)]" />
+                      {rawCustomFrameFile
+                        ? rawCustomFrameFile.name
+                        : 'Choose Custom Frame (.png / .jpg / .webp / .svg)'}
+                      <input
+                        id="admin-custom-frame-file"
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0] ?? null;
+                          setRawCustomFrameFile(f);
+                          if (f) {
+                            setAutoRemoveWhiteBg(!isSvgFrameFile(f));
+                          }
+                        }}
+                        className="sr-only"
+                      />
+                    </label>
+                    {processingFrame && (
+                      <span className="inline-flex items-center gap-1 text-[11px] text-[var(--iqc-accent-text)]">
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                        Processing transparency...
+                      </span>
+                    )}
+                  </div>
+
+                  <label className="flex cursor-pointer items-center gap-2 text-[12px] text-[var(--iqc-text-muted)]">
+                    <input
+                      type="checkbox"
+                      checked={autoRemoveWhiteBg}
+                      onChange={(e) => setAutoRemoveWhiteBg(e.target.checked)}
+                      className="h-4 w-4 rounded accent-[var(--iqc-accent)]"
+                    />
+                    <span>Auto-remove white background (make white transparent)</span>
+                  </label>
+                </div>
+              )}
+
+              {/* Interactive Frame Placement Preview (Drag to move + Width/Height sliders) */}
+              {frameChoice !== 'none' && (
+                <div className="space-y-2.5 border-t border-[var(--iqc-divider)] pt-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[12px] font-semibold text-[var(--iqc-text)]">
+                      Interactive Frame Placement Preview
+                    </span>
+                    <span className="tabular-nums text-[11px] text-[var(--iqc-accent-text)]">
+                      X:{Math.round(framePosition.x)}% Y:{Math.round(framePosition.y)}% •{' '}
+                      {Math.round(framePosition.width)}% × {Math.round(framePosition.height)}%
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-start">
+                    <div
+                      ref={previewStageRef}
+                      className="relative aspect-[5/7] w-[180px] shrink-0 overflow-hidden rounded-[12px] border border-[var(--iqc-border-strong)] bg-[#1B2E48]"
+                    >
+                      {(() => {
+                        const bgUrl = adminMode === 'ai' ? aiGeneratedUrl : previewUrl;
+                        const isBgVideo =
+                          adminMode === 'upload' &&
+                          file &&
+                          detectMediaTypeFromFile(file) === 'video';
+                        if (!bgUrl) {
+                          return (
+                            <div className="flex h-full w-full items-center justify-center p-3 text-center text-[11px] text-[var(--iqc-text-muted)]">
+                              Upload or generate a background to preview placement
+                            </div>
+                          );
+                        }
+                        return isBgVideo ? (
+                          <video
+                            crossOrigin="anonymous"
+                            src={bgUrl}
+                            autoPlay
+                            loop
+                            muted
+                            playsInline
+                            className="absolute inset-0 h-full w-full object-cover"
+                          />
+                        ) : (
+                          <img
+                            src={bgUrl}
+                            alt="Placement preview background"
+                            crossOrigin="anonymous"
+                            className="absolute inset-0 h-full w-full object-cover"
+                            draggable={false}
+                          />
+                        );
+                      })()}
+
+                      {/* Draggable Frame Overlay */}
+                      {(() => {
+                        const def = getPictureFrameDef(frameChoice);
+                        const borderRadius = def
+                          ? def.photoBorderRadius
+                          : getCustomFrameBorderRadius(frameShape);
+                        const inset = def
+                          ? def.photoInset
+                          : { top: 6, right: 6, bottom: 6, left: 6 };
+                        return (
+                          <div
+                            role="button"
+                            tabIndex={0}
+                            aria-label="Drag frame to position on template"
+                            onPointerDown={(e) => {
+                              e.stopPropagation();
+                              const stage = previewStageRef.current;
+                              if (!stage) return;
+                              const rect = stage.getBoundingClientRect();
+                              const px = ((e.clientX - rect.left) / rect.width) * 100;
+                              const py = ((e.clientY - rect.top) / rect.height) * 100;
+                              frameDragRef.current = {
+                                stageRect: rect,
+                                offsetX: px - framePosition.x,
+                                offsetY: py - framePosition.y,
+                              };
+                              e.currentTarget.setPointerCapture(e.pointerId);
+                            }}
+                            onPointerMove={(e) => {
+                              const drag = frameDragRef.current;
+                              if (!drag) return;
+                              const rawX =
+                                ((e.clientX - drag.stageRect.left) / drag.stageRect.width) *
+                                  100 -
+                                drag.offsetX;
+                              const rawY =
+                                ((e.clientY - drag.stageRect.top) / drag.stageRect.height) *
+                                  100 -
+                                drag.offsetY;
+                              setFramePosition((prev) => ({
+                                ...prev,
+                                x: Math.max(10, Math.min(90, Math.round(rawX))),
+                                y: Math.max(10, Math.min(90, Math.round(rawY))),
+                              }));
+                            }}
+                            onPointerUp={(e) => {
+                              if (frameDragRef.current) {
+                                frameDragRef.current = null;
+                                if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                                  e.currentTarget.releasePointerCapture(e.pointerId);
+                                }
+                              }
+                            }}
+                            className="absolute touch-none cursor-grab ring-1 ring-[#E5C567]/80 active:cursor-grabbing"
+                            style={{
+                              left: `${framePosition.x}%`,
+                              top: `${framePosition.y}%`,
+                              width: `${framePosition.width}%`,
+                              height: `${framePosition.height}%`,
+                              transform: 'translate(-50%, -50%)',
+                            }}
+                          >
+                            <div
+                              className="absolute flex items-center justify-center bg-[#0F1C2E]/45 text-center text-[8px] font-semibold text-[#FBF4E8]"
+                              style={{
+                                top: `${inset.top}%`,
+                                right: `${inset.right}%`,
+                                bottom: `${inset.bottom}%`,
+                                left: `${inset.left}%`,
+                                borderRadius,
+                              }}
+                            >
+                              Photo
+                            </div>
+                            {def ? (
+                              <svg
+                                viewBox={def.viewBox}
+                                className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+                                dangerouslySetInnerHTML={{ __html: def.svgOverlay }}
+                              />
+                            ) : processedCustomFrame?.dataUrl ? (
+                              <img
+                                src={processedCustomFrame.dataUrl}
+                                alt="Custom frame preview"
+                                className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+                                draggable={false}
+                              />
+                            ) : null}
+                          </div>
+                        );
+                      })()}
+                    </div>
+
+                    <div className="w-full flex-1 space-y-2.5">
+                      <div>
+                        <div className="mb-1 flex items-center justify-between text-[12px]">
+                          <span className="text-[var(--iqc-text-muted)]">Frame width</span>
+                          <span className="tabular-nums text-[var(--iqc-accent-text)]">
+                            {framePosition.width}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={20}
+                          max={90}
+                          step={1}
+                          value={framePosition.width}
+                          onChange={(e) =>
+                            setFramePosition((prev) => ({
+                              ...prev,
+                              width: Number(e.target.value),
+                            }))
+                          }
+                          className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
+                        />
+                      </div>
+
+                      <div>
+                        <div className="mb-1 flex items-center justify-between text-[12px]">
+                          <span className="text-[var(--iqc-text-muted)]">Frame height</span>
+                          <span className="tabular-nums text-[var(--iqc-accent-text)]">
+                            {framePosition.height}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={20}
+                          max={90}
+                          step={1}
+                          value={framePosition.height}
+                          onChange={(e) =>
+                            setFramePosition((prev) => ({
+                              ...prev,
+                              height: Number(e.target.value),
+                            }))
+                          }
+                          className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
+                        />
+                      </div>
+
+                      <p className="text-[11px] leading-relaxed text-[var(--iqc-text-muted)]">
+                        Drag the frame directly inside the preview card to position where the buyer&apos;s photo opening will sit.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
 
             {uploadError && (
               <div

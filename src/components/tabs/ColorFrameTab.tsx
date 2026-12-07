@@ -21,6 +21,10 @@ import {
   CUSTOM_FRAME_SHAPES,
   getPictureFrameDef,
 } from '../../data/pictureFrames';
+import {
+  isSvgFrameFile,
+  processCustomFrameImage,
+} from '../../utils/frameTransparency';
 import { SpectrumColorPicker } from '../SpectrumColorPicker';
 
 interface ColorFrameTabProps {
@@ -80,6 +84,7 @@ export function ColorFrameTab({
 }: ColorFrameTabProps) {
   const [activeTarget, setActiveTarget] = useState<ColorTarget>('headlineColor');
   const [customShape, setCustomShape] = useState<CustomFramePhotoShape>('rounded');
+  const [autoRemoveWhiteBg, setAutoRemoveWhiteBg] = useState<boolean>(true);
   const customFrameInputRef = useRef<HTMLInputElement>(null);
   const framePhotoInputRef = useRef<HTMLInputElement>(null);
 
@@ -89,17 +94,23 @@ export function ColorFrameTab({
     photoFrames[photoFrames.length - 1] ??
     null;
 
-  const handleUploadCustomFrame = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleUploadCustomFrame = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        onAddPhotoFrame('custom', reader.result, customShape);
-      }
-    };
-    reader.readAsDataURL(file);
     e.target.value = '';
+    try {
+      const shouldRemoveWhite = !isSvgFrameFile(file) && autoRemoveWhiteBg;
+      const processed = await processCustomFrameImage(file, shouldRemoveWhite);
+      onAddPhotoFrame('custom', processed.dataUrl, customShape);
+    } catch {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          onAddPhotoFrame('custom', reader.result, customShape);
+        }
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
   const handleUploadPhotoIntoFrame = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -314,12 +325,22 @@ export function ColorFrameTab({
             <input
               ref={customFrameInputRef}
               type="file"
-              accept="image/png,image/svg+xml"
-              onChange={handleUploadCustomFrame}
+              accept="image/png,image/jpeg,image/webp,image/svg+xml"
+              onChange={(e) => void handleUploadCustomFrame(e)}
               className="sr-only"
-              aria-label="Upload custom PNG or SVG picture frame"
+              aria-label="Upload custom PNG, JPG, WebP, or SVG picture frame"
             />
           </div>
+
+          <label className="flex cursor-pointer items-center gap-2 text-[12px] text-[var(--iqc-text-muted)]">
+            <input
+              type="checkbox"
+              checked={autoRemoveWhiteBg}
+              onChange={(e) => setAutoRemoveWhiteBg(e.target.checked)}
+              className="h-4 w-4 rounded accent-[var(--iqc-accent)]"
+            />
+            <span>Auto-remove white background (make white transparent)</span>
+          </label>
 
           <div>
             <span className="mb-1 block text-[11px] font-medium text-[var(--iqc-text-muted)]">

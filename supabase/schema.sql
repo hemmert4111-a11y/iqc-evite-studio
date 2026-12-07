@@ -54,8 +54,19 @@ create table if not exists public.templates (
   default_font text not null default 'serif',
   default_color text not null default '#1B3B2B',
   recommended_layout text not null default 'classic',
+  default_frame_id text,
+  custom_frame_url text,
+  frame_shape text,
+  frame_position jsonb,
   created_at timestamptz not null default now()
 );
+
+-- Safe migration if public.templates already exists without pre-attached frame columns
+alter table public.templates
+  add column if not exists default_frame_id text,
+  add column if not exists custom_frame_url text,
+  add column if not exists frame_shape text,
+  add column if not exists frame_position jsonb;
 
 alter table public.templates enable row level security;
 
