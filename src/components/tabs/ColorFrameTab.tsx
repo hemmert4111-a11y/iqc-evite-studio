@@ -2,7 +2,10 @@ import { useRef, useState } from 'react';
 import {
   Frame,
   ImagePlus,
+  Minus,
+  Plus,
   RefreshCw,
+  RotateCcw,
   Trash2,
   Upload,
   X,
@@ -681,36 +684,99 @@ export function ColorFrameTab({
               />
             </div>
 
-            {/* Photo Zoom & Pan X/Y (center faces inside frame) */}
-            <div className="space-y-2">
+            {/* Photo Zoom (-/+ & slider) + Center / Reset Crop + Pan X/Y */}
+            <div className="space-y-2.5">
               <div>
-                <div className="mb-1 flex items-center justify-between">
+                <div className="mb-1.5 flex items-center justify-between gap-2">
                   <label
                     htmlFor="frame-photo-zoom"
                     className="text-[12px] font-medium text-[var(--iqc-text)]"
                   >
-                    Photo Zoom
+                    Photo Zoom{' '}
+                    <span className="ml-1 tabular-nums font-semibold text-[var(--iqc-accent-text)]">
+                      {activeFrame.photoZoom.toFixed(2)}x
+                    </span>
                   </label>
-                  <span className="tabular-nums text-[12px] font-semibold text-[var(--iqc-accent-text)]">
-                    {activeFrame.photoZoom.toFixed(2)}x
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdatePhotoFrame(activeFrame.uid, {
+                        photoZoom: 1,
+                        photoPanX: 0,
+                        photoPanY: 0,
+                      })
+                    }
+                    className="inline-flex min-h-[30px] items-center gap-1 rounded-[8px] border border-[var(--iqc-border)] bg-[var(--iqc-surface)] px-2 text-[11px] font-semibold text-[var(--iqc-text-muted)] transition-colors hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-accent-text)]"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    Center / Reset Crop
+                  </button>
                 </div>
-                <input
-                  id="frame-photo-zoom"
-                  type="range"
-                  min={1}
-                  max={3}
-                  step={0.05}
-                  value={activeFrame.photoZoom}
-                  onChange={(e) =>
-                    onUpdatePhotoFrame(
-                      activeFrame.uid,
-                      { photoZoom: Number(e.target.value) },
-                      { coalesce: true }
-                    )
-                  }
-                  className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
-                />
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    aria-label="Zoom photo out"
+                    disabled={activeFrame.photoZoom <= 1}
+                    onClick={() => {
+                      const nextZoom = Math.max(
+                        1,
+                        Math.round((activeFrame.photoZoom - 0.15) * 20) / 20
+                      );
+                      const maxPan = Math.min(
+                        50,
+                        Math.max(0, ((nextZoom - 1) / (2 * nextZoom)) * 100)
+                      );
+                      onUpdatePhotoFrame(activeFrame.uid, {
+                        photoZoom: nextZoom,
+                        photoPanX: Math.max(-maxPan, Math.min(maxPan, activeFrame.photoPanX)),
+                        photoPanY: Math.max(-maxPan, Math.min(maxPan, activeFrame.photoPanY)),
+                      });
+                    }}
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] text-[var(--iqc-text)] transition-colors hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-accent-text)] disabled:opacity-45"
+                  >
+                    <Minus className="h-3.5 w-3.5" />
+                  </button>
+                  <input
+                    id="frame-photo-zoom"
+                    type="range"
+                    min={1}
+                    max={3}
+                    step={0.05}
+                    value={activeFrame.photoZoom}
+                    onChange={(e) => {
+                      const nextZoom = Number(e.target.value);
+                      const maxPan = Math.min(
+                        50,
+                        Math.max(0, ((nextZoom - 1) / (2 * nextZoom)) * 100)
+                      );
+                      onUpdatePhotoFrame(
+                        activeFrame.uid,
+                        {
+                          photoZoom: nextZoom,
+                          photoPanX: Math.max(-maxPan, Math.min(maxPan, activeFrame.photoPanX)),
+                          photoPanY: Math.max(-maxPan, Math.min(maxPan, activeFrame.photoPanY)),
+                        },
+                        { coalesce: true }
+                      );
+                    }}
+                    className="h-2 min-w-0 flex-1 cursor-pointer accent-[var(--iqc-accent)]"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Zoom photo in"
+                    disabled={activeFrame.photoZoom >= 3}
+                    onClick={() => {
+                      const nextZoom = Math.min(
+                        3,
+                        Math.round((activeFrame.photoZoom + 0.15) * 20) / 20
+                      );
+                      onUpdatePhotoFrame(activeFrame.uid, { photoZoom: nextZoom });
+                    }}
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] text-[var(--iqc-text)] transition-colors hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-accent-text)] disabled:opacity-45"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">

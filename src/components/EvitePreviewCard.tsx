@@ -1,5 +1,16 @@
 import { forwardRef, useEffect, useRef, useState } from 'react';
-import { ImagePlus, Pause, Play, Volume2, VolumeX } from 'lucide-react';
+import {
+  Hand,
+  ImagePlus,
+  Minus,
+  Move,
+  Pause,
+  Play,
+  Plus,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import type {
   BackdropCornerRadius,
   ElementFinish,
@@ -31,6 +42,11 @@ interface EvitePreviewCardProps {
   onMoveElement: (uid: string, x: number, y: number) => void;
   onSelectPhotoFrame?: (uid: string | null) => void;
   onMovePhotoFrame?: (uid: string, x: number, y: number) => void;
+  onUpdatePhotoFrame?: (
+    uid: string,
+    patch: Partial<PlacedPhotoFrame>,
+    options?: { coalesce?: boolean }
+  ) => void;
   onUploadPhotoIntoFrame?: (uid: string, photoDataUrl: string) => void;
 }
 
@@ -58,6 +74,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
       onMoveElement,
       onSelectPhotoFrame,
       onMovePhotoFrame,
+      onUpdatePhotoFrame,
       onUploadPhotoIntoFrame,
     },
     ref
@@ -225,6 +242,22 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
       startClientY: number;
       moved: boolean;
     } | null>(null);
+
+    const photoPanDragRef = useRef<{
+      uid: string;
+      photoRect: DOMRect;
+      startClientX: number;
+      startClientY: number;
+      startPanX: number;
+      startPanY: number;
+      activeZoom: number;
+    } | null>(null);
+
+    const [frameInteractionMode, setFrameInteractionMode] = useState<
+      'pan-photo' | 'move-frame'
+    >('pan-photo');
+    const [isPanningPhoto, setIsPanningPhoto] = useState(false);
+
     const clickToUploadFrameUidRef = useRef<string | null>(null);
     const framePhotoUploadInputRef = useRef<HTMLInputElement>(null);
 
@@ -339,11 +372,125 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
       reader.onload = () => {
         if (typeof reader.result === 'string') {
           onUploadPhotoIntoFrame(targetUid, reader.result);
+          setFrameInteractionMode('pan-photo');
         }
       };
       reader.readAsDataURL(file);
       e.target.value = '';
       clickToUploadFrameUidRef.current = null;
+    };
+
+    const clampPanForZoom = (pan: number, zoom: number): number => {
+      // Keep the photo covering the full cutout opening with zero empty gaps
+      const maxPan = Math.min(50, Math.max(0, ((zoom - 1) / (2 * zoom)) * 100));
+      return Math.max(-maxPan, Math.min(maxPan, Math.round(pan * 10) / 10));
+    };
+
+    const handlePhotoPanPointerDown = (
+      e: React.PointerEvent<HTMLDivElement>,
+      frame: PlacedPhotoFrame
+    ) => {
+      if (!frame.photoUrl || frameInteractionMode !== 'pan-photo') return;
+      e.stopPropagation();
+      onSelectPhotoFrame?.(frame.uid);
+
+      const rect = e.currentTarget.getBoundingClientRect();
+      // Gently boost to 1.2x if user starts dragging at 1.0x so they can pan immediately with zero gaps
+      const activeZoom = frame.photoZoom < 1.05 ? 1.2 : frame.photoZoom;
+      if (activeZoom !== frame.photoZoom) {
+        onUpdatePhotoFrame?.(frame.uid, { photoZoom: activeZoom }, { coalesce: true });
+      }
+
+      photoPanDragRef.current = {
+        uid: frame.uid,
+        photoRect: rect,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        startPanX: frame.photoPanX,
+        startPanY: frame.photoPanY,
+        activeZoom,
+      };
+      setIsPanningPhoto(true);
+      e.currentTarget.setPointerCapture(e.pointerId);
+    };
+
+    const handlePhotoPanPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+      const drag = photoPanDragRef.current;
+      if (!drag) return;
+      e.stopPropagation();
+      const dxPct =
+        ((e.clientX - drag.startClientX) / Math.max(1, drag.photoRect.width)) *
+        (100 / drag.activeZoom);
+      const dyPct =
+        ((e.clientY - drag.startClientY) / Math.max(1, drag.photoRect.height)) *
+        (100 / drag.activeZoom);
+      const nextPanX = clampPanForZoom(drag.startPanX + dxPct, drag.activeZoom);
+      const nextPanY = clampPanForZoom(drag.startPanY + dyPct, drag.activeZoom);
+      onUpdatePhotoFrame?.(
+        drag.uid,
+        { photoPanX: nextPanX, photoPanY: nextPanY },
+        { coalesce: true }
+      );
+    };
+
+    const handlePhotoPanPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+      if (photoPanDragRef.current) {
+        e.stopPropagation();
+        photoPanDragRef.current = null;
+        setIsPanningPhoto(false);
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      }
+    };
+
+    const handlePhotoWheelZoom = (
+      e: React.WheelEvent<HTMLDivElement>,
+      frame: PlacedPhotoFrame
+    ) => {
+      if (!frame.photoUrl || !onUpdatePhotoFrame) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const delta = e.deltaY < 0 ? 0.1 : -0.1;
+      const nextZoom = Math.max(
+        1,
+        Math.min(3, Math.round((frame.photoZoom + delta) * 20) / 20)
+      );
+      onUpdatePhotoFrame(
+        frame.uid,
+        {
+          photoZoom: nextZoom,
+          photoPanX: clampPanForZoom(frame.photoPanX, nextZoom),
+          photoPanY: clampPanForZoom(frame.photoPanY, nextZoom),
+        },
+        { coalesce: true }
+      );
+    };
+
+    const handleStepPhotoZoom = (
+      e: React.MouseEvent,
+      frame: PlacedPhotoFrame,
+      delta: number
+    ) => {
+      e.stopPropagation();
+      const nextZoom = Math.max(
+        1,
+        Math.min(3, Math.round((frame.photoZoom + delta) * 20) / 20)
+      );
+      onUpdatePhotoFrame?.(frame.uid, {
+        photoZoom: nextZoom,
+        photoPanX: clampPanForZoom(frame.photoPanX, nextZoom),
+        photoPanY: clampPanForZoom(frame.photoPanY, nextZoom),
+      });
+    };
+
+    const handleResetPhotoCrop = (e: React.MouseEvent, frame: PlacedPhotoFrame) => {
+      e.stopPropagation();
+      onUpdatePhotoFrame?.(frame.uid, {
+        photoZoom: 1,
+        photoPanX: 0,
+        photoPanY: 0,
+      });
     };
 
     const aspectClass =
@@ -745,9 +892,19 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                     className="absolute inset-0 flex items-center justify-center bg-transparent"
                     style={silhouetteMaskStyle}
                   >
-                    {/* Clipped Inner Photo Window */}
+                    {/* Clipped Inner Photo Window (supports direct grab-to-pan & mouse-wheel zoom) */}
                     <div
-                      className="overflow-hidden bg-transparent"
+                      onPointerDown={(e) => handlePhotoPanPointerDown(e, frame)}
+                      onPointerMove={handlePhotoPanPointerMove}
+                      onPointerUp={handlePhotoPanPointerUp}
+                      onWheel={(e) => handlePhotoWheelZoom(e, frame)}
+                      className={`overflow-hidden bg-transparent ${
+                        frame.photoUrl && frameInteractionMode === 'pan-photo'
+                          ? isPanningPhoto
+                            ? 'cursor-grabbing'
+                            : 'cursor-grab'
+                          : ''
+                      }`}
                       style={
                         def
                           ? {
@@ -779,7 +936,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                           alt="Framed invitation photo"
                           crossOrigin="anonymous"
                           draggable={false}
-                          className="h-full w-full object-cover"
+                          className="pointer-events-none h-full w-full select-none object-cover"
                           style={{
                             transform: `scale(${frame.photoZoom}) translate(${frame.photoPanX}%, ${frame.photoPanY}%)`,
                             transformOrigin: 'center center',
@@ -1406,6 +1563,94 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
             </div>
           </div>
         )}
+        {/* Floating Quick-Toolbar for Selected Framed Photo (Pan Photo vs Move Frame, Zoom -/+, Reset Crop) */}
+        {!isExporting &&
+          !hideBackgroundForOverlayCapture &&
+          (() => {
+            const activeSelectedFrame = (styleConfig.photoFrames ?? []).find(
+              (f) => f.uid === selectedFrameUid && Boolean(f.photoUrl)
+            );
+            if (!activeSelectedFrame) return null;
+            return (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
+                className="absolute inset-x-2.5 top-2.5 z-30 flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-[#E5C567]/45 bg-[#0F1C2E]/90 px-2 py-1.5 text-[11px] text-[#FBF4E8] shadow-lg backdrop-blur-md"
+              >
+                {/* Pan Photo vs Move Frame Toggle Pill */}
+                <div
+                  role="radiogroup"
+                  aria-label="Framed photo drag mode"
+                  className="inline-flex rounded-lg border border-white/15 bg-black/30 p-0.5"
+                >
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={frameInteractionMode === 'pan-photo'}
+                    onClick={() => setFrameInteractionMode('pan-photo')}
+                    className={`inline-flex min-h-[30px] items-center gap-1 rounded-md px-2 font-semibold transition-colors ${
+                      frameInteractionMode === 'pan-photo'
+                        ? 'bg-[#C8A23A] text-[#0F1C2E]'
+                        : 'text-[#FBF4E8]/80 hover:text-white'
+                    }`}
+                  >
+                    <Hand className="h-3 w-3" />
+                    Pan Photo
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={frameInteractionMode === 'move-frame'}
+                    onClick={() => setFrameInteractionMode('move-frame')}
+                    className={`inline-flex min-h-[30px] items-center gap-1 rounded-md px-2 font-semibold transition-colors ${
+                      frameInteractionMode === 'move-frame'
+                        ? 'bg-[#C8A23A] text-[#0F1C2E]'
+                        : 'text-[#FBF4E8]/80 hover:text-white'
+                    }`}
+                  >
+                    <Move className="h-3 w-3" />
+                    Move Frame
+                  </button>
+                </div>
+
+                {/* Zoom - / + and Reset Crop */}
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-label="Zoom photo out"
+                    onClick={(e) => handleStepPhotoZoom(e, activeSelectedFrame, -0.15)}
+                    disabled={activeSelectedFrame.photoZoom <= 1}
+                    className="flex h-7 w-7 items-center justify-center rounded-md bg-white/10 text-white transition-colors hover:bg-[#C8A23A] hover:text-[#0F1C2E] disabled:opacity-40"
+                  >
+                    <Minus className="h-3.5 w-3.5" />
+                  </button>
+                  <span className="min-w-[38px] text-center font-semibold tabular-nums text-[#E5C567]">
+                    {activeSelectedFrame.photoZoom.toFixed(2)}x
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Zoom photo in"
+                    onClick={(e) => handleStepPhotoZoom(e, activeSelectedFrame, 0.15)}
+                    disabled={activeSelectedFrame.photoZoom >= 3}
+                    className="flex h-7 w-7 items-center justify-center rounded-md bg-white/10 text-white transition-colors hover:bg-[#C8A23A] hover:text-[#0F1C2E] disabled:opacity-40"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Center and reset photo crop"
+                    title="Center / Reset Crop"
+                    onClick={(e) => handleResetPhotoCrop(e, activeSelectedFrame)}
+                    className="ml-0.5 inline-flex h-7 items-center gap-1 rounded-md border border-white/15 bg-white/10 px-2 font-semibold text-white transition-colors hover:border-[#E5C567] hover:text-[#E5C567]"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    Reset
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
+
         {/* Tap to Unmute Pill + Hover/Tap Video Controls (z-30 above text, stickers & watermark) */}
         {isVideoBackground && !isExporting && !hideBackgroundForOverlayCapture && (
           <>

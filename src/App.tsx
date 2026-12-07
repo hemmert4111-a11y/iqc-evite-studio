@@ -1210,6 +1210,7 @@ export default function App() {
                 onMoveElement={handleMoveElement}
                 onSelectPhotoFrame={handleSelectPhotoFrameFromCanvas}
                 onMovePhotoFrame={handleMovePhotoFrame}
+                onUpdatePhotoFrame={handleUpdatePhotoFrame}
                 onUploadPhotoIntoFrame={handleUploadPhotoIntoFrame}
               />
 
