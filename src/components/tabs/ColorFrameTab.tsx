@@ -46,7 +46,9 @@ interface ColorFrameTabProps {
   onAddPhotoFrame: (
     presetId: PictureFramePresetId,
     customFrameUrl?: string,
-    customShape?: CustomFramePhotoShape
+    customShape?: CustomFramePhotoShape,
+    silhouetteMaskUrl?: string,
+    photoMaskScale?: number
   ) => void;
   onSaveCustomFrame: (frame: Omit<SavedCustomFrame, 'id'>) => void;
   onRemoveSavedCustomFrame: (id: string) => void;
@@ -92,7 +94,8 @@ export function ColorFrameTab({
   onDeletePhotoFrame,
 }: ColorFrameTabProps) {
   const [activeTarget, setActiveTarget] = useState<ColorTarget>('headlineColor');
-  const [customShape, setCustomShape] = useState<CustomFramePhotoShape>('rounded');
+  const [customShape, setCustomShape] = useState<CustomFramePhotoShape>('circle');
+  const [customMaskScale, setCustomMaskScale] = useState<number>(82);
   const [autoRemoveWhiteBg, setAutoRemoveWhiteBg] = useState<boolean>(true);
   const customFrameInputRef = useRef<HTMLInputElement>(null);
   const framePhotoInputRef = useRef<HTMLInputElement>(null);
@@ -110,27 +113,50 @@ export function ColorFrameTab({
     const cleanName =
       file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() ||
       'Custom Frame';
-    const appliedShape: CustomFramePhotoShape =
-      customShape === 'none' ? 'rounded' : customShape;
     try {
       const shouldRemoveWhite = !isSvgFrameFile(file) && autoRemoveWhiteBg;
       const processed = await processCustomFrameImage(file, shouldRemoveWhite);
+      // Auto-default to Circle for circular/wreath frames, or use detected/chosen shape
+      const appliedShape: CustomFramePhotoShape =
+        processed.detectedShape === 'circle'
+          ? 'circle'
+          : customShape === 'none'
+            ? processed.detectedShape
+            : customShape;
+      setCustomShape(appliedShape);
       onSaveCustomFrame({
         name: cleanName,
         imageUrl: processed.dataUrl,
+        silhouetteMaskUrl: processed.silhouetteMaskDataUrl,
         defaultShape: appliedShape,
+        photoMaskScale: customMaskScale,
       });
-      onAddPhotoFrame('custom', processed.dataUrl, appliedShape);
+      onAddPhotoFrame(
+        'custom',
+        processed.dataUrl,
+        appliedShape,
+        processed.silhouetteMaskDataUrl,
+        customMaskScale
+      );
     } catch {
       const reader = new FileReader();
       reader.onload = () => {
         if (typeof reader.result === 'string') {
+          const fallbackShape: CustomFramePhotoShape =
+            customShape === 'none' ? 'circle' : customShape;
           onSaveCustomFrame({
             name: cleanName,
             imageUrl: reader.result,
-            defaultShape: appliedShape,
+            defaultShape: fallbackShape,
+            photoMaskScale: customMaskScale,
           });
-          onAddPhotoFrame('custom', reader.result, appliedShape);
+          onAddPhotoFrame(
+            'custom',
+            reader.result,
+            fallbackShape,
+            undefined,
+            customMaskScale
+          );
         }
       };
       reader.readAsDataURL(file);
@@ -423,12 +449,12 @@ export function ColorFrameTab({
 
           <div>
             <span className="mb-1 block text-[11px] font-medium text-[var(--iqc-text-muted)]">
-              Inner photo shape (for custom frames)
+              Photo Cutout Shape
             </span>
             <div
               role="radiogroup"
-              aria-label="Custom frame inner photo shape"
-              className="grid grid-cols-5 gap-1"
+              aria-label="Custom frame photo cutout shape"
+              className="grid grid-cols-3 gap-1.5"
             >
               {CUSTOM_FRAME_SHAPES.map((shape) => {
                 const currentShape =
@@ -448,7 +474,7 @@ export function ColorFrameTab({
                         onUpdatePhotoFrame(activeFrame.uid, { customShape: shape.id });
                       }
                     }}
-                    className={`min-h-[36px] rounded-[8px] border px-1.5 text-[11px] font-semibold transition-colors ${
+                    className={`min-h-[36px] rounded-[8px] border px-2 text-[11px] font-semibold transition-colors ${
                       active
                         ? 'border-[var(--iqc-accent)] bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
                         : 'border-[var(--iqc-border)] bg-[var(--iqc-surface)] text-[var(--iqc-text-muted)] hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)]'
@@ -459,6 +485,48 @@ export function ColorFrameTab({
                 );
               })}
             </div>
+          </div>
+
+          {/* Inner Photo Mask Scale Slider (50% - 100%, default 82%) */}
+          <div>
+            <div className="mb-1 flex items-center justify-between">
+              <label
+                htmlFor="custom-frame-mask-scale"
+                className="text-[11px] font-medium text-[var(--iqc-text-muted)]"
+              >
+                Inner Photo Mask Scale
+              </label>
+              <span className="tabular-nums text-[11px] font-semibold text-[var(--iqc-accent-text)]">
+                {activeFrame?.presetId === 'custom'
+                  ? activeFrame.photoMaskScale ?? customMaskScale
+                  : customMaskScale}
+                %
+              </span>
+            </div>
+            <input
+              id="custom-frame-mask-scale"
+              type="range"
+              min={50}
+              max={100}
+              step={1}
+              value={
+                activeFrame?.presetId === 'custom'
+                  ? activeFrame.photoMaskScale ?? customMaskScale
+                  : customMaskScale
+              }
+              onChange={(e) => {
+                const nextScale = Number(e.target.value);
+                setCustomMaskScale(nextScale);
+                if (activeFrame?.presetId === 'custom') {
+                  onUpdatePhotoFrame(
+                    activeFrame.uid,
+                    { photoMaskScale: nextScale },
+                    { coalesce: true }
+                  );
+                }
+              }}
+              className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
+            />
           </div>
 
           {/* My Custom Frames Saved Library Row */}
@@ -476,7 +544,13 @@ export function ColorFrameTab({
                     <button
                       type="button"
                       onClick={() =>
-                        onAddPhotoFrame('custom', cf.imageUrl, cf.defaultShape)
+                        onAddPhotoFrame(
+                          'custom',
+                          cf.imageUrl,
+                          cf.defaultShape,
+                          cf.silhouetteMaskUrl,
+                          cf.photoMaskScale ?? customMaskScale
+                        )
                       }
                       title={`Add ${cf.name} to canvas`}
                       className="flex min-h-[68px] w-full flex-col items-center justify-center gap-1 text-center"

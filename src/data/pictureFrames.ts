@@ -29,16 +29,20 @@ export interface PictureFrameDef {
   svgOverlay: string;
 }
 
+export const HEART_CLIP_PATH_D =
+  'M0.5,0.92 C0.47,0.90 0.05,0.62 0.05,0.32 C0.05,0.14 0.19,0.04 0.34,0.04 C0.42,0.04 0.47,0.08 0.5,0.14 C0.53,0.08 0.58,0.04 0.66,0.04 C0.81,0.04 0.95,0.14 0.95,0.32 C0.95,0.62 0.53,0.90 0.5,0.92 Z';
+
 export const CUSTOM_FRAME_SHAPES: {
   id: CustomFramePhotoShape;
   label: string;
   borderRadius: string;
 }[] = [
-  { id: 'none', label: 'None', borderRadius: '0px' },
-  { id: 'rectangle', label: 'Rectangle', borderRadius: '0px' },
-  { id: 'rounded', label: 'Rounded', borderRadius: '16px' },
   { id: 'circle', label: 'Circle', borderRadius: '9999px' },
+  { id: 'oval', label: 'Oval', borderRadius: '50%' },
   { id: 'arch', label: 'Arch', borderRadius: '999px 999px 10px 10px' },
+  { id: 'rounded', label: 'Rounded', borderRadius: '18px' },
+  { id: 'heart', label: 'Heart', borderRadius: '0px' },
+  { id: 'rectangle', label: 'Rectangle', borderRadius: '0px' },
 ];
 
 export const BUILTIN_PICTURE_FRAMES: PictureFrameDef[] = [

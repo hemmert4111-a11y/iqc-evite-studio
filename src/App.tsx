@@ -705,14 +705,19 @@ export default function App() {
     (
       presetId: PictureFramePresetId,
       customFrameUrl?: string,
-      customShape: CustomFramePhotoShape = 'rounded'
+      customShape: CustomFramePhotoShape = 'circle',
+      silhouetteMaskUrl?: string,
+      photoMaskScale = 82
     ) => {
       const uid = `pf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
       const newFrame: PlacedPhotoFrame = {
         uid,
         presetId,
         ...(customFrameUrl ? { customFrameUrl } : {}),
-        ...(presetId === 'custom' ? { customShape } : {}),
+        ...(silhouetteMaskUrl ? { silhouetteMaskUrl } : {}),
+        ...(presetId === 'custom'
+          ? { customShape, photoMaskScale }
+          : {}),
         x: 50,
         y: 36,
         scale: 1,

@@ -93,13 +93,22 @@ export type PictureFramePresetId =
   | 'holiday-wreath'
   | 'custom';
 
-export type CustomFramePhotoShape = 'none' | 'rectangle' | 'rounded' | 'circle' | 'arch';
+export type CustomFramePhotoShape =
+  | 'none'
+  | 'circle'
+  | 'oval'
+  | 'arch'
+  | 'rounded'
+  | 'heart'
+  | 'rectangle';
 
 export interface SavedCustomFrame {
   id: string;
   name: string;
   imageUrl: string;
+  silhouetteMaskUrl?: string;
   defaultShape: CustomFramePhotoShape;
+  photoMaskScale?: number;
   fromSupabase?: boolean;
 }
 
@@ -119,8 +128,12 @@ export interface PlacedPhotoFrame {
   presetId: PictureFramePresetId;
   /** Optional custom uploaded transparent PNG/SVG frame overlay */
   customFrameUrl?: string;
+  /** Solid silhouette alpha mask PNG preventing photo bleed past irregular/circular frame rims */
+  silhouetteMaskUrl?: string;
   /** Clip shape for photo inside a custom frame */
   customShape?: CustomFramePhotoShape;
+  /** Inner photo mask scale percentage (50 - 100%, default 82%) */
+  photoMaskScale?: number;
   /** Optional uploaded photo inside the frame */
   photoUrl?: string;
   /** Center X position on canvas (0-100%) */

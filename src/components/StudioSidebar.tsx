@@ -62,7 +62,9 @@ interface StudioSidebarProps {
   onAddPhotoFrame: (
     presetId: PictureFramePresetId,
     customFrameUrl?: string,
-    customShape?: CustomFramePhotoShape
+    customShape?: CustomFramePhotoShape,
+    silhouetteMaskUrl?: string,
+    photoMaskScale?: number
   ) => void;
   onSaveCustomFrame: (frame: Omit<SavedCustomFrame, 'id'>) => void;
   onRemoveSavedCustomFrame: (id: string) => void;

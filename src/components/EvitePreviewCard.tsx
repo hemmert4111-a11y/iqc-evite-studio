@@ -14,6 +14,7 @@ import { getStickerById, renderStickerSvgMarkup } from '../data/stickers';
 import {
   getCustomFrameBorderRadius,
   getPictureFrameDef,
+  HEART_CLIP_PATH_D,
 } from '../data/pictureFrames';
 import { detectMediaTypeFromUrl } from '../utils/mediaUtils';
 import { MotionOverlayCanvas } from './MotionOverlayCanvas';
@@ -675,15 +676,32 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
             {styleConfig.photoFrames.map((frame) => {
               const def = getPictureFrameDef(frame.presetId);
               const isSelected = !isExporting && selectedFrameUid === frame.uid;
-              const baseW = def ? def.defaultWidth : 176;
-              const baseH = def ? def.defaultHeight : 210;
-              const inset = def
-                ? def.photoInset
-                : { top: 10, right: 10, bottom: 10, left: 10 };
+              const baseW = def ? def.defaultWidth : 190;
+              const baseH = def ? def.defaultHeight : 190;
               const borderRadius = def
                 ? def.photoBorderRadius
                 : getCustomFrameBorderRadius(frame.customShape);
+              const activeClipPathD = def
+                ? def.svgClipPathD
+                : frame.customShape === 'heart'
+                  ? HEART_CLIP_PATH_D
+                  : undefined;
               const clipId = `pf-clip-${frame.uid}`;
+              const maskScalePct = Math.max(50, Math.min(100, frame.photoMaskScale ?? 82));
+              const isCustomCircle = !def && frame.customShape === 'circle';
+              const silhouetteMaskStyle: React.CSSProperties =
+                !def && frame.silhouetteMaskUrl
+                  ? {
+                      maskImage: `url(${frame.silhouetteMaskUrl})`,
+                      WebkitMaskImage: `url(${frame.silhouetteMaskUrl})`,
+                      maskSize: 'contain',
+                      WebkitMaskSize: 'contain',
+                      maskRepeat: 'no-repeat',
+                      WebkitMaskRepeat: 'no-repeat',
+                      maskPosition: 'center',
+                      WebkitMaskPosition: 'center',
+                    }
+                  : {};
 
               return (
                 <div
@@ -708,54 +726,74 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       : undefined,
                   }}
                 >
-                  {/* Optional SVG objectBoundingBox clipPath (e.g. Romantic Heart) */}
-                  {def?.svgClipPathD && (
+                  {/* Optional SVG objectBoundingBox clipPath (Romantic Heart / Custom Heart) */}
+                  {activeClipPathD && (
                     <svg
                       aria-hidden="true"
                       className="pointer-events-none absolute h-0 w-0 overflow-hidden"
                     >
                       <defs>
                         <clipPath id={clipId} clipPathUnits="objectBoundingBox">
-                          <path d={def.svgClipPathD} />
+                          <path d={activeClipPathD} />
                         </clipPath>
                       </defs>
                     </svg>
                   )}
 
-                  {/* Clipped Inner Photo Window (100% transparent — no dark rectangular box) */}
+                  {/* Outer Silhouette-Masked Photo Layer (guarantees zero bleed outside custom frame rim) */}
                   <div
-                    className="absolute overflow-hidden bg-transparent"
-                    style={{
-                      top: `${inset.top}%`,
-                      right: `${inset.right}%`,
-                      bottom: `${inset.bottom}%`,
-                      left: `${inset.left}%`,
-                      background: 'transparent',
-                      borderRadius,
-                      clipPath: def?.svgClipPathD ? `url(#${clipId})` : undefined,
-                      WebkitClipPath: def?.svgClipPathD ? `url(#${clipId})` : undefined,
-                    }}
+                    className="absolute inset-0 flex items-center justify-center bg-transparent"
+                    style={silhouetteMaskStyle}
                   >
-                    {frame.photoUrl ? (
-                      <img
-                        src={frame.photoUrl}
-                        alt="Framed invitation photo"
-                        crossOrigin="anonymous"
-                        draggable={false}
-                        className="h-full w-full object-cover"
-                        style={{
-                          transform: `scale(${frame.photoZoom}) translate(${frame.photoPanX}%, ${frame.photoPanY}%)`,
-                          transformOrigin: 'center center',
-                        }}
-                      />
-                    ) : !isExporting ? (
-                      <div className="flex h-full w-full items-center justify-center bg-transparent p-2">
-                        <span className="inline-flex items-center gap-1 rounded-full border border-[#E5C567]/50 bg-[#0F1C2E]/45 px-2.5 py-1 text-[10px] font-semibold leading-tight text-[#FBF4E8] backdrop-blur-[2px]">
-                          <ImagePlus className="h-3.5 w-3.5 shrink-0 text-[#E5C567]" />
-                          Click to Insert Photo
-                        </span>
-                      </div>
-                    ) : null}
+                    {/* Clipped Inner Photo Window */}
+                    <div
+                      className="overflow-hidden bg-transparent"
+                      style={
+                        def
+                          ? {
+                              position: 'absolute',
+                              top: `${def.photoInset.top}%`,
+                              right: `${def.photoInset.right}%`,
+                              bottom: `${def.photoInset.bottom}%`,
+                              left: `${def.photoInset.left}%`,
+                              background: 'transparent',
+                              borderRadius,
+                              clipPath: activeClipPathD ? `url(#${clipId})` : undefined,
+                              WebkitClipPath: activeClipPathD ? `url(#${clipId})` : undefined,
+                            }
+                          : {
+                              width: `${maskScalePct}%`,
+                              height: isCustomCircle ? undefined : `${maskScalePct}%`,
+                              maxHeight: `${maskScalePct}%`,
+                              aspectRatio: isCustomCircle ? '1 / 1' : undefined,
+                              background: 'transparent',
+                              borderRadius,
+                              clipPath: activeClipPathD ? `url(#${clipId})` : undefined,
+                              WebkitClipPath: activeClipPathD ? `url(#${clipId})` : undefined,
+                            }
+                      }
+                    >
+                      {frame.photoUrl ? (
+                        <img
+                          src={frame.photoUrl}
+                          alt="Framed invitation photo"
+                          crossOrigin="anonymous"
+                          draggable={false}
+                          className="h-full w-full object-cover"
+                          style={{
+                            transform: `scale(${frame.photoZoom}) translate(${frame.photoPanX}%, ${frame.photoPanY}%)`,
+                            transformOrigin: 'center center',
+                          }}
+                        />
+                      ) : !isExporting ? (
+                        <div className="flex h-full w-full items-center justify-center bg-transparent p-2">
+                          <span className="inline-flex items-center gap-1 rounded-full border border-[#E5C567]/50 bg-[#0F1C2E]/45 px-2.5 py-1 text-[10px] font-semibold leading-tight text-[#FBF4E8] backdrop-blur-[2px]">
+                            <ImagePlus className="h-3.5 w-3.5 shrink-0 text-[#E5C567]" />
+                            Click to Insert Photo
+                          </span>
+                        </div>
+                      ) : null}
+                    </div>
                   </div>
 
                   {/* Frame Overlay (Built-in SVG or Custom Transparent PNG/SVG) */}
