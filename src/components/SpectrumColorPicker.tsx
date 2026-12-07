@@ -30,15 +30,32 @@ export const SPECTRUM_QUICK_SWATCHES: QuickSwatch[] = [
 
 const QUICK_SWATCHES_STORAGE_KEY = 'iqc_evite_quick_swatches';
 const QUICK_SWATCHES_SYNC_EVENT = 'iqc-quick-swatches-updated';
-const SWATCH_DRAG_MIME = 'application/x-iqc-swatch';
+const DRAG_THRESHOLD_PX = 6;
+const LONG_PRESS_MS = 480;
+const DOUBLE_TAP_MS = 320;
 
-type SwatchDragPayload =
-  | { source: 'recent'; hex: string }
-  | { source: 'quick'; index: number; hex: string };
+interface ActivePointerDrag {
+  pointerId: number;
+  pointerType: string;
+  source: 'recent' | 'quick';
+  hex: string;
+  fromIndex?: number;
+  startX: number;
+  startY: number;
+  currentX: number;
+  currentY: number;
+  isDragging: boolean;
+}
 
-// Module-level fallback so drag-over highlights and drops work consistently
-// across browsers and multiple SpectrumColorPicker instances.
-let activeDragPayload: SwatchDragPayload | null = null;
+function triggerHaptic(durationMs = 12): void {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(durationMs);
+    }
+  } catch {
+    // Ignore on browsers that restrict vibration (e.g. iOS Safari)
+  }
+}
 
 function readStoredQuickSwatches(): string[] {
   try {
@@ -48,11 +65,10 @@ function readStoredQuickSwatches(): string[] {
     if (!Array.isArray(parsed) || parsed.length !== 8) {
       return [...DEFAULT_QUICK_SWATCH_HEXES];
     }
-    const sanitized = parsed.map((item, idx) => {
+    return parsed.map((item, idx) => {
       const valid = typeof item === 'string' ? normalizeHex(item) : null;
       return valid ? valid.toUpperCase() : DEFAULT_QUICK_SWATCH_HEXES[idx];
     });
-    return sanitized;
   } catch {
     return [...DEFAULT_QUICK_SWATCH_HEXES];
   }
@@ -109,15 +125,24 @@ export function SpectrumColorPicker({
   const [quickSwatches, setQuickSwatches] = useState<string[]>(() =>
     readStoredQuickSwatches()
   );
+  const [pointerDrag, setPointerDrag] = useState<ActivePointerDrag | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [isEditMode, setIsEditMode] = useState(false);
   const [pendingPinColor, setPendingPinColor] = useState<string | null>(null);
   const [swatchFeedback, setSwatchFeedback] = useState<string | null>(null);
 
   const svBoxRef = useRef<HTMLDivElement>(null);
+  const quickSwatchRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const draggingRef = useRef(false);
   const latestHexRef = useRef(normalizedValue);
   const feedbackTimerRef = useRef<number | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const suppressClickRef = useRef(false);
+  const lastTapRef = useRef<{ index: number; time: number; colorBeforeTap: string } | null>(
+    null
+  );
+  const activePointerDragRef = useRef<ActivePointerDrag | null>(null);
+  const dragOverIndexRef = useRef<number | null>(null);
 
   // Sync external color changes (e.g. switching targets, presets, or Undo/Redo)
   useEffect(() => {
@@ -158,8 +183,18 @@ export function SpectrumColorPicker({
       if (feedbackTimerRef.current !== null) {
         window.clearTimeout(feedbackTimerRef.current);
       }
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+      }
     };
   }, []);
+
+  const clearLongPressTimer = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
 
   const flashFeedback = (message: string) => {
     setSwatchFeedback(message);
@@ -169,7 +204,7 @@ export function SpectrumColorPicker({
     feedbackTimerRef.current = window.setTimeout(() => {
       setSwatchFeedback(null);
       feedbackTimerRef.current = null;
-    }, 2200);
+    }, 2400);
   };
 
   const commitQuickSwatches = (next: string[], message?: string) => {
@@ -186,6 +221,7 @@ export function SpectrumColorPicker({
     const upper = valid.toUpperCase();
     const next = [...quickSwatches];
     next[index] = upper;
+    triggerHaptic(15);
     commitQuickSwatches(next, `Saved ${upper} to slot ${index + 1}`);
   };
 
@@ -202,30 +238,153 @@ export function SpectrumColorPicker({
     const next = [...quickSwatches];
     const [moved] = next.splice(fromIndex, 1);
     next.splice(toIndex, 0, moved);
+    triggerHaptic(15);
     commitQuickSwatches(next, 'Reordered quick swatches');
   };
 
   const handleResetQuickSwatches = () => {
+    triggerHaptic(10);
     commitQuickSwatches([...DEFAULT_QUICK_SWATCH_HEXES], 'Quick swatches reset to defaults');
     setPendingPinColor(null);
   };
 
-  const parseDragPayload = (e: React.DragEvent): SwatchDragPayload | null => {
+  // Hit-test the 8 Quick Swatch slots with a generous touch cushion
+  const findQuickSwatchAtPoint = (clientX: number, clientY: number): number | null => {
+    const pad = 6;
+    for (let i = 0; i < quickSwatchRefs.current.length; i += 1) {
+      const el = quickSwatchRefs.current[i];
+      if (!el) continue;
+      const rect = el.getBoundingClientRect();
+      if (
+        clientX >= rect.left - pad &&
+        clientX <= rect.right + pad &&
+        clientY >= rect.top - pad &&
+        clientY <= rect.bottom + pad
+      ) {
+        return i;
+      }
+    }
+    return null;
+  };
+
+  // Unified Pointer Drag Handlers (Touch + Mouse)
+  const startSwatchPointerDrag = (
+    e: React.PointerEvent<HTMLButtonElement>,
+    source: 'recent' | 'quick',
+    hex: string,
+    fromIndex?: number
+  ) => {
+    // Only initiate on primary mouse button or touch/pen
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (isEditMode) return;
+
+    suppressClickRef.current = false;
+    clearLongPressTimer();
+
+    const upper = hex.toUpperCase();
+    const nextDrag: ActivePointerDrag = {
+      pointerId: e.pointerId,
+      pointerType: e.pointerType,
+      source,
+      hex: upper,
+      fromIndex,
+      startX: e.clientX,
+      startY: e.clientY,
+      currentX: e.clientX,
+      currentY: e.clientY,
+      isDragging: false,
+    };
+    activePointerDragRef.current = nextDrag;
+
     try {
-      const raw = e.dataTransfer.getData(SWATCH_DRAG_MIME);
-      if (raw) {
-        const parsed = JSON.parse(raw) as SwatchDragPayload;
-        if (parsed && (parsed.source === 'recent' || parsed.source === 'quick')) {
-          return parsed;
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture is unavailable in synthetic tests
+    }
+
+    // Long-press on a Quick swatch overwrites that slot with the active color
+    if (source === 'quick' && typeof fromIndex === 'number') {
+      const activeAtPress = latestHexRef.current;
+      longPressTimerRef.current = window.setTimeout(() => {
+        const current = activePointerDragRef.current;
+        if (!current || current.isDragging) return;
+        suppressClickRef.current = true;
+        activePointerDragRef.current = null;
+        setPointerDrag(null);
+        setDragOverIndex(null);
+        dragOverIndexRef.current = null;
+        handleAssignQuickSwatch(fromIndex, activeAtPress);
+      }, LONG_PRESS_MS);
+    }
+  };
+
+  const handleSwatchPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const current = activePointerDragRef.current;
+    if (!current || current.pointerId !== e.pointerId) return;
+
+    const dx = e.clientX - current.startX;
+    const dy = e.clientY - current.startY;
+    const distance = Math.hypot(dx, dy);
+
+    if (!current.isDragging && distance >= DRAG_THRESHOLD_PX) {
+      clearLongPressTimer();
+      current.isDragging = true;
+      suppressClickRef.current = true;
+      triggerHaptic(10);
+    }
+
+    if (current.isDragging) {
+      current.currentX = e.clientX;
+      current.currentY = e.clientY;
+      setPointerDrag({ ...current });
+
+      const hovered = findQuickSwatchAtPoint(e.clientX, e.clientY);
+      if (hovered !== dragOverIndexRef.current) {
+        dragOverIndexRef.current = hovered;
+        setDragOverIndex(hovered);
+        if (hovered !== null) {
+          triggerHaptic(6);
         }
       }
-    } catch {
-      // Fall back to module-level payload or text/plain
     }
-    if (activeDragPayload) return activeDragPayload;
-    const plain = normalizeHex(e.dataTransfer.getData('text/plain') || '');
-    if (plain) return { source: 'recent', hex: plain.toUpperCase() };
-    return null;
+  };
+
+  const finishSwatchPointerDrag = (
+    e: React.PointerEvent<HTMLButtonElement>,
+    cancelled = false
+  ) => {
+    clearLongPressTimer();
+    const current = activePointerDragRef.current;
+    if (!current || current.pointerId !== e.pointerId) return;
+
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        // Ignore
+      }
+    }
+
+    const wasDragging = current.isDragging;
+    const targetIdx = cancelled
+      ? null
+      : findQuickSwatchAtPoint(e.clientX, e.clientY) ?? dragOverIndexRef.current;
+
+    activePointerDragRef.current = null;
+    dragOverIndexRef.current = null;
+    setPointerDrag(null);
+    setDragOverIndex(null);
+
+    if (wasDragging && !cancelled && targetIdx !== null) {
+      if (current.source === 'recent') {
+        handleAssignQuickSwatch(targetIdx, current.hex);
+      } else if (
+        current.source === 'quick' &&
+        typeof current.fromIndex === 'number'
+      ) {
+        handleReorderQuickSwatches(current.fromIndex, targetIdx);
+      }
+    }
   };
 
   const emitColor = (nextHsv: HsvColor, coalesce: boolean, recordRecent = false) => {
@@ -307,7 +466,7 @@ export function SpectrumColorPicker({
   );
 
   return (
-    <div className="space-y-3 rounded-[14px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)]/70 p-3">
+    <div className="space-y-3 rounded-[14px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)]/70 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
       {label && (
         <div className="flex items-center justify-between">
           <span className="text-[13px] font-semibold text-[var(--iqc-text)]">
@@ -351,7 +510,7 @@ export function SpectrumColorPicker({
 
       {/* 360° Full-Spectrum Hue Slider Bar */}
       <div className="space-y-1">
-        <div className="relative flex h-6 items-center">
+        <div className="relative flex h-8 items-center">
           <div
             aria-hidden="true"
             className="pointer-events-none h-3.5 w-full rounded-full border border-black/20"
@@ -396,7 +555,7 @@ export function SpectrumColorPicker({
 
         <label
           title="Open system color picker"
-          className="inline-flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-2.5 text-[var(--iqc-accent-text)] transition-colors duration-150 hover:border-[var(--iqc-accent)]"
+          className="inline-flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-2.5 text-[var(--iqc-accent-text)] transition-all duration-150 hover:border-[var(--iqc-accent)] active:scale-95"
         >
           <Pipette className="h-4 w-4" />
           <input
@@ -410,16 +569,17 @@ export function SpectrumColorPicker({
         </label>
       </div>
 
-      {/* Editable & Droppable Quick-Pick Swatches (8 Slots) */}
+      {/* Editable & Pointer-Droppable Quick-Pick Swatches (8 Slots) */}
       <div>
         <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
           <span className="text-[12px] font-medium text-[var(--iqc-text-muted)]">
             Quick swatches
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => {
+                triggerHaptic(8);
                 setIsEditMode((prev) => {
                   const next = !prev;
                   if (!next) setPendingPinColor(null);
@@ -427,14 +587,14 @@ export function SpectrumColorPicker({
                 });
               }}
               aria-pressed={isEditMode}
-              title="Toggle tap-to-assign swatch editing mode (great for touchscreens)"
-              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+              title="Toggle tap-to-assign swatch editing mode"
+              className={`inline-flex min-h-[36px] items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all active:scale-95 ${
                 isEditMode
                   ? 'border-[var(--iqc-accent)] bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
                   : 'border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] text-[var(--iqc-text-muted)] hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)]'
               }`}
             >
-              <Pencil className="h-2.5 w-2.5" />
+              <Pencil className="h-3 w-3" />
               {isEditMode ? 'Done Editing' : 'Edit Swatches'}
             </button>
             <button
@@ -442,21 +602,21 @@ export function SpectrumColorPicker({
               onClick={handleResetQuickSwatches}
               aria-label="Reset quick swatches to defaults"
               title="Restore default 8 quick swatches"
-              className={`inline-flex items-center gap-1 text-[11px] font-medium underline-offset-2 transition-colors hover:text-[var(--iqc-accent-text)] hover:underline ${
+              className={`inline-flex min-h-[36px] items-center gap-1 rounded-full px-2 text-[11px] font-medium underline-offset-2 transition-all hover:text-[var(--iqc-accent-text)] hover:underline active:scale-95 ${
                 isCustomSwatches
                   ? 'text-[var(--iqc-accent-text)]'
                   : 'text-[var(--iqc-text-muted)]'
               }`}
             >
-              <RotateCcw className="h-2.5 w-2.5" />
+              <RotateCcw className="h-3 w-3" />
               Reset
             </button>
           </div>
         </div>
 
-        {/* Mobile / Touch Edit Swatches Helper Banner */}
+        {/* Tap-to-Pin Edit Swatches Helper Banner */}
         {isEditMode && (
-          <div className="mb-1.5 flex items-center justify-between gap-2 rounded-[8px] border border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] px-2.5 py-1.5 text-[11px] text-[var(--iqc-text)]">
+          <div className="mb-1.5 flex items-center justify-between gap-2 rounded-[10px] border border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] px-2.5 py-1.5 text-[11px] text-[var(--iqc-text)]">
             <span className="flex min-w-0 items-center gap-1.5">
               <span
                 aria-hidden="true"
@@ -476,102 +636,86 @@ export function SpectrumColorPicker({
           </div>
         )}
 
-        <div className="grid grid-cols-8 gap-1">
+        <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-8 sm:gap-1">
           {quickSwatches.map((hex, idx) => {
             const selected = normalizedValue.toLowerCase() === hex.toLowerCase();
-            const isDropTarget = dragOverIndex === idx;
+            const isDropTarget = dragOverIndex === idx && pointerDrag?.isDragging;
+            const isBeingDragged =
+              pointerDrag?.isDragging &&
+              pointerDrag.source === 'quick' &&
+              pointerDrag.fromIndex === idx;
             const swatchLabel = getSwatchLabel(hex);
+
             return (
               <button
                 key={`quick-slot-${idx}`}
+                ref={(el) => {
+                  quickSwatchRefs.current[idx] = el;
+                }}
                 type="button"
-                draggable={!isEditMode}
                 title={
                   isEditMode
                     ? `Tap to save ${activeAssignHex} into Quick Swatch ${idx + 1}`
-                    : `${swatchLabel} (${hex.toUpperCase()}) — Right-click or double-click to save current color, or drag to reorder`
+                    : `${swatchLabel} (${hex.toUpperCase()}) — Press & drag to reorder, or long-press / double-tap / right-click to save active color`
                 }
                 aria-label={
                   isEditMode
                     ? `Assign ${activeAssignHex} to quick swatch slot ${idx + 1}`
                     : `${swatchLabel} (${hex.toUpperCase()})`
                 }
+                onPointerDown={(e) => startSwatchPointerDrag(e, 'quick', hex, idx)}
+                onPointerMove={handleSwatchPointerMove}
+                onPointerUp={(e) => finishSwatchPointerDrag(e, false)}
+                onPointerCancel={(e) => finishSwatchPointerDrag(e, true)}
                 onClick={() => {
+                  if (suppressClickRef.current) {
+                    suppressClickRef.current = false;
+                    return;
+                  }
                   if (isEditMode) {
                     handleAssignQuickSwatch(idx, activeAssignHex);
                     setPendingPinColor(null);
                     return;
                   }
+                  const now = Date.now();
+                  const prevTap = lastTapRef.current;
+                  if (
+                    prevTap &&
+                    prevTap.index === idx &&
+                    now - prevTap.time <= DOUBLE_TAP_MS
+                  ) {
+                    lastTapRef.current = null;
+                    handleAssignQuickSwatch(idx, prevTap.colorBeforeTap);
+                    handleDirectPick(prevTap.colorBeforeTap, false);
+                    return;
+                  }
+                  lastTapRef.current = {
+                    index: idx,
+                    time: now,
+                    colorBeforeTap: latestHexRef.current,
+                  };
+                  triggerHaptic(6);
                   handleDirectPick(hex, false);
-                }}
-                onDoubleClick={(e) => {
-                  e.preventDefault();
-                  handleAssignQuickSwatch(idx, normalizedValue);
                 }}
                 onContextMenu={(e) => {
                   e.preventDefault();
-                  handleAssignQuickSwatch(idx, normalizedValue);
+                  clearLongPressTimer();
+                  handleAssignQuickSwatch(idx, latestHexRef.current);
                 }}
-                onDragStart={(e) => {
-                  if (isEditMode) {
-                    e.preventDefault();
-                    return;
-                  }
-                  const payload: SwatchDragPayload = {
-                    source: 'quick',
-                    index: idx,
-                    hex: hex.toUpperCase(),
-                  };
-                  activeDragPayload = payload;
-                  e.dataTransfer.effectAllowed = 'move';
-                  try {
-                    e.dataTransfer.setData(SWATCH_DRAG_MIME, JSON.stringify(payload));
-                    e.dataTransfer.setData('text/plain', hex.toUpperCase());
-                  } catch {
-                    // Ignore synthetic drag errors
-                  }
-                }}
-                onDragEnd={() => {
-                  activeDragPayload = null;
-                  setDragOverIndex(null);
-                }}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  e.dataTransfer.dropEffect =
-                    activeDragPayload?.source === 'quick' ? 'move' : 'copy';
-                  if (dragOverIndex !== idx) {
-                    setDragOverIndex(idx);
-                  }
-                }}
-                onDragLeave={() => {
-                  if (dragOverIndex === idx) {
-                    setDragOverIndex(null);
-                  }
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  const payload = parseDragPayload(e);
-                  setDragOverIndex(null);
-                  activeDragPayload = null;
-                  if (!payload) return;
-                  if (payload.source === 'quick') {
-                    handleReorderQuickSwatches(payload.index, idx);
-                  } else if (payload.source === 'recent') {
-                    handleAssignQuickSwatch(idx, payload.hex);
-                  }
-                }}
-                className={`flex h-11 w-full items-center justify-center rounded-full transition-transform duration-150 ${
+                className={`flex min-h-[44px] min-w-[44px] w-full touch-none select-none items-center justify-center rounded-full transition-transform duration-150 ${
                   isDropTarget
                     ? 'scale-115'
-                    : isEditMode
-                      ? 'cursor-pointer hover:scale-110'
-                      : 'cursor-grab hover:scale-110 active:cursor-grabbing'
+                    : isBeingDragged
+                      ? 'scale-90 opacity-45'
+                      : isEditMode
+                        ? 'cursor-pointer hover:scale-110 active:scale-95'
+                        : 'cursor-grab hover:scale-110 active:scale-95 active:cursor-grabbing'
                 }`}
               >
                 <span
-                  className={`flex h-6.5 w-6.5 items-center justify-center rounded-full border transition-all duration-150 ${
+                  className={`flex h-7 w-7 sm:h-6.5 sm:w-6.5 items-center justify-center rounded-full border transition-all duration-150 ${
                     isDropTarget
-                      ? 'border-[#F5C542] ring-2 ring-[#F5C542] ring-offset-2 ring-offset-[var(--iqc-surface)] shadow-[0_0_12px_rgba(245,197,66,0.65)]'
+                      ? 'border-[#F5C542] ring-2 ring-[#F5C542] ring-offset-2 ring-offset-[var(--iqc-surface)] shadow-[0_0_16px_rgba(245,197,66,0.8)]'
                       : isEditMode
                         ? 'border-dashed border-[var(--iqc-accent)] ring-1 ring-[var(--iqc-accent)]/70 ring-offset-1 ring-offset-[var(--iqc-surface)]'
                         : selected
@@ -582,7 +726,7 @@ export function SpectrumColorPicker({
                 >
                   {selected && !isEditMode && !isDropTarget && (
                     <Check
-                      className="h-3 w-3 stroke-[2.75]"
+                      className="h-3.5 w-3.5 stroke-[2.75]"
                       style={{
                         color: isLightHex(hex) ? '#0F1C2E' : '#FBF4E8',
                       }}
@@ -601,15 +745,15 @@ export function SpectrumColorPicker({
               {swatchFeedback}
             </span>
           ) : (
-            'Drag Recent colors onto any swatch, drag to reorder, or right-click / double-click to save current color.'
+            'Drag Recent colors onto any swatch, drag to reorder, or long-press / double-tap to save current color.'
           )}
         </p>
       </div>
 
-      {/* Recent Colors Row (Draggable + Individually Removable + Clear All) */}
+      {/* Recent Colors Row (Pointer-Draggable + 44px Touch Targets + Removable + Clear) */}
       {recentColors.length > 0 && (
-        <div className="flex items-center justify-between gap-2 border-t border-[var(--iqc-divider)] pt-2">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--iqc-divider)] pt-2">
+          <div className="flex items-center gap-1.5">
             <span className="text-[12px] font-medium text-[var(--iqc-text-muted)]">
               Recent
             </span>
@@ -617,74 +761,73 @@ export function SpectrumColorPicker({
               <button
                 type="button"
                 onClick={() => {
+                  triggerHaptic(8);
                   setPendingPinColor(null);
                   onClearRecent();
                 }}
                 aria-label="Clear all recent colors"
-                className="text-[11px] font-medium text-[var(--iqc-text-muted)] underline-offset-2 transition-colors hover:text-[var(--iqc-accent-text)] hover:underline"
+                className="inline-flex min-h-[36px] items-center rounded-full px-2 text-[11px] font-medium text-[var(--iqc-text-muted)] underline-offset-2 transition-all hover:text-[var(--iqc-accent-text)] hover:underline active:scale-95"
               >
                 Clear
               </button>
             )}
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             {recentColors.map((hex) => {
               const upper = hex.toUpperCase();
               const selected = normalizedValue.toLowerCase() === hex.toLowerCase();
               const isQueuedToPin =
                 isEditMode &&
                 pendingPinColor?.toLowerCase() === hex.toLowerCase();
+              const isBeingDragged =
+                pointerDrag?.isDragging &&
+                pointerDrag.source === 'recent' &&
+                pointerDrag.hex.toLowerCase() === hex.toLowerCase();
+
               return (
                 <div
                   key={hex}
-                  className="group relative flex h-10 w-10 items-center justify-center"
+                  className="group relative flex h-11 w-11 items-center justify-center"
                 >
                   <button
                     type="button"
-                    draggable
                     title={
                       isEditMode
                         ? `Tap to select ${upper}, then tap any Quick swatch to save`
-                        : `Recent color ${upper} — Click to use or drag onto a Quick swatch to save`
+                        : `Recent color ${upper} — Tap to use or press & drag onto a Quick swatch to save`
                     }
                     aria-label={
                       isEditMode
                         ? `Select recent color ${upper} to pin to a quick swatch`
                         : `Use recent color ${upper}`
                     }
+                    onPointerDown={(e) => startSwatchPointerDrag(e, 'recent', upper)}
+                    onPointerMove={handleSwatchPointerMove}
+                    onPointerUp={(e) => finishSwatchPointerDrag(e, false)}
+                    onPointerCancel={(e) => finishSwatchPointerDrag(e, true)}
                     onClick={() => {
+                      if (suppressClickRef.current) {
+                        suppressClickRef.current = false;
+                        return;
+                      }
                       if (isEditMode) {
+                        triggerHaptic(8);
                         setPendingPinColor(upper);
                         flashFeedback(`Selected ${upper} — now tap any Quick swatch slot`);
                         return;
                       }
+                      triggerHaptic(6);
                       handleDirectPick(hex, false);
                     }}
-                    onDragStart={(e) => {
-                      const payload: SwatchDragPayload = {
-                        source: 'recent',
-                        hex: upper,
-                      };
-                      activeDragPayload = payload;
-                      e.dataTransfer.effectAllowed = 'copy';
-                      try {
-                        e.dataTransfer.setData(SWATCH_DRAG_MIME, JSON.stringify(payload));
-                        e.dataTransfer.setData('text/plain', upper);
-                      } catch {
-                        // Ignore synthetic drag errors
-                      }
-                    }}
-                    onDragEnd={() => {
-                      activeDragPayload = null;
-                      setDragOverIndex(null);
-                    }}
-                    className="flex h-10 w-10 cursor-grab items-center justify-center rounded-full transition-transform duration-150 hover:scale-110 active:cursor-grabbing"
+                    className={`flex h-11 w-11 touch-none select-none cursor-grab items-center justify-center rounded-full transition-transform duration-150 hover:scale-110 active:scale-95 active:cursor-grabbing ${
+                      isBeingDragged ? 'scale-90 opacity-45' : ''
+                    }`}
                   >
                     <span
-                      className={`h-6 w-6 rounded-full border transition-all duration-150 ${
+                      className={`h-6.5 w-6.5 rounded-full border transition-all duration-150 ${
                         isQueuedToPin
-                          ? 'border-[#F5C542] ring-2 ring-[#F5C542] ring-offset-2 ring-offset-[var(--iqc-surface)] scale-110'
+                          ? 'scale-110 border-[#F5C542] ring-2 ring-[#F5C542] ring-offset-2 ring-offset-[var(--iqc-surface)]'
                           : selected
                             ? 'border-[var(--iqc-accent)] ring-2 ring-[var(--iqc-accent)] ring-offset-1 ring-offset-[var(--iqc-surface)]'
                             : 'border-[var(--iqc-border-strong)]'
@@ -700,24 +843,49 @@ export function SpectrumColorPicker({
                       title={`Remove ${upper} from Recent`}
                       onClick={(e) => {
                         e.stopPropagation();
+                        triggerHaptic(8);
                         if (pendingPinColor?.toLowerCase() === hex.toLowerCase()) {
                           setPendingPinColor(null);
                         }
                         onRemoveRecent(hex);
                       }}
-                      className={`absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface-elevated)] text-[var(--iqc-text)] shadow-xs transition-opacity duration-150 hover:border-[var(--iqc-oxblood-border)] hover:bg-[var(--iqc-oxblood)] hover:text-white ${
+                      className={`absolute -right-0.5 -top-0.5 flex h-5 w-5 items-center justify-center rounded-full border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface-elevated)] text-[var(--iqc-text)] shadow-xs transition-all duration-150 hover:border-[var(--iqc-oxblood-border)] hover:bg-[var(--iqc-oxblood)] hover:text-white active:scale-90 ${
                         isEditMode
                           ? 'opacity-100'
-                          : 'opacity-0 focus:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100'
+                          : 'opacity-0 focus:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 [@media(pointer:coarse)]:opacity-100'
                       }`}
                     >
-                      <X className="h-2.5 w-2.5 stroke-[2.75]" />
+                      <X className="h-3 w-3 stroke-[2.75]" />
                     </button>
                   )}
                 </div>
               );
             })}
           </div>
+        </div>
+      )}
+
+      {/* Floating Color Pill Following Finger / Cursor During Pointer Drag */}
+      {pointerDrag?.isDragging && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed left-0 top-0 z-[100] flex items-center gap-2 rounded-full border border-[#F5C542] bg-[#0F1C2E]/95 px-2.5 py-1.5 text-[11px] font-semibold text-[#FBF4E8] shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur-md"
+          style={{
+            transform: `translate3d(${pointerDrag.currentX}px, ${
+              pointerDrag.currentY - (pointerDrag.pointerType === 'touch' ? 52 : 34)
+            }px, 0) translateX(-50%)`,
+          }}
+        >
+          <span
+            className="h-4 w-4 shrink-0 rounded-full border border-white/50 shadow-xs"
+            style={{ backgroundColor: pointerDrag.hex }}
+          />
+          <span className="font-mono tracking-wide">{pointerDrag.hex}</span>
+          {dragOverIndex !== null && (
+            <span className="rounded-full bg-[#F5C542]/20 px-1.5 py-0.5 text-[10px] text-[#F5C542]">
+              Slot {dragOverIndex + 1}
+            </span>
+          )}
         </div>
       )}
     </div>
