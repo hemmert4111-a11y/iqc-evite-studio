@@ -271,9 +271,10 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
     const getBoldnessStyle = (
       weight: number,
       fillColor: string,
+      maxStrokePx: number,
       isOutlineEffect = false
     ): React.CSSProperties => {
-      const strokePx = weight <= 500 ? 0 : ((weight - 500) / 400) * 2;
+      const strokePx = weight <= 500 ? 0 : ((weight - 500) / 400) * maxStrokePx;
       if (strokePx > 0 && !isOutlineEffect) {
         return {
           fontWeight: weight,
@@ -298,10 +299,11 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
         styleConfig.textEffect === 'silver'
         ? getFoilStrokeFallback(styleConfig.textEffect)
         : styleConfig.headlineColor,
+      2,
       styleConfig.textEffect === 'outline'
     );
 
-    const bodyBoldStyle = getBoldnessStyle(bodyWeight, styleConfig.bodyColor, false);
+    const bodyBoldStyle = getBoldnessStyle(bodyWeight, styleConfig.bodyColor, 1.5, false);
 
     const handleFramePointerDown = (
       e: React.PointerEvent<HTMLDivElement>,
@@ -1301,13 +1303,14 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
 
                 {design.dateTime.trim() && (
                   <p
-                    className="w-full break-words font-medium"
+                    className="w-full break-words"
                     style={{
                       fontFamily: bodyFont.bodyFontFamily,
                       fontSize: `${computedBodyPx}px`,
                       lineHeight: styleConfig.lineHeight,
                       color: styleConfig.bodyColor,
                       textShadow: bodyEffectShadow,
+                      ...bodyBoldStyle,
                     }}
                   >
                     {design.dateTime}
@@ -1323,6 +1326,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       lineHeight: styleConfig.lineHeight,
                       color: styleConfig.bodyColor,
                       textShadow: bodyEffectShadow,
+                      ...bodyBoldStyle,
                     }}
                   >
                     {design.location}
@@ -1338,6 +1342,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       lineHeight: styleConfig.lineHeight,
                       color: styleConfig.bodyColor,
                       textShadow: bodyEffectShadow,
+                      ...bodyBoldStyle,
                     }}
                   >
                     {design.details}
@@ -1390,12 +1395,13 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                 <div className="space-y-1.5">
                   {design.dateTime.trim() && (
                     <p
-                      className="break-words font-semibold"
+                      className="break-words"
                       style={{
                         fontFamily: bodyFont.bodyFontFamily,
                         fontSize: `${computedSubPx}px`,
                         lineHeight: styleConfig.lineHeight,
                         color: styleConfig.bodyColor,
+                        ...bodyBoldStyle,
                       }}
                     >
                       {design.dateTime}
@@ -1409,6 +1415,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                         fontSize: `${Math.max(11, computedSubPx - 1)}px`,
                         lineHeight: styleConfig.lineHeight,
                         color: styleConfig.bodyColor,
+                        ...bodyBoldStyle,
                       }}
                     >
                       {design.location}
@@ -1420,6 +1427,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       style={{
                         fontFamily: bodyFont.bodyFontFamily,
                         color: styleConfig.bodyColor,
+                        ...bodyBoldStyle,
                       }}
                     >
                       {design.details}

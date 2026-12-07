@@ -72,9 +72,8 @@ export function TypographyTab({
   const [colorTarget, setColorTarget] = useState<'headlineColor' | 'bodyColor'>(
     'headlineColor'
   );
-  const weightField =
-    colorTarget === 'headlineColor' ? 'headlineWeight' : 'bodyWeight';
-  const activeWeight = styleConfig[weightField] ?? 500;
+  const headlineWeight = styleConfig.headlineWeight ?? 500;
+  const bodyWeight = styleConfig.bodyWeight ?? 500;
 
   return (
     <div className="space-y-5">
@@ -163,31 +162,63 @@ export function TypographyTab({
 
       {/* Precision Typography Sliders */}
       <div className="space-y-3 border-t border-[var(--iqc-divider)] pt-4">
-        {/* Font Boldness / Weight Slider (100 - 900, step 50, default 500) */}
-        <div>
-          <div className="mb-1 flex items-center justify-between gap-2">
-            <label
-              htmlFor="slider-font-boldness"
-              className="text-[13px] font-medium text-[var(--iqc-text)]"
-            >
-              Font Boldness ({colorTarget === 'headlineColor' ? 'Headline' : 'Body'})
-            </label>
-            <span className="tabular-nums text-[12px] font-semibold text-[var(--iqc-accent-text)]">
-              {activeWeight} {getWeightLabel(activeWeight)}
-            </span>
+        {/* Dedicated Headline & Body Font Boldness Sliders (100 - 900, step 50) */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <label
+                htmlFor="slider-headline-boldness"
+                className="text-[13px] font-medium text-[var(--iqc-text)]"
+              >
+                Headline boldness
+              </label>
+              <span className="tabular-nums text-[12px] font-semibold text-[var(--iqc-accent-text)]">
+                {headlineWeight} {getWeightLabel(headlineWeight)}
+              </span>
+            </div>
+            <input
+              id="slider-headline-boldness"
+              type="range"
+              min={100}
+              max={900}
+              step={50}
+              value={headlineWeight}
+              onChange={(e) =>
+                onUpdateStyle('headlineWeight', Number(e.target.value), {
+                  coalesce: true,
+                })
+              }
+              className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
+            />
           </div>
-          <input
-            id="slider-font-boldness"
-            type="range"
-            min={100}
-            max={900}
-            step={50}
-            value={activeWeight}
-            onChange={(e) =>
-              onUpdateStyle(weightField, Number(e.target.value), { coalesce: true })
-            }
-            className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
-          />
+
+          <div>
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <label
+                htmlFor="slider-body-boldness"
+                className="text-[13px] font-medium text-[var(--iqc-text)]"
+              >
+                Body font boldness
+              </label>
+              <span className="tabular-nums text-[12px] font-semibold text-[var(--iqc-accent-text)]">
+                {bodyWeight} {getWeightLabel(bodyWeight)}
+              </span>
+            </div>
+            <input
+              id="slider-body-boldness"
+              type="range"
+              min={100}
+              max={900}
+              step={50}
+              value={bodyWeight}
+              onChange={(e) =>
+                onUpdateStyle('bodyWeight', Number(e.target.value), {
+                  coalesce: true,
+                })
+              }
+              className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
+            />
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
