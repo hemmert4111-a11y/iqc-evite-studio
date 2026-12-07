@@ -380,10 +380,8 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
       clickToUploadFrameUidRef.current = null;
     };
 
-    const clampPanForZoom = (pan: number, zoom: number): number => {
-      // Keep the photo covering the full cutout opening with zero empty gaps
-      const maxPan = Math.min(50, Math.max(0, ((zoom - 1) / (2 * zoom)) * 100));
-      return Math.max(-maxPan, Math.min(maxPan, Math.round(pan * 10) / 10));
+    const clampPanForZoom = (pan: number): number => {
+      return Math.max(-50, Math.min(50, Math.round(pan * 10) / 10));
     };
 
     const handlePhotoPanPointerDown = (
@@ -395,11 +393,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
       onSelectPhotoFrame?.(frame.uid);
 
       const rect = e.currentTarget.getBoundingClientRect();
-      // Gently boost to 1.2x if user starts dragging at 1.0x so they can pan immediately with zero gaps
-      const activeZoom = frame.photoZoom < 1.05 ? 1.2 : frame.photoZoom;
-      if (activeZoom !== frame.photoZoom) {
-        onUpdatePhotoFrame?.(frame.uid, { photoZoom: activeZoom }, { coalesce: true });
-      }
+      const activeZoom = Math.max(0.25, frame.photoZoom);
 
       photoPanDragRef.current = {
         uid: frame.uid,
@@ -424,8 +418,8 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
       const dyPct =
         ((e.clientY - drag.startClientY) / Math.max(1, drag.photoRect.height)) *
         (100 / drag.activeZoom);
-      const nextPanX = clampPanForZoom(drag.startPanX + dxPct, drag.activeZoom);
-      const nextPanY = clampPanForZoom(drag.startPanY + dyPct, drag.activeZoom);
+      const nextPanX = clampPanForZoom(drag.startPanX + dxPct);
+      const nextPanY = clampPanForZoom(drag.startPanY + dyPct);
       onUpdatePhotoFrame?.(
         drag.uid,
         { photoPanX: nextPanX, photoPanY: nextPanY },
@@ -453,16 +447,12 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
       e.stopPropagation();
       const delta = e.deltaY < 0 ? 0.1 : -0.1;
       const nextZoom = Math.max(
-        1,
+        0.25,
         Math.min(3, Math.round((frame.photoZoom + delta) * 20) / 20)
       );
       onUpdatePhotoFrame(
         frame.uid,
-        {
-          photoZoom: nextZoom,
-          photoPanX: clampPanForZoom(frame.photoPanX, nextZoom),
-          photoPanY: clampPanForZoom(frame.photoPanY, nextZoom),
-        },
+        { photoZoom: nextZoom },
         { coalesce: true }
       );
     };
@@ -474,14 +464,10 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
     ) => {
       e.stopPropagation();
       const nextZoom = Math.max(
-        1,
+        0.25,
         Math.min(3, Math.round((frame.photoZoom + delta) * 20) / 20)
       );
-      onUpdatePhotoFrame?.(frame.uid, {
-        photoZoom: nextZoom,
-        photoPanX: clampPanForZoom(frame.photoPanX, nextZoom),
-        photoPanY: clampPanForZoom(frame.photoPanY, nextZoom),
-      });
+      onUpdatePhotoFrame?.(frame.uid, { photoZoom: nextZoom });
     };
 
     const handleResetPhotoCrop = (e: React.MouseEvent, frame: PlacedPhotoFrame) => {
@@ -1618,8 +1604,8 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                   <button
                     type="button"
                     aria-label="Zoom photo out"
-                    onClick={(e) => handleStepPhotoZoom(e, activeSelectedFrame, -0.15)}
-                    disabled={activeSelectedFrame.photoZoom <= 1}
+                    onClick={(e) => handleStepPhotoZoom(e, activeSelectedFrame, -0.25)}
+                    disabled={activeSelectedFrame.photoZoom <= 0.25}
                     className="flex h-7 w-7 items-center justify-center rounded-md bg-white/10 text-white transition-colors hover:bg-[#C8A23A] hover:text-[#0F1C2E] disabled:opacity-40"
                   >
                     <Minus className="h-3.5 w-3.5" />
@@ -1630,7 +1616,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                   <button
                     type="button"
                     aria-label="Zoom photo in"
-                    onClick={(e) => handleStepPhotoZoom(e, activeSelectedFrame, 0.15)}
+                    onClick={(e) => handleStepPhotoZoom(e, activeSelectedFrame, 0.25)}
                     disabled={activeSelectedFrame.photoZoom >= 3}
                     className="flex h-7 w-7 items-center justify-center rounded-md bg-white/10 text-white transition-colors hover:bg-[#C8A23A] hover:text-[#0F1C2E] disabled:opacity-40"
                   >

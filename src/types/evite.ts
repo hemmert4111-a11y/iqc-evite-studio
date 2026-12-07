@@ -146,7 +146,7 @@ export interface PlacedPhotoFrame {
   heightPct?: number;
   /** Frame scale multiplier (0.4 - 2.2) */
   scale: number;
-  /** Photo zoom inside the frame (1 - 3) */
+  /** Photo zoom inside the frame (0.25 - 3) */
   photoZoom: number;
   /** Photo horizontal pan (-50 to 50%) */
   photoPanX: number;

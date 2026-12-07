@@ -716,20 +716,14 @@ export function ColorFrameTab({
                   <button
                     type="button"
                     aria-label="Zoom photo out"
-                    disabled={activeFrame.photoZoom <= 1}
+                    disabled={activeFrame.photoZoom <= 0.25}
                     onClick={() => {
                       const nextZoom = Math.max(
-                        1,
-                        Math.round((activeFrame.photoZoom - 0.15) * 20) / 20
-                      );
-                      const maxPan = Math.min(
-                        50,
-                        Math.max(0, ((nextZoom - 1) / (2 * nextZoom)) * 100)
+                        0.25,
+                        Math.round((activeFrame.photoZoom - 0.25) * 20) / 20
                       );
                       onUpdatePhotoFrame(activeFrame.uid, {
                         photoZoom: nextZoom,
-                        photoPanX: Math.max(-maxPan, Math.min(maxPan, activeFrame.photoPanX)),
-                        photoPanY: Math.max(-maxPan, Math.min(maxPan, activeFrame.photoPanY)),
                       });
                     }}
                     className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] text-[var(--iqc-text)] transition-colors hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-accent-text)] disabled:opacity-45"
@@ -739,23 +733,15 @@ export function ColorFrameTab({
                   <input
                     id="frame-photo-zoom"
                     type="range"
-                    min={1}
+                    min={0.25}
                     max={3}
                     step={0.05}
                     value={activeFrame.photoZoom}
                     onChange={(e) => {
                       const nextZoom = Number(e.target.value);
-                      const maxPan = Math.min(
-                        50,
-                        Math.max(0, ((nextZoom - 1) / (2 * nextZoom)) * 100)
-                      );
                       onUpdatePhotoFrame(
                         activeFrame.uid,
-                        {
-                          photoZoom: nextZoom,
-                          photoPanX: Math.max(-maxPan, Math.min(maxPan, activeFrame.photoPanX)),
-                          photoPanY: Math.max(-maxPan, Math.min(maxPan, activeFrame.photoPanY)),
-                        },
+                        { photoZoom: nextZoom },
                         { coalesce: true }
                       );
                     }}
@@ -768,7 +754,7 @@ export function ColorFrameTab({
                     onClick={() => {
                       const nextZoom = Math.min(
                         3,
-                        Math.round((activeFrame.photoZoom + 0.15) * 20) / 20
+                        Math.round((activeFrame.photoZoom + 0.25) * 20) / 20
                       );
                       onUpdatePhotoFrame(activeFrame.uid, { photoZoom: nextZoom });
                     }}
