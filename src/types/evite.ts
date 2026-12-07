@@ -75,6 +75,42 @@ export type BackdropCornerRadius = 'sharp' | 'rounded' | 'arch';
 
 export type BorderFrameStyle = 'none' | 'solid' | 'double' | 'corners';
 
+export type PictureFramePresetId =
+  | 'gold-ornate'
+  | 'modern-circle'
+  | 'bridal-arch'
+  | 'classic-polaroid'
+  | 'romantic-heart'
+  | 'holiday-wreath'
+  | 'vintage-scallop'
+  | 'editorial-double'
+  | 'custom';
+
+export type CustomFramePhotoShape = 'rectangle' | 'rounded' | 'circle' | 'arch';
+
+export interface PlacedPhotoFrame {
+  uid: string;
+  presetId: PictureFramePresetId;
+  /** Optional custom uploaded transparent PNG/SVG frame overlay */
+  customFrameUrl?: string;
+  /** Clip shape for photo inside a custom frame */
+  customShape?: CustomFramePhotoShape;
+  /** Optional uploaded photo inside the frame */
+  photoUrl?: string;
+  /** Center X position on canvas (0-100%) */
+  x: number;
+  /** Center Y position on canvas (0-100%) */
+  y: number;
+  /** Frame scale multiplier (0.4 - 2.2) */
+  scale: number;
+  /** Photo zoom inside the frame (1 - 3) */
+  photoZoom: number;
+  /** Photo horizontal pan (-50 to 50%) */
+  photoPanX: number;
+  /** Photo vertical pan (-50 to 50%) */
+  photoPanY: number;
+}
+
 export type TextBackdropMode = 'auto' | 'soft' | 'none';
 
 export type ElementArtStyle =
@@ -138,6 +174,10 @@ export interface StudioStyleConfig {
   titleSize: number;
   /** Body scale percentage (80 - 130) */
   bodySize: number;
+  /** Headline font weight / boldness (100 - 900, step 50, default 500) */
+  headlineWeight: number;
+  /** Body font weight / boldness (100 - 900, step 50, default 500) */
+  bodyWeight: number;
   /** Letter spacing in em (-0.04 to 0.2) */
   letterSpacing: number;
   /** Line height multiplier (1.1 to 2.0) */
@@ -161,6 +201,7 @@ export interface StudioStyleConfig {
   accentColor: string;
   frameColor: string;
   borderFrame: BorderFrameStyle;
+  photoFrames: PlacedPhotoFrame[];
   elements: PlacedElement[];
 }
 

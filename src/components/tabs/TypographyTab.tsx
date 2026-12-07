@@ -49,6 +49,18 @@ const CORNER_RADIUS_OPTIONS: { id: BackdropCornerRadius; label: string }[] = [
   { id: 'arch', label: 'Arch Top' },
 ];
 
+function getWeightLabel(weight: number): string {
+  if (weight <= 150) return 'Thin';
+  if (weight <= 250) return 'Extra-Light';
+  if (weight <= 350) return 'Light';
+  if (weight <= 450) return 'Regular';
+  if (weight <= 550) return 'Medium';
+  if (weight <= 650) return 'Semi-Bold';
+  if (weight <= 750) return 'Bold';
+  if (weight <= 850) return 'Extra-Bold';
+  return 'Black';
+}
+
 export function TypographyTab({
   design,
   recentColors,
@@ -60,6 +72,9 @@ export function TypographyTab({
   const [colorTarget, setColorTarget] = useState<'headlineColor' | 'bodyColor'>(
     'headlineColor'
   );
+  const weightField =
+    colorTarget === 'headlineColor' ? 'headlineWeight' : 'bodyWeight';
+  const activeWeight = styleConfig[weightField] ?? 500;
 
   return (
     <div className="space-y-5">
@@ -148,6 +163,33 @@ export function TypographyTab({
 
       {/* Precision Typography Sliders */}
       <div className="space-y-3 border-t border-[var(--iqc-divider)] pt-4">
+        {/* Font Boldness / Weight Slider (100 - 900, step 50, default 500) */}
+        <div>
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <label
+              htmlFor="slider-font-boldness"
+              className="text-[13px] font-medium text-[var(--iqc-text)]"
+            >
+              Font Boldness ({colorTarget === 'headlineColor' ? 'Headline' : 'Body'})
+            </label>
+            <span className="tabular-nums text-[12px] font-semibold text-[var(--iqc-accent-text)]">
+              {activeWeight} {getWeightLabel(activeWeight)}
+            </span>
+          </div>
+          <input
+            id="slider-font-boldness"
+            type="range"
+            min={100}
+            max={900}
+            step={50}
+            value={activeWeight}
+            onChange={(e) =>
+              onUpdateStyle(weightField, Number(e.target.value), { coalesce: true })
+            }
+            className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
+          />
+        </div>
+
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <div className="mb-1 flex items-center justify-between">

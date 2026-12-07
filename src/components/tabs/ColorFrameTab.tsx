@@ -1,17 +1,32 @@
-import { useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { useRef, useState } from 'react';
+import {
+  Frame,
+  ImagePlus,
+  RefreshCw,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import type {
   BorderFrameStyle,
   ColorThemePreset,
+  CustomFramePhotoShape,
   EviteDesign,
+  PictureFramePresetId,
+  PlacedPhotoFrame,
   StudioStyleConfig,
 } from '../../types/evite';
 import { COLOR_THEME_PRESETS } from '../../data/templates';
+import {
+  BUILTIN_PICTURE_FRAMES,
+  CUSTOM_FRAME_SHAPES,
+  getPictureFrameDef,
+} from '../../data/pictureFrames';
 import { SpectrumColorPicker } from '../SpectrumColorPicker';
 
 interface ColorFrameTabProps {
   design: EviteDesign;
   recentColors: string[];
+  selectedFrameUid: string | null;
   onRecordRecentColor: (hex: string) => void;
   onUpdateStyle: <K extends keyof StudioStyleConfig>(
     key: K,
@@ -20,6 +35,18 @@ interface ColorFrameTabProps {
   ) => void;
   onSyncAllTextColors: (hex: string) => void;
   onApplyColorPreset: (preset: ColorThemePreset) => void;
+  onAddPhotoFrame: (
+    presetId: PictureFramePresetId,
+    customFrameUrl?: string,
+    customShape?: CustomFramePhotoShape
+  ) => void;
+  onSelectPhotoFrame: (uid: string | null) => void;
+  onUpdatePhotoFrame: (
+    uid: string,
+    patch: Partial<PlacedPhotoFrame>,
+    options?: { coalesce?: boolean }
+  ) => void;
+  onDeletePhotoFrame: (uid: string) => void;
 }
 
 type ColorTarget = 'headlineColor' | 'bodyColor' | 'accentColor' | 'frameColor';
@@ -41,12 +68,57 @@ const FRAME_OPTIONS: { id: BorderFrameStyle; label: string }[] = [
 export function ColorFrameTab({
   design,
   recentColors,
+  selectedFrameUid,
   onRecordRecentColor,
   onUpdateStyle,
   onSyncAllTextColors,
   onApplyColorPreset,
+  onAddPhotoFrame,
+  onSelectPhotoFrame,
+  onUpdatePhotoFrame,
+  onDeletePhotoFrame,
 }: ColorFrameTabProps) {
   const [activeTarget, setActiveTarget] = useState<ColorTarget>('headlineColor');
+  const [customShape, setCustomShape] = useState<CustomFramePhotoShape>('rounded');
+  const customFrameInputRef = useRef<HTMLInputElement>(null);
+  const framePhotoInputRef = useRef<HTMLInputElement>(null);
+
+  const photoFrames = design.styleConfig.photoFrames ?? [];
+  const activeFrame =
+    photoFrames.find((f) => f.uid === selectedFrameUid) ??
+    photoFrames[photoFrames.length - 1] ??
+    null;
+
+  const handleUploadCustomFrame = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        onAddPhotoFrame('custom', reader.result, customShape);
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleUploadPhotoIntoFrame = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !activeFrame) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        onUpdatePhotoFrame(activeFrame.uid, {
+          photoUrl: reader.result,
+          photoZoom: 1,
+          photoPanX: 0,
+          photoPanY: 0,
+        });
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
   const activeHex =
     activeTarget === 'frameColor'
       ? design.styleConfig.frameColor || design.styleConfig.accentColor
@@ -187,6 +259,359 @@ export function ColorFrameTab({
             );
           })}
         </div>
+      </div>
+
+      {/* Picture Frames (8 Default Frames + Custom Frame Upload + Photo-in-Frame Editor) */}
+      <div className="space-y-3.5 border-t border-[var(--iqc-divider)] pt-4">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-[14px] font-semibold text-[var(--iqc-text)]">
+            <Frame className="h-4 w-4 text-[var(--iqc-accent-text)]" />
+            Picture Frames
+          </span>
+          <span className="text-[12px] text-[var(--iqc-text-muted)]">
+            Click to add photo frame
+          </span>
+        </div>
+
+        {/* 8 Built-In SVG/CSS Default Frames */}
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {BUILTIN_PICTURE_FRAMES.map((frame) => (
+            <button
+              key={frame.id}
+              type="button"
+              onClick={() => onAddPhotoFrame(frame.id)}
+              title={frame.description}
+              className="group flex min-h-[86px] flex-col items-center justify-center gap-1.5 rounded-[12px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] p-2 text-center transition-[border-color,background-color] duration-150 hover:border-[var(--iqc-accent)] hover:bg-[var(--iqc-surface-elevated)]"
+            >
+              <div className="flex h-11 w-10 items-center justify-center">
+                <svg
+                  viewBox={frame.viewBox}
+                  className="h-full w-full overflow-visible"
+                  dangerouslySetInnerHTML={{ __html: frame.svgOverlay }}
+                />
+              </div>
+              <span className="line-clamp-2 text-[11px] font-semibold leading-tight text-[var(--iqc-text)]">
+                {frame.label}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        {/* Upload Custom Frame (PNG/SVG) + Inner Photo Shape Selector */}
+        <div className="space-y-2.5 rounded-[12px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)]/60 p-3">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <span className="text-[12px] font-semibold text-[var(--iqc-text)]">
+              Custom transparent frame overlay
+            </span>
+            <button
+              type="button"
+              onClick={() => customFrameInputRef.current?.click()}
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-3 py-1.5 text-[12px] font-semibold text-[var(--iqc-text)] transition-colors hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-accent-text)]"
+            >
+              <Upload className="h-3.5 w-3.5 text-[var(--iqc-accent-text)]" />
+              Upload Custom Frame
+            </button>
+            <input
+              ref={customFrameInputRef}
+              type="file"
+              accept="image/png,image/svg+xml"
+              onChange={handleUploadCustomFrame}
+              className="sr-only"
+              aria-label="Upload custom PNG or SVG picture frame"
+            />
+          </div>
+
+          <div>
+            <span className="mb-1 block text-[11px] font-medium text-[var(--iqc-text-muted)]">
+              Inner photo shape (for custom frames)
+            </span>
+            <div
+              role="radiogroup"
+              aria-label="Custom frame inner photo shape"
+              className="grid grid-cols-4 gap-1"
+            >
+              {CUSTOM_FRAME_SHAPES.map((shape) => {
+                const currentShape =
+                  activeFrame?.presetId === 'custom'
+                    ? activeFrame.customShape ?? customShape
+                    : customShape;
+                const active = currentShape === shape.id;
+                return (
+                  <button
+                    key={shape.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => {
+                      setCustomShape(shape.id);
+                      if (activeFrame?.presetId === 'custom') {
+                        onUpdatePhotoFrame(activeFrame.uid, { customShape: shape.id });
+                      }
+                    }}
+                    className={`min-h-[36px] rounded-[8px] border px-1.5 text-[11px] font-semibold transition-colors ${
+                      active
+                        ? 'border-[var(--iqc-accent)] bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                        : 'border-[var(--iqc-border)] bg-[var(--iqc-surface)] text-[var(--iqc-text-muted)] hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)]'
+                    }`}
+                  >
+                    {shape.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Active Framed Photo Inspector */}
+        {photoFrames.length > 0 && activeFrame && (
+          <div className="space-y-3 rounded-[14px] border border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {photoFrames.map((pf, idx) => {
+                  const def = getPictureFrameDef(pf.presetId);
+                  const isSel = pf.uid === activeFrame.uid;
+                  return (
+                    <button
+                      key={pf.uid}
+                      type="button"
+                      onClick={() => onSelectPhotoFrame(pf.uid)}
+                      className={`min-h-[34px] rounded-[8px] border px-2.5 text-[12px] font-semibold transition-colors ${
+                        isSel
+                          ? 'border-[var(--iqc-accent)] bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                          : 'border-[var(--iqc-border)] bg-[var(--iqc-surface)] text-[var(--iqc-text-muted)] hover:text-[var(--iqc-text)]'
+                      }`}
+                    >
+                      {def ? def.label : `Custom Frame ${idx + 1}`}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onDeletePhotoFrame(activeFrame.uid)}
+                aria-label="Remove selected picture frame"
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-[8px] border border-[var(--iqc-oxblood-border)] bg-[var(--iqc-oxblood-bg)] px-2.5 text-[12px] font-semibold text-[var(--iqc-oxblood-text)] transition-opacity hover:opacity-90"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Remove
+              </button>
+            </div>
+
+            {/* Upload Photo into Frame CTA */}
+            <div>
+              <button
+                type="button"
+                onClick={() => framePhotoInputRef.current?.click()}
+                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[10px] bg-[var(--iqc-accent)] px-3.5 py-2 text-[13px] font-semibold text-[var(--iqc-on-accent)] shadow-xs transition-[background-color] hover:bg-[var(--iqc-accent-hover)]"
+              >
+                <ImagePlus className="h-4 w-4" />
+                {activeFrame.photoUrl ? 'Change Photo in Frame' : 'Upload Photo into Frame'}
+              </button>
+              <input
+                ref={framePhotoInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleUploadPhotoIntoFrame}
+                className="sr-only"
+                aria-label="Upload photo into selected frame"
+              />
+            </div>
+
+            {/* Photo Zoom & Pan X/Y (center faces inside frame) */}
+            <div className="space-y-2">
+              <div>
+                <div className="mb-1 flex items-center justify-between">
+                  <label
+                    htmlFor="frame-photo-zoom"
+                    className="text-[12px] font-medium text-[var(--iqc-text)]"
+                  >
+                    Photo Zoom
+                  </label>
+                  <span className="tabular-nums text-[12px] font-semibold text-[var(--iqc-accent-text)]">
+                    {activeFrame.photoZoom.toFixed(2)}x
+                  </span>
+                </div>
+                <input
+                  id="frame-photo-zoom"
+                  type="range"
+                  min={1}
+                  max={3}
+                  step={0.05}
+                  value={activeFrame.photoZoom}
+                  onChange={(e) =>
+                    onUpdatePhotoFrame(
+                      activeFrame.uid,
+                      { photoZoom: Number(e.target.value) },
+                      { coalesce: true }
+                    )
+                  }
+                  className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label
+                      htmlFor="frame-photo-pan-x"
+                      className="text-[12px] font-medium text-[var(--iqc-text)]"
+                    >
+                      Photo Pan X
+                    </label>
+                    <span className="tabular-nums text-[11px] text-[var(--iqc-accent-text)]">
+                      {activeFrame.photoPanX}%
+                    </span>
+                  </div>
+                  <input
+                    id="frame-photo-pan-x"
+                    type="range"
+                    min={-50}
+                    max={50}
+                    step={1}
+                    value={activeFrame.photoPanX}
+                    onChange={(e) =>
+                      onUpdatePhotoFrame(
+                        activeFrame.uid,
+                        { photoPanX: Number(e.target.value) },
+                        { coalesce: true }
+                      )
+                    }
+                    className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
+                  />
+                </div>
+
+                <div>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label
+                      htmlFor="frame-photo-pan-y"
+                      className="text-[12px] font-medium text-[var(--iqc-text)]"
+                    >
+                      Photo Pan Y
+                    </label>
+                    <span className="tabular-nums text-[11px] text-[var(--iqc-accent-text)]">
+                      {activeFrame.photoPanY}%
+                    </span>
+                  </div>
+                  <input
+                    id="frame-photo-pan-y"
+                    type="range"
+                    min={-50}
+                    max={50}
+                    step={1}
+                    value={activeFrame.photoPanY}
+                    onChange={(e) =>
+                      onUpdatePhotoFrame(
+                        activeFrame.uid,
+                        { photoPanY: Number(e.target.value) },
+                        { coalesce: true }
+                      )
+                    }
+                    className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Frame Scale & Canvas Position */}
+            <div className="space-y-2 border-t border-[var(--iqc-divider)] pt-2.5">
+              <div>
+                <div className="mb-1 flex items-center justify-between">
+                  <label
+                    htmlFor="frame-scale-slider"
+                    className="text-[12px] font-medium text-[var(--iqc-text)]"
+                  >
+                    Frame Scale
+                  </label>
+                  <span className="tabular-nums text-[12px] font-semibold text-[var(--iqc-accent-text)]">
+                    {Math.round(activeFrame.scale * 100)}%
+                  </span>
+                </div>
+                <input
+                  id="frame-scale-slider"
+                  type="range"
+                  min={0.4}
+                  max={2.2}
+                  step={0.05}
+                  value={activeFrame.scale}
+                  onChange={(e) =>
+                    onUpdatePhotoFrame(
+                      activeFrame.uid,
+                      { scale: Number(e.target.value) },
+                      { coalesce: true }
+                    )
+                  }
+                  className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label
+                      htmlFor="frame-pos-x"
+                      className="text-[12px] font-medium text-[var(--iqc-text)]"
+                    >
+                      Position X
+                    </label>
+                    <span className="tabular-nums text-[11px] text-[var(--iqc-accent-text)]">
+                      {Math.round(activeFrame.x)}%
+                    </span>
+                  </div>
+                  <input
+                    id="frame-pos-x"
+                    type="range"
+                    min={10}
+                    max={90}
+                    step={1}
+                    value={activeFrame.x}
+                    onChange={(e) =>
+                      onUpdatePhotoFrame(
+                        activeFrame.uid,
+                        { x: Number(e.target.value) },
+                        { coalesce: true }
+                      )
+                    }
+                    className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
+                  />
+                </div>
+
+                <div>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label
+                      htmlFor="frame-pos-y"
+                      className="text-[12px] font-medium text-[var(--iqc-text)]"
+                    >
+                      Position Y
+                    </label>
+                    <span className="tabular-nums text-[11px] text-[var(--iqc-accent-text)]">
+                      {Math.round(activeFrame.y)}%
+                    </span>
+                  </div>
+                  <input
+                    id="frame-pos-y"
+                    type="range"
+                    min={10}
+                    max={90}
+                    step={1}
+                    value={activeFrame.y}
+                    onChange={(e) =>
+                      onUpdatePhotoFrame(
+                        activeFrame.uid,
+                        { y: Number(e.target.value) },
+                        { coalesce: true }
+                      )
+                    }
+                    className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
+                  />
+                </div>
+              </div>
+              <p className="text-[11px] text-[var(--iqc-text-muted)]">
+                Tip: Drag any frame directly on the canvas to position it, or click an empty frame to upload a photo.
+              </p>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

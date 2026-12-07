@@ -17,10 +17,13 @@ import {
 } from 'lucide-react';
 import type {
   ColorThemePreset,
+  CustomFramePhotoShape,
   ElementFinish,
   EviteDesign,
   EviteTemplate,
+  PictureFramePresetId,
   PlacedElement,
+  PlacedPhotoFrame,
   StudioStyleConfig,
   TextEffectMode,
 } from './types/evite';
@@ -141,6 +144,7 @@ export default function App() {
     () => initialStudio.customTemplates
   );
   const [selectedElementUid, setSelectedElementUid] = useState<string | null>(null);
+  const [selectedFrameUid, setSelectedFrameUid] = useState<string | null>(null);
   const [recentColors, setRecentColors] = useState<string[]>([]);
 
   const [isCheckingOut, setIsCheckingOut] = useState(false);
@@ -522,6 +526,7 @@ export default function App() {
       return [];
     });
     setSelectedElementUid(null);
+    setSelectedFrameUid(null);
     setCheckoutNotice(null);
     setDownloadError(null);
     setMotionReplayKey(0);
@@ -655,7 +660,104 @@ export default function App() {
   const handleSelectElementFromCanvas = useCallback((uid: string | null) => {
     setSelectedElementUid(uid);
     if (uid) {
+      setSelectedFrameUid(null);
       setActiveTab('elements');
+    }
+  }, []);
+
+  // Picture Frame handlers
+  const handleAddPhotoFrame = useCallback(
+    (
+      presetId: PictureFramePresetId,
+      customFrameUrl?: string,
+      customShape: CustomFramePhotoShape = 'rounded'
+    ) => {
+      const uid = `pf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const newFrame: PlacedPhotoFrame = {
+        uid,
+        presetId,
+        ...(customFrameUrl ? { customFrameUrl } : {}),
+        ...(presetId === 'custom' ? { customShape } : {}),
+        x: 50,
+        y: 36,
+        scale: 1,
+        photoZoom: 1,
+        photoPanX: 0,
+        photoPanY: 0,
+      };
+      setDesign((prev) => ({
+        ...prev,
+        styleConfig: {
+          ...prev.styleConfig,
+          photoFrames: [...(prev.styleConfig.photoFrames ?? []), newFrame],
+        },
+      }));
+      setSelectedElementUid(null);
+      setSelectedFrameUid(uid);
+    },
+    [setDesign]
+  );
+
+  const handleUpdatePhotoFrame = useCallback(
+    (
+      uid: string,
+      patch: Partial<PlacedPhotoFrame>,
+      options?: { coalesce?: boolean }
+    ) => {
+      setDesign(
+        (prev) => ({
+          ...prev,
+          styleConfig: {
+            ...prev.styleConfig,
+            photoFrames: (prev.styleConfig.photoFrames ?? []).map((f) =>
+              f.uid === uid ? { ...f, ...patch } : f
+            ),
+          },
+        }),
+        options
+      );
+    },
+    [setDesign]
+  );
+
+  const handleMovePhotoFrame = useCallback(
+    (uid: string, x: number, y: number) => {
+      handleUpdatePhotoFrame(uid, { x, y }, { coalesce: true });
+    },
+    [handleUpdatePhotoFrame]
+  );
+
+  const handleUploadPhotoIntoFrame = useCallback(
+    (uid: string, photoDataUrl: string) => {
+      handleUpdatePhotoFrame(uid, {
+        photoUrl: photoDataUrl,
+        photoZoom: 1,
+        photoPanX: 0,
+        photoPanY: 0,
+      });
+    },
+    [handleUpdatePhotoFrame]
+  );
+
+  const handleDeletePhotoFrame = useCallback(
+    (uid: string) => {
+      setDesign((prev) => ({
+        ...prev,
+        styleConfig: {
+          ...prev.styleConfig,
+          photoFrames: (prev.styleConfig.photoFrames ?? []).filter((f) => f.uid !== uid),
+        },
+      }));
+      setSelectedFrameUid((curr) => (curr === uid ? null : curr));
+    },
+    [setDesign]
+  );
+
+  const handleSelectPhotoFrameFromCanvas = useCallback((uid: string | null) => {
+    setSelectedFrameUid(uid);
+    if (uid) {
+      setSelectedElementUid(null);
+      setActiveTab('colors');
     }
   }, []);
 
@@ -688,6 +790,7 @@ export default function App() {
     setIsDownloading(true);
     setDownloadError(null);
     setSelectedElementUid(null);
+    setSelectedFrameUid(null);
 
     try {
       await Promise.all([
@@ -735,6 +838,7 @@ export default function App() {
     setVideoExportProgress(0);
     setDownloadError(null);
     setSelectedElementUid(null);
+    setSelectedFrameUid(null);
 
     try {
       await Promise.all([
@@ -974,6 +1078,7 @@ export default function App() {
               design={design}
               templates={allTemplates}
               selectedElementUid={selectedElementUid}
+              selectedFrameUid={selectedFrameUid}
               recentColors={recentColors}
               onRecordRecentColor={handleRecordRecentColor}
               onUpdateField={handleUpdateField}
@@ -990,6 +1095,10 @@ export default function App() {
               onUpdateElement={handleUpdateElement}
               onMatchElementToTheme={handleMatchElementToTheme}
               onDeleteElement={handleDeleteElement}
+              onAddPhotoFrame={handleAddPhotoFrame}
+              onSelectPhotoFrame={setSelectedFrameUid}
+              onUpdatePhotoFrame={handleUpdatePhotoFrame}
+              onDeletePhotoFrame={handleDeletePhotoFrame}
             />
           </div>
 
@@ -1036,11 +1145,15 @@ export default function App() {
                 design={design}
                 template={activeTemplate}
                 selectedElementUid={selectedElementUid}
+                selectedFrameUid={selectedFrameUid}
                 isExporting={isDownloading || isExportingVideo}
                 hideBackgroundForOverlayCapture={isCapturingOverlay}
                 motionReplayKey={motionReplayKey}
                 onSelectElement={handleSelectElementFromCanvas}
                 onMoveElement={handleMoveElement}
+                onSelectPhotoFrame={handleSelectPhotoFrameFromCanvas}
+                onMovePhotoFrame={handleMovePhotoFrame}
+                onUploadPhotoIntoFrame={handleUploadPhotoIntoFrame}
               />
 
               {/* Replay Animation Bar below Live Canvas (shown when a Motion Effect is active) */}

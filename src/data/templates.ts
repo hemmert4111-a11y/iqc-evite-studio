@@ -294,6 +294,8 @@ export function createDefaultStyleConfig(textColor = '#1B3B2B'): StudioStyleConf
     bodyFontStyle: 'serif',
     titleSize: 100,
     bodySize: 100,
+    headlineWeight: 500,
+    bodyWeight: 500,
     letterSpacing: 0,
     lineHeight: 1.45,
     verticalOffset: 0,
@@ -310,6 +312,7 @@ export function createDefaultStyleConfig(textColor = '#1B3B2B'): StudioStyleConf
     accentColor: '#9E7B2F',
     frameColor: '#9E7B2F',
     borderFrame: 'none',
+    photoFrames: [],
     elements: [],
   };
 }
@@ -351,6 +354,7 @@ export const DEFAULT_STUDIO_STATE: EviteDesign = {
     textEffect: DEFAULT_STARTER_TEMPLATE?.defaultEffect ?? 'none',
     layoutPreset: DEFAULT_STARTER_TEMPLATE?.defaultLayout ?? 'classic',
     motionEffect: 'none',
+    photoFrames: [],
     elements: [],
   },
 };
@@ -363,6 +367,7 @@ export function createDefaultDesign(id: string): EviteDesign {
     isPaid: false,
     styleConfig: {
       ...DEFAULT_STUDIO_STATE.styleConfig,
+      photoFrames: [],
       elements: [],
     },
     createdAt: now,

@@ -1,15 +1,20 @@
 import { forwardRef, useEffect, useRef, useState } from 'react';
-import { Pause, Play, Volume2, VolumeX } from 'lucide-react';
+import { ImagePlus, Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import type {
   BackdropCornerRadius,
   ElementFinish,
   EviteDesign,
   EviteTemplate,
   PlacedElement,
+  PlacedPhotoFrame,
   TextEffectMode,
 } from '../types/evite';
 import { getFontStyleOption } from '../data/templates';
 import { getStickerById, renderStickerSvgMarkup } from '../data/stickers';
+import {
+  getCustomFrameBorderRadius,
+  getPictureFrameDef,
+} from '../data/pictureFrames';
 import { detectMediaTypeFromUrl } from '../utils/mediaUtils';
 import { MotionOverlayCanvas } from './MotionOverlayCanvas';
 
@@ -17,11 +22,15 @@ interface EvitePreviewCardProps {
   design: EviteDesign;
   template: EviteTemplate;
   selectedElementUid: string | null;
+  selectedFrameUid?: string | null;
   isExporting?: boolean;
   hideBackgroundForOverlayCapture?: boolean;
   motionReplayKey?: number;
   onSelectElement: (uid: string | null) => void;
   onMoveElement: (uid: string, x: number, y: number) => void;
+  onSelectPhotoFrame?: (uid: string | null) => void;
+  onMovePhotoFrame?: (uid: string, x: number, y: number) => void;
+  onUploadPhotoIntoFrame?: (uid: string, photoDataUrl: string) => void;
 }
 
 const WATERMARK_ROWS = Array.from({ length: 11 }, (_, i) => i);
@@ -40,11 +49,15 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
       design,
       template,
       selectedElementUid,
+      selectedFrameUid = null,
       isExporting = false,
       hideBackgroundForOverlayCapture = false,
       motionReplayKey = 0,
       onSelectElement,
       onMoveElement,
+      onSelectPhotoFrame,
+      onMovePhotoFrame,
+      onUploadPhotoIntoFrame,
     },
     ref
   ) {
@@ -202,9 +215,135 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
       offsetY: number;
     } | null>(null);
 
+    const frameDragRef = useRef<{
+      uid: string;
+      containerRect: DOMRect;
+      offsetX: number;
+      offsetY: number;
+      startClientX: number;
+      startClientY: number;
+      moved: boolean;
+    } | null>(null);
+    const clickToUploadFrameUidRef = useRef<string | null>(null);
+    const framePhotoUploadInputRef = useRef<HTMLInputElement>(null);
+
     const intensity = Math.max(0, Math.min(1, styleConfig.effectIntensity / 100));
     const lightHeadline = isLightColor(styleConfig.headlineColor);
     const hasBackdrop = styleConfig.backdropStyle !== 'none';
+    const headlineWeight = styleConfig.headlineWeight ?? 500;
+    const bodyWeight = styleConfig.bodyWeight ?? 500;
+
+    const getBoldnessStyle = (
+      weight: number,
+      fillColor: string,
+      isOutlineEffect = false
+    ): React.CSSProperties => {
+      const strokePx = weight <= 500 ? 0 : ((weight - 500) / 400) * 2;
+      if (strokePx > 0 && !isOutlineEffect) {
+        return {
+          fontWeight: weight,
+          WebkitTextStroke: `${strokePx.toFixed(2)}px ${fillColor}`,
+          paintOrder: 'stroke fill',
+        };
+      }
+      return { fontWeight: weight };
+    };
+
+    const getFoilStrokeFallback = (effect: TextEffectMode): string => {
+      if (effect === 'gold') return '#D6AD42';
+      if (effect === 'rose-gold') return '#D69185';
+      if (effect === 'silver') return '#B4C0CE';
+      return styleConfig.headlineColor;
+    };
+
+    const headlineBoldStyle = getBoldnessStyle(
+      headlineWeight,
+      styleConfig.textEffect === 'gold' ||
+        styleConfig.textEffect === 'rose-gold' ||
+        styleConfig.textEffect === 'silver'
+        ? getFoilStrokeFallback(styleConfig.textEffect)
+        : styleConfig.headlineColor,
+      styleConfig.textEffect === 'outline'
+    );
+
+    const bodyBoldStyle = getBoldnessStyle(bodyWeight, styleConfig.bodyColor, false);
+
+    const handleFramePointerDown = (
+      e: React.PointerEvent<HTMLDivElement>,
+      frame: PlacedPhotoFrame
+    ) => {
+      e.stopPropagation();
+      const cardEl = e.currentTarget.closest('[data-evite-canvas="true"]') as HTMLElement | null;
+      if (!cardEl) return;
+      const rect = cardEl.getBoundingClientRect();
+      const pointerX = ((e.clientX - rect.left) / rect.width) * 100;
+      const pointerY = ((e.clientY - rect.top) / rect.height) * 100;
+
+      onSelectPhotoFrame?.(frame.uid);
+      frameDragRef.current = {
+        uid: frame.uid,
+        containerRect: rect,
+        offsetX: pointerX - frame.x,
+        offsetY: pointerY - frame.y,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        moved: false,
+      };
+      e.currentTarget.setPointerCapture(e.pointerId);
+    };
+
+    const handleFramePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+      const drag = frameDragRef.current;
+      if (!drag) return;
+      const dist = Math.hypot(
+        e.clientX - drag.startClientX,
+        e.clientY - drag.startClientY
+      );
+      if (dist > 4) {
+        drag.moved = true;
+      }
+      if (!drag.moved) return;
+      const { containerRect, uid, offsetX, offsetY } = drag;
+      const rawX = ((e.clientX - containerRect.left) / containerRect.width) * 100 - offsetX;
+      const rawY = ((e.clientY - containerRect.top) / containerRect.height) * 100 - offsetY;
+      const clampedX = Math.max(8, Math.min(92, Math.round(rawX * 10) / 10));
+      const clampedY = Math.max(8, Math.min(92, Math.round(rawY * 10) / 10));
+      onMovePhotoFrame?.(uid, clampedX, clampedY);
+    };
+
+    const handleFramePointerUp = (
+      e: React.PointerEvent<HTMLDivElement>,
+      frame: PlacedPhotoFrame
+    ) => {
+      const drag = frameDragRef.current;
+      if (drag) {
+        const wasTap = !drag.moved;
+        frameDragRef.current = null;
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+        // Click-on-frame-to-upload when frame has no photo yet
+        if (wasTap && !frame.photoUrl && onUploadPhotoIntoFrame) {
+          clickToUploadFrameUidRef.current = frame.uid;
+          framePhotoUploadInputRef.current?.click();
+        }
+      }
+    };
+
+    const handleCanvasFramePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      const targetUid = clickToUploadFrameUidRef.current;
+      if (!file || !targetUid || !onUploadPhotoIntoFrame) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          onUploadPhotoIntoFrame(targetUid, reader.result);
+        }
+      };
+      reader.readAsDataURL(file);
+      e.target.value = '';
+      clickToUploadFrameUidRef.current = null;
+    };
 
     const aspectClass =
       styleConfig.aspectRatio === '9:16'
@@ -454,6 +593,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
         data-evite-canvas="true"
         onClick={() => {
           onSelectElement(null);
+          onSelectPhotoFrame?.(null);
           if (isVideoBackground) {
             setControlsVisibleOnTap((prev) => !prev);
           }
@@ -521,9 +661,129 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
           />
         )}
 
+        {/* Placed Picture Frames & Framed Photos Layer (z-[7]: cleanly between background and top text/stickers) */}
+        {(styleConfig.photoFrames?.length ?? 0) > 0 && (
+          <div className="pointer-events-none absolute inset-0 z-[7]">
+            <input
+              ref={framePhotoUploadInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleCanvasFramePhotoChange}
+              className="sr-only"
+              aria-label="Upload photo into clicked frame"
+            />
+            {styleConfig.photoFrames.map((frame) => {
+              const def = getPictureFrameDef(frame.presetId);
+              const isSelected = !isExporting && selectedFrameUid === frame.uid;
+              const baseW = def ? def.defaultWidth : 176;
+              const baseH = def ? def.defaultHeight : 210;
+              const inset = def
+                ? def.photoInset
+                : { top: 6, right: 6, bottom: 6, left: 6 };
+              const borderRadius = def
+                ? def.photoBorderRadius
+                : getCustomFrameBorderRadius(frame.customShape);
+              const clipId = `pf-clip-${frame.uid}`;
+
+              return (
+                <div
+                  key={frame.uid}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`${def ? def.label : 'Custom'} picture frame. Drag to move or click to upload photo.`}
+                  onPointerDown={(e) => handleFramePointerDown(e, frame)}
+                  onPointerMove={handleFramePointerMove}
+                  onPointerUp={(e) => handleFramePointerUp(e, frame)}
+                  onClick={(e) => e.stopPropagation()}
+                  className={`pointer-events-auto absolute touch-none cursor-grab active:cursor-grabbing ${
+                    def?.cardBgClass ?? ''
+                  }`}
+                  style={{
+                    left: `${frame.x}%`,
+                    top: `${frame.y}%`,
+                    width: `${baseW}px`,
+                    height: `${baseH}px`,
+                    transform: `translate(-50%, -50%) scale(${frame.scale})`,
+                    filter: isSelected
+                      ? 'drop-shadow(0 0 8px rgba(200,162,58,0.9))'
+                      : undefined,
+                  }}
+                >
+                  {/* Optional SVG objectBoundingBox clipPath (e.g. Romantic Heart) */}
+                  {def?.svgClipPathD && (
+                    <svg
+                      aria-hidden="true"
+                      className="pointer-events-none absolute h-0 w-0 overflow-hidden"
+                    >
+                      <defs>
+                        <clipPath id={clipId} clipPathUnits="objectBoundingBox">
+                          <path d={def.svgClipPathD} />
+                        </clipPath>
+                      </defs>
+                    </svg>
+                  )}
+
+                  {/* Clipped Inner Photo Window */}
+                  <div
+                    className="absolute overflow-hidden bg-black/20"
+                    style={{
+                      top: `${inset.top}%`,
+                      right: `${inset.right}%`,
+                      bottom: `${inset.bottom}%`,
+                      left: `${inset.left}%`,
+                      borderRadius,
+                      clipPath: def?.svgClipPathD ? `url(#${clipId})` : undefined,
+                      WebkitClipPath: def?.svgClipPathD ? `url(#${clipId})` : undefined,
+                    }}
+                  >
+                    {frame.photoUrl ? (
+                      <img
+                        src={frame.photoUrl}
+                        alt="Framed invitation photo"
+                        crossOrigin="anonymous"
+                        draggable={false}
+                        className="h-full w-full object-cover"
+                        style={{
+                          transform: `scale(${frame.photoZoom}) translate(${frame.photoPanX}%, ${frame.photoPanY}%)`,
+                          transformOrigin: 'center center',
+                        }}
+                      />
+                    ) : !isExporting ? (
+                      <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-[#0F1C2E]/45 p-2 text-center text-[#FBF4E8]/90 backdrop-blur-[2px]">
+                        <ImagePlus className="h-5 w-5 text-[#E5C567]" />
+                        <span className="text-[10px] font-semibold leading-tight">
+                          Tap to add photo
+                        </span>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  {/* Frame Overlay (Built-in SVG or Custom Transparent PNG/SVG) */}
+                  {def ? (
+                    <svg
+                      viewBox={def.viewBox}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+                      dangerouslySetInnerHTML={{ __html: def.svgOverlay }}
+                    />
+                  ) : frame.customFrameUrl ? (
+                    <img
+                      src={frame.customFrameUrl}
+                      alt="Custom frame overlay"
+                      crossOrigin="anonymous"
+                      draggable={false}
+                      className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+                    />
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
         {/* Custom Text Layer + Text Backdrop */}
         <div
-          className="relative z-10 flex h-full w-full flex-col items-center justify-center p-6 sm:p-8"
+          className="pointer-events-none relative z-10 flex h-full w-full flex-col items-center justify-center p-6 sm:p-8"
           style={{
             transform: `translateY(${styleConfig.verticalOffset}px)`,
           }}
@@ -557,13 +817,14 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
             {styleConfig.layoutPreset === 'classic' && (
               <div className="relative z-[1] flex flex-col items-center text-center">
                 <h1
-                  className={`max-w-full break-words font-semibold ${headlineFont.titleTrackingClass ?? ''}`}
+                  className={`max-w-full break-words ${headlineFont.titleTrackingClass ?? ''}`}
                   style={{
                     fontFamily: headlineFont.titleFontFamily,
                     fontSize: `${computedTitlePx}px`,
                     lineHeight: headlineFont.isScript ? 1.12 : 1.16,
                     letterSpacing: `${styleConfig.letterSpacing}em`,
                     ...getTitleEffectStyle(),
+                    ...headlineBoldStyle,
                   }}
                 >
                   {titleText}
@@ -576,13 +837,14 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
 
                 {design.dateTime.trim() && (
                   <p
-                    className="w-full break-words font-medium"
+                    className="w-full break-words"
                     style={{
                       fontFamily: bodyFont.bodyFontFamily,
                       fontSize: `${computedBodyPx}px`,
                       lineHeight: styleConfig.lineHeight,
                       color: styleConfig.bodyColor,
                       textShadow: bodyEffectShadow,
+                      ...bodyBoldStyle,
                     }}
                   >
                     {design.dateTime}
@@ -598,6 +860,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       lineHeight: styleConfig.lineHeight,
                       color: styleConfig.bodyColor,
                       textShadow: bodyEffectShadow,
+                      ...bodyBoldStyle,
                     }}
                   >
                     {design.location}
@@ -613,6 +876,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       lineHeight: styleConfig.lineHeight,
                       color: styleConfig.bodyColor,
                       textShadow: bodyEffectShadow,
+                      ...bodyBoldStyle,
                     }}
                   >
                     {design.details}
@@ -625,13 +889,14 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
             {styleConfig.layoutPreset === 'editorial-split' && (
               <div className="relative z-[1] flex flex-col items-center text-center">
                 <h1
-                  className={`max-w-full break-words font-semibold ${headlineFont.titleTrackingClass ?? ''}`}
+                  className={`max-w-full break-words ${headlineFont.titleTrackingClass ?? ''}`}
                   style={{
                     fontFamily: headlineFont.titleFontFamily,
                     fontSize: `${computedTitlePx}px`,
                     lineHeight: headlineFont.isScript ? 1.12 : 1.15,
                     letterSpacing: `${styleConfig.letterSpacing}em`,
                     ...getTitleEffectStyle(),
+                    ...headlineBoldStyle,
                   }}
                 >
                   {titleText}
@@ -651,13 +916,14 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       When
                     </div>
                     <p
-                      className="break-words font-medium"
+                      className="break-words"
                       style={{
                         fontFamily: bodyFont.bodyFontFamily,
                         fontSize: `${computedSubPx}px`,
                         lineHeight: styleConfig.lineHeight,
                         color: styleConfig.bodyColor,
                         textShadow: bodyEffectShadow,
+                        ...bodyBoldStyle,
                       }}
                     >
                       {design.dateTime || 'Date & Time'}
@@ -674,13 +940,14 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       Where
                     </div>
                     <p
-                      className="break-words font-medium"
+                      className="break-words"
                       style={{
                         fontFamily: bodyFont.bodyFontFamily,
                         fontSize: `${computedSubPx}px`,
                         lineHeight: styleConfig.lineHeight,
                         color: styleConfig.bodyColor,
                         textShadow: bodyEffectShadow,
+                        ...bodyBoldStyle,
                       }}
                     >
                       {design.location || 'Location'}
@@ -698,6 +965,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       lineHeight: styleConfig.lineHeight,
                       color: styleConfig.bodyColor,
                       textShadow: bodyEffectShadow,
+                      ...bodyBoldStyle,
                     }}
                   >
                     {design.details}
@@ -713,13 +981,14 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                 style={{ borderColor: styleConfig.accentColor }}
               >
                 <h1
-                  className={`max-w-full break-words font-semibold ${headlineFont.titleTrackingClass ?? ''}`}
+                  className={`max-w-full break-words ${headlineFont.titleTrackingClass ?? ''}`}
                   style={{
                     fontFamily: headlineFont.titleFontFamily,
                     fontSize: `${computedTitlePx}px`,
                     lineHeight: headlineFont.isScript ? 1.12 : 1.12,
                     letterSpacing: `${styleConfig.letterSpacing}em`,
                     ...getTitleEffectStyle(),
+                    ...headlineBoldStyle,
                   }}
                 >
                   {titleText}
@@ -727,13 +996,14 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
 
                 {design.dateTime.trim() && (
                   <p
-                    className="mt-4 w-full break-words font-semibold"
+                    className="mt-4 w-full break-words"
                     style={{
                       fontFamily: bodyFont.bodyFontFamily,
                       fontSize: `${computedBodyPx}px`,
                       lineHeight: styleConfig.lineHeight,
                       color: styleConfig.bodyColor,
                       textShadow: bodyEffectShadow,
+                      ...bodyBoldStyle,
                     }}
                   >
                     {design.dateTime}
@@ -749,6 +1019,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       lineHeight: styleConfig.lineHeight,
                       color: styleConfig.bodyColor,
                       textShadow: bodyEffectShadow,
+                      ...bodyBoldStyle,
                     }}
                   >
                     {design.location}
@@ -764,6 +1035,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       lineHeight: styleConfig.lineHeight,
                       color: styleConfig.bodyColor,
                       textShadow: bodyEffectShadow,
+                      ...bodyBoldStyle,
                     }}
                   >
                     {design.details}
@@ -810,17 +1082,22 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                     stroke={
                       styleConfig.textEffect === 'outline'
                         ? styleConfig.headlineColor
-                        : undefined
+                        : headlineWeight > 500
+                          ? getArchFill()
+                          : undefined
                     }
                     strokeWidth={
                       styleConfig.textEffect === 'outline'
                         ? 0.8 + intensity * 1.1
-                        : undefined
+                        : headlineWeight > 500
+                          ? ((headlineWeight - 500) / 400) * 2
+                          : undefined
                     }
                     style={{
                       fontFamily: headlineFont.titleFontFamily,
                       fontSize: `${Math.min(34, Math.max(18, Math.round(computedTitlePx * 0.82)))}px`,
-                      fontWeight: 600,
+                      fontWeight: headlineWeight,
+                      paintOrder: 'stroke fill',
                       letterSpacing: `${styleConfig.letterSpacing}em`,
                       filter: getArchFilter(),
                     }}
@@ -908,13 +1185,14 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                 </div>
 
                 <h1
-                  className={`max-w-full break-words font-semibold ${headlineFont.titleTrackingClass ?? ''}`}
+                  className={`max-w-full break-words ${headlineFont.titleTrackingClass ?? ''}`}
                   style={{
                     fontFamily: headlineFont.titleFontFamily,
                     fontSize: `${Math.round(computedTitlePx * 0.92)}px`,
                     lineHeight: headlineFont.isScript ? 1.12 : 1.15,
                     letterSpacing: `${styleConfig.letterSpacing}em`,
                     ...getTitleEffectStyle(),
+                    ...headlineBoldStyle,
                   }}
                 >
                   {titleText}

@@ -71,6 +71,9 @@ function mergeStyleConfig(
     backdropOpacity: raw.backdropOpacity ?? base.backdropOpacity,
     backdropRadius: raw.backdropRadius ?? base.backdropRadius,
     backdropPadding: raw.backdropPadding ?? base.backdropPadding,
+    headlineWeight: raw.headlineWeight ?? base.headlineWeight,
+    bodyWeight: raw.bodyWeight ?? base.bodyWeight,
+    photoFrames: Array.isArray(raw.photoFrames) ? raw.photoFrames : [],
     elements: Array.isArray(raw.elements) ? raw.elements : [],
   };
 }

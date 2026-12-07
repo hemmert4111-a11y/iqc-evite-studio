@@ -1,9 +1,12 @@
 import { FileText, Image, Palette, Sparkles, Type } from 'lucide-react';
 import type {
   ColorThemePreset,
+  CustomFramePhotoShape,
   EviteDesign,
   EviteTemplate,
+  PictureFramePresetId,
   PlacedElement,
+  PlacedPhotoFrame,
   StudioStyleConfig,
 } from '../types/evite';
 import { TemplatesTab } from './tabs/TemplatesTab';
@@ -25,6 +28,7 @@ interface StudioSidebarProps {
   design: EviteDesign;
   templates: EviteTemplate[];
   selectedElementUid: string | null;
+  selectedFrameUid: string | null;
   recentColors: string[];
   onRecordRecentColor: (hex: string) => void;
   onUpdateField: <K extends keyof EviteDesign>(
@@ -53,6 +57,18 @@ interface StudioSidebarProps {
   ) => void;
   onMatchElementToTheme: (uid: string) => void;
   onDeleteElement: (uid: string) => void;
+  onAddPhotoFrame: (
+    presetId: PictureFramePresetId,
+    customFrameUrl?: string,
+    customShape?: CustomFramePhotoShape
+  ) => void;
+  onSelectPhotoFrame: (uid: string | null) => void;
+  onUpdatePhotoFrame: (
+    uid: string,
+    patch: Partial<PlacedPhotoFrame>,
+    options?: { coalesce?: boolean }
+  ) => void;
+  onDeletePhotoFrame: (uid: string) => void;
 }
 
 const STUDIO_TABS: {
@@ -64,7 +80,7 @@ const STUDIO_TABS: {
   { id: 'templates', shortLabel: 'Templates', fullLabel: 'Templates & Canvas', icon: Image },
   { id: 'details', shortLabel: 'Details', fullLabel: 'Event Details & Layouts', icon: FileText },
   { id: 'typography', shortLabel: 'Type', fullLabel: 'Typography', icon: Type },
-  { id: 'colors', shortLabel: 'Colors', fullLabel: 'Color Wheel & Frame', icon: Palette },
+  { id: 'colors', shortLabel: 'Frames', fullLabel: 'Colors, Photos & Frames', icon: Palette },
   { id: 'elements', shortLabel: 'Elements', fullLabel: 'Elements & Stickers', icon: Sparkles },
 ];
 
@@ -74,6 +90,7 @@ export function StudioSidebar({
   design,
   templates,
   selectedElementUid,
+  selectedFrameUid,
   recentColors,
   onRecordRecentColor,
   onUpdateField,
@@ -90,6 +107,10 @@ export function StudioSidebar({
   onUpdateElement,
   onMatchElementToTheme,
   onDeleteElement,
+  onAddPhotoFrame,
+  onSelectPhotoFrame,
+  onUpdatePhotoFrame,
+  onDeletePhotoFrame,
 }: StudioSidebarProps) {
   const currentTabMeta =
     STUDIO_TABS.find((t) => t.id === activeTab) ?? STUDIO_TABS[0];
@@ -175,10 +196,15 @@ export function StudioSidebar({
           <ColorFrameTab
             design={design}
             recentColors={recentColors}
+            selectedFrameUid={selectedFrameUid}
             onRecordRecentColor={onRecordRecentColor}
             onUpdateStyle={onUpdateStyle}
             onSyncAllTextColors={onSyncAllTextColors}
             onApplyColorPreset={onApplyColorPreset}
+            onAddPhotoFrame={onAddPhotoFrame}
+            onSelectPhotoFrame={onSelectPhotoFrame}
+            onUpdatePhotoFrame={onUpdatePhotoFrame}
+            onDeletePhotoFrame={onDeletePhotoFrame}
           />
         )}
 
