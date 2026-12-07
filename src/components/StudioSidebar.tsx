@@ -33,6 +33,8 @@ interface StudioSidebarProps {
   savedCustomFrames: SavedCustomFrame[];
   recentColors: string[];
   onRecordRecentColor: (hex: string) => void;
+  onRemoveRecentColor: (hex: string) => void;
+  onClearRecentColors: () => void;
   onUpdateField: <K extends keyof EviteDesign>(
     field: K,
     value: EviteDesign[K],
@@ -112,6 +114,8 @@ export function StudioSidebar({
   savedCustomFrames,
   recentColors,
   onRecordRecentColor,
+  onRemoveRecentColor,
+  onClearRecentColors,
   onUpdateField,
   onUpdateStyle,
   onSyncAllTextColors,
@@ -214,6 +218,8 @@ export function StudioSidebar({
             design={design}
             recentColors={recentColors}
             onRecordRecentColor={onRecordRecentColor}
+            onRemoveRecentColor={onRemoveRecentColor}
+            onClearRecentColors={onClearRecentColors}
             onUpdateField={onUpdateField}
             onUpdateStyle={onUpdateStyle}
           />
@@ -226,6 +232,8 @@ export function StudioSidebar({
             selectedFrameUid={selectedFrameUid}
             savedCustomFrames={savedCustomFrames}
             onRecordRecentColor={onRecordRecentColor}
+            onRemoveRecentColor={onRemoveRecentColor}
+            onClearRecentColors={onClearRecentColors}
             onUpdateStyle={onUpdateStyle}
             onSyncAllTextColors={onSyncAllTextColors}
             onApplyColorPreset={onApplyColorPreset}
@@ -244,6 +252,8 @@ export function StudioSidebar({
             selectedElementUid={selectedElementUid}
             recentColors={recentColors}
             onRecordRecentColor={onRecordRecentColor}
+            onRemoveRecentColor={onRemoveRecentColor}
+            onClearRecentColors={onClearRecentColors}
             onAddElement={onAddElement}
             onSelectElement={onSelectElement}
             onUpdateElement={onUpdateElement}

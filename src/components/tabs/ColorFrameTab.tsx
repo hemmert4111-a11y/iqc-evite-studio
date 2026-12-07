@@ -39,6 +39,8 @@ interface ColorFrameTabProps {
   selectedFrameUid: string | null;
   savedCustomFrames: SavedCustomFrame[];
   onRecordRecentColor: (hex: string) => void;
+  onRemoveRecentColor: (hex: string) => void;
+  onClearRecentColors: () => void;
   onUpdateStyle: <K extends keyof StudioStyleConfig>(
     key: K,
     value: StudioStyleConfig[K],
@@ -86,6 +88,8 @@ export function ColorFrameTab({
   selectedFrameUid,
   savedCustomFrames,
   onRecordRecentColor,
+  onRemoveRecentColor,
+  onClearRecentColors,
   onUpdateStyle,
   onSyncAllTextColors,
   onApplyColorPreset,
@@ -259,6 +263,8 @@ export function ColorFrameTab({
         onChange={(hex, opts) => onUpdateStyle(activeTarget, hex, opts)}
         recentColors={recentColors}
         onRecordRecent={onRecordRecentColor}
+        onRemoveRecent={onRemoveRecentColor}
+        onClearRecent={onClearRecentColors}
         label={`${activeTargetLabel} Color`}
       />
 

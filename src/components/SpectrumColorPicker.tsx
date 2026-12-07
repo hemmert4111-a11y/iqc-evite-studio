@@ -1,27 +1,86 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Pipette } from 'lucide-react';
+import { Check, Pencil, Pipette, RotateCcw, X } from 'lucide-react';
 
 export interface QuickSwatch {
   label: string;
   hex: string;
 }
 
+export const DEFAULT_QUICK_SWATCH_HEXES: readonly string[] = [
+  '#D4AF37',
+  '#F5DEB3',
+  '#1A1A1A',
+  '#FFFFFF',
+  '#1B5E3A',
+  '#8B2635',
+  '#1E242B',
+  '#F4C2C2',
+] as const;
+
 export const SPECTRUM_QUICK_SWATCHES: QuickSwatch[] = [
   { label: 'Gold Foil', hex: '#D4AF37' },
-  { label: 'Champagne', hex: '#F3D89B' },
-  { label: 'Charcoal', hex: '#18181B' },
-  { label: 'Ivory', hex: '#FFFDF8' },
-  { label: 'Emerald', hex: '#1B4D3E' },
-  { label: 'Burgundy', hex: '#782230' },
-  { label: 'Navy', hex: '#0F1C2E' },
-  { label: 'Blush', hex: '#E8B4B8' },
+  { label: 'Warm Wheat', hex: '#F5DEB3' },
+  { label: 'Charcoal', hex: '#1A1A1A' },
+  { label: 'Pure White', hex: '#FFFFFF' },
+  { label: 'Emerald', hex: '#1B5E3A' },
+  { label: 'Burgundy', hex: '#8B2635' },
+  { label: 'Slate Navy', hex: '#1E242B' },
+  { label: 'Blush Rose', hex: '#F4C2C2' },
 ];
+
+const QUICK_SWATCHES_STORAGE_KEY = 'iqc_evite_quick_swatches';
+const QUICK_SWATCHES_SYNC_EVENT = 'iqc-quick-swatches-updated';
+const SWATCH_DRAG_MIME = 'application/x-iqc-swatch';
+
+type SwatchDragPayload =
+  | { source: 'recent'; hex: string }
+  | { source: 'quick'; index: number; hex: string };
+
+// Module-level fallback so drag-over highlights and drops work consistently
+// across browsers and multiple SpectrumColorPicker instances.
+let activeDragPayload: SwatchDragPayload | null = null;
+
+function readStoredQuickSwatches(): string[] {
+  try {
+    const raw = window.localStorage.getItem(QUICK_SWATCHES_STORAGE_KEY);
+    if (!raw) return [...DEFAULT_QUICK_SWATCH_HEXES];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length !== 8) {
+      return [...DEFAULT_QUICK_SWATCH_HEXES];
+    }
+    const sanitized = parsed.map((item, idx) => {
+      const valid = typeof item === 'string' ? normalizeHex(item) : null;
+      return valid ? valid.toUpperCase() : DEFAULT_QUICK_SWATCH_HEXES[idx];
+    });
+    return sanitized;
+  } catch {
+    return [...DEFAULT_QUICK_SWATCH_HEXES];
+  }
+}
+
+function writeStoredQuickSwatches(swatches: string[]): void {
+  try {
+    window.localStorage.setItem(QUICK_SWATCHES_STORAGE_KEY, JSON.stringify(swatches));
+  } catch {
+    // Ignore storage quota / private-mode errors
+  }
+  window.dispatchEvent(new CustomEvent(QUICK_SWATCHES_SYNC_EVENT, { detail: swatches }));
+}
+
+function getSwatchLabel(hex: string): string {
+  const match = SPECTRUM_QUICK_SWATCHES.find(
+    (s) => s.hex.toLowerCase() === hex.toLowerCase()
+  );
+  return match ? match.label : `Custom ${hex.toUpperCase()}`;
+}
 
 interface SpectrumColorPickerProps {
   value: string;
   onChange: (hex: string, options?: { coalesce?: boolean }) => void;
   recentColors: string[];
   onRecordRecent: (hex: string) => void;
+  onRemoveRecent?: (hex: string) => void;
+  onClearRecent?: () => void;
   label?: string;
   compact?: boolean;
 }
@@ -37,16 +96,28 @@ export function SpectrumColorPicker({
   onChange,
   recentColors,
   onRecordRecent,
+  onRemoveRecent,
+  onClearRecent,
   label,
   compact = false,
 }: SpectrumColorPickerProps) {
-  const normalizedValue = normalizeHex(value) ?? '#D4AF37';
+  const normalizedValue = normalizeHex(value) ?? '#d4af37';
   const [hsv, setHsv] = useState<HsvColor>(() => hexToHsv(normalizedValue));
   const [hexDraft, setHexDraft] = useState<string>(normalizedValue.toUpperCase());
+
+  // Editable & persistent 8 quick swatches
+  const [quickSwatches, setQuickSwatches] = useState<string[]>(() =>
+    readStoredQuickSwatches()
+  );
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+  const [isEditMode, setIsEditMode] = useState(false);
+  const [pendingPinColor, setPendingPinColor] = useState<string | null>(null);
+  const [swatchFeedback, setSwatchFeedback] = useState<string | null>(null);
 
   const svBoxRef = useRef<HTMLDivElement>(null);
   const draggingRef = useRef(false);
   const latestHexRef = useRef(normalizedValue);
+  const feedbackTimerRef = useRef<number | null>(null);
 
   // Sync external color changes (e.g. switching targets, presets, or Undo/Redo)
   useEffect(() => {
@@ -58,6 +129,104 @@ export function SpectrumColorPicker({
       setHexDraft(ext.toUpperCase());
     }
   }, [value]);
+
+  // Keep multiple mounted SpectrumColorPicker instances in sync when swatches change
+  useEffect(() => {
+    const handleSync = (e: Event) => {
+      const detail = (e as CustomEvent<string[]>).detail;
+      if (Array.isArray(detail) && detail.length === 8) {
+        setQuickSwatches(detail);
+      } else {
+        setQuickSwatches(readStoredQuickSwatches());
+      }
+    };
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === QUICK_SWATCHES_STORAGE_KEY) {
+        setQuickSwatches(readStoredQuickSwatches());
+      }
+    };
+    window.addEventListener(QUICK_SWATCHES_SYNC_EVENT, handleSync);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener(QUICK_SWATCHES_SYNC_EVENT, handleSync);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current !== null) {
+        window.clearTimeout(feedbackTimerRef.current);
+      }
+    };
+  }, []);
+
+  const flashFeedback = (message: string) => {
+    setSwatchFeedback(message);
+    if (feedbackTimerRef.current !== null) {
+      window.clearTimeout(feedbackTimerRef.current);
+    }
+    feedbackTimerRef.current = window.setTimeout(() => {
+      setSwatchFeedback(null);
+      feedbackTimerRef.current = null;
+    }, 2200);
+  };
+
+  const commitQuickSwatches = (next: string[], message?: string) => {
+    setQuickSwatches(next);
+    writeStoredQuickSwatches(next);
+    if (message) {
+      flashFeedback(message);
+    }
+  };
+
+  const handleAssignQuickSwatch = (index: number, hex: string) => {
+    const valid = normalizeHex(hex);
+    if (!valid) return;
+    const upper = valid.toUpperCase();
+    const next = [...quickSwatches];
+    next[index] = upper;
+    commitQuickSwatches(next, `Saved ${upper} to slot ${index + 1}`);
+  };
+
+  const handleReorderQuickSwatches = (fromIndex: number, toIndex: number) => {
+    if (
+      fromIndex === toIndex ||
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= quickSwatches.length ||
+      toIndex >= quickSwatches.length
+    ) {
+      return;
+    }
+    const next = [...quickSwatches];
+    const [moved] = next.splice(fromIndex, 1);
+    next.splice(toIndex, 0, moved);
+    commitQuickSwatches(next, 'Reordered quick swatches');
+  };
+
+  const handleResetQuickSwatches = () => {
+    commitQuickSwatches([...DEFAULT_QUICK_SWATCH_HEXES], 'Quick swatches reset to defaults');
+    setPendingPinColor(null);
+  };
+
+  const parseDragPayload = (e: React.DragEvent): SwatchDragPayload | null => {
+    try {
+      const raw = e.dataTransfer.getData(SWATCH_DRAG_MIME);
+      if (raw) {
+        const parsed = JSON.parse(raw) as SwatchDragPayload;
+        if (parsed && (parsed.source === 'recent' || parsed.source === 'quick')) {
+          return parsed;
+        }
+      }
+    } catch {
+      // Fall back to module-level payload or text/plain
+    }
+    if (activeDragPayload) return activeDragPayload;
+    const plain = normalizeHex(e.dataTransfer.getData('text/plain') || '');
+    if (plain) return { source: 'recent', hex: plain.toUpperCase() };
+    return null;
+  };
 
   const emitColor = (nextHsv: HsvColor, coalesce: boolean, recordRecent = false) => {
     const nextHex = hsvToHex(nextHsv.h, nextHsv.s, nextHsv.v);
@@ -132,6 +301,10 @@ export function SpectrumColorPicker({
   };
 
   const pureHueHex = hsvToHex(hsv.h, 100, 100);
+  const activeAssignHex = (pendingPinColor ?? normalizedValue).toUpperCase();
+  const isCustomSwatches = quickSwatches.some(
+    (hex, idx) => hex.toLowerCase() !== DEFAULT_QUICK_SWATCH_HEXES[idx].toLowerCase()
+  );
 
   return (
     <div className="space-y-3 rounded-[14px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)]/70 p-3">
@@ -237,37 +410,181 @@ export function SpectrumColorPicker({
         </label>
       </div>
 
-      {/* Quick-Pick Swatches */}
+      {/* Editable & Droppable Quick-Pick Swatches (8 Slots) */}
       <div>
-        <span className="mb-1 block text-[12px] font-medium text-[var(--iqc-text-muted)]">
-          Quick swatches
-        </span>
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[12px] font-medium text-[var(--iqc-text-muted)]">
+            Quick swatches
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setIsEditMode((prev) => {
+                  const next = !prev;
+                  if (!next) setPendingPinColor(null);
+                  return next;
+                });
+              }}
+              aria-pressed={isEditMode}
+              title="Toggle tap-to-assign swatch editing mode (great for touchscreens)"
+              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                isEditMode
+                  ? 'border-[var(--iqc-accent)] bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                  : 'border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] text-[var(--iqc-text-muted)] hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)]'
+              }`}
+            >
+              <Pencil className="h-2.5 w-2.5" />
+              {isEditMode ? 'Done Editing' : 'Edit Swatches'}
+            </button>
+            <button
+              type="button"
+              onClick={handleResetQuickSwatches}
+              aria-label="Reset quick swatches to defaults"
+              title="Restore default 8 quick swatches"
+              className={`inline-flex items-center gap-1 text-[11px] font-medium underline-offset-2 transition-colors hover:text-[var(--iqc-accent-text)] hover:underline ${
+                isCustomSwatches
+                  ? 'text-[var(--iqc-accent-text)]'
+                  : 'text-[var(--iqc-text-muted)]'
+              }`}
+            >
+              <RotateCcw className="h-2.5 w-2.5" />
+              Reset
+            </button>
+          </div>
+        </div>
+
+        {/* Mobile / Touch Edit Swatches Helper Banner */}
+        {isEditMode && (
+          <div className="mb-1.5 flex items-center justify-between gap-2 rounded-[8px] border border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] px-2.5 py-1.5 text-[11px] text-[var(--iqc-text)]">
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className="h-3.5 w-3.5 shrink-0 rounded-full border border-black/30"
+                style={{ backgroundColor: activeAssignHex }}
+              />
+              <span className="truncate">
+                Tap any slot below to save{' '}
+                <strong className="font-mono text-[var(--iqc-accent-text)]">
+                  {activeAssignHex}
+                </strong>
+                {recentColors.length > 0 && !pendingPinColor
+                  ? ' (or tap a Recent color first)'
+                  : ''}
+              </span>
+            </span>
+          </div>
+        )}
+
         <div className="grid grid-cols-8 gap-1">
-          {SPECTRUM_QUICK_SWATCHES.map((swatch) => {
-            const selected =
-              normalizedValue.toLowerCase() === swatch.hex.toLowerCase();
+          {quickSwatches.map((hex, idx) => {
+            const selected = normalizedValue.toLowerCase() === hex.toLowerCase();
+            const isDropTarget = dragOverIndex === idx;
+            const swatchLabel = getSwatchLabel(hex);
             return (
               <button
-                key={swatch.hex}
+                key={`quick-slot-${idx}`}
                 type="button"
-                title={`${swatch.label} (${swatch.hex})`}
-                aria-label={`${swatch.label} (${swatch.hex})`}
-                onClick={() => handleDirectPick(swatch.hex, false)}
-                className="flex h-11 w-full items-center justify-center rounded-full transition-transform duration-150 hover:scale-110"
+                draggable={!isEditMode}
+                title={
+                  isEditMode
+                    ? `Tap to save ${activeAssignHex} into Quick Swatch ${idx + 1}`
+                    : `${swatchLabel} (${hex.toUpperCase()}) — Right-click or double-click to save current color, or drag to reorder`
+                }
+                aria-label={
+                  isEditMode
+                    ? `Assign ${activeAssignHex} to quick swatch slot ${idx + 1}`
+                    : `${swatchLabel} (${hex.toUpperCase()})`
+                }
+                onClick={() => {
+                  if (isEditMode) {
+                    handleAssignQuickSwatch(idx, activeAssignHex);
+                    setPendingPinColor(null);
+                    return;
+                  }
+                  handleDirectPick(hex, false);
+                }}
+                onDoubleClick={(e) => {
+                  e.preventDefault();
+                  handleAssignQuickSwatch(idx, normalizedValue);
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  handleAssignQuickSwatch(idx, normalizedValue);
+                }}
+                onDragStart={(e) => {
+                  if (isEditMode) {
+                    e.preventDefault();
+                    return;
+                  }
+                  const payload: SwatchDragPayload = {
+                    source: 'quick',
+                    index: idx,
+                    hex: hex.toUpperCase(),
+                  };
+                  activeDragPayload = payload;
+                  e.dataTransfer.effectAllowed = 'move';
+                  try {
+                    e.dataTransfer.setData(SWATCH_DRAG_MIME, JSON.stringify(payload));
+                    e.dataTransfer.setData('text/plain', hex.toUpperCase());
+                  } catch {
+                    // Ignore synthetic drag errors
+                  }
+                }}
+                onDragEnd={() => {
+                  activeDragPayload = null;
+                  setDragOverIndex(null);
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect =
+                    activeDragPayload?.source === 'quick' ? 'move' : 'copy';
+                  if (dragOverIndex !== idx) {
+                    setDragOverIndex(idx);
+                  }
+                }}
+                onDragLeave={() => {
+                  if (dragOverIndex === idx) {
+                    setDragOverIndex(null);
+                  }
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const payload = parseDragPayload(e);
+                  setDragOverIndex(null);
+                  activeDragPayload = null;
+                  if (!payload) return;
+                  if (payload.source === 'quick') {
+                    handleReorderQuickSwatches(payload.index, idx);
+                  } else if (payload.source === 'recent') {
+                    handleAssignQuickSwatch(idx, payload.hex);
+                  }
+                }}
+                className={`flex h-11 w-full items-center justify-center rounded-full transition-transform duration-150 ${
+                  isDropTarget
+                    ? 'scale-115'
+                    : isEditMode
+                      ? 'cursor-pointer hover:scale-110'
+                      : 'cursor-grab hover:scale-110 active:cursor-grabbing'
+                }`}
               >
                 <span
-                  className={`flex h-6.5 w-6.5 items-center justify-center rounded-full border ${
-                    selected
-                      ? 'border-[var(--iqc-accent)] ring-2 ring-[var(--iqc-accent)] ring-offset-2 ring-offset-[var(--iqc-surface)]'
-                      : 'border-[var(--iqc-border-strong)]'
+                  className={`flex h-6.5 w-6.5 items-center justify-center rounded-full border transition-all duration-150 ${
+                    isDropTarget
+                      ? 'border-[#F5C542] ring-2 ring-[#F5C542] ring-offset-2 ring-offset-[var(--iqc-surface)] shadow-[0_0_12px_rgba(245,197,66,0.65)]'
+                      : isEditMode
+                        ? 'border-dashed border-[var(--iqc-accent)] ring-1 ring-[var(--iqc-accent)]/70 ring-offset-1 ring-offset-[var(--iqc-surface)]'
+                        : selected
+                          ? 'border-[var(--iqc-accent)] ring-2 ring-[var(--iqc-accent)] ring-offset-2 ring-offset-[var(--iqc-surface)]'
+                          : 'border-[var(--iqc-border-strong)]'
                   }`}
-                  style={{ backgroundColor: swatch.hex }}
+                  style={{ backgroundColor: hex }}
                 >
-                  {selected && (
+                  {selected && !isEditMode && !isDropTarget && (
                     <Check
                       className="h-3 w-3 stroke-[2.75]"
                       style={{
-                        color: isLightHex(swatch.hex) ? '#0F1C2E' : '#FBF4E8',
+                        color: isLightHex(hex) ? '#0F1C2E' : '#FBF4E8',
                       }}
                     />
                   )}
@@ -276,35 +593,128 @@ export function SpectrumColorPicker({
             );
           })}
         </div>
+
+        {/* Subtle status / hint line */}
+        <p className="mt-1 text-[10px] leading-snug text-[var(--iqc-text-muted)]">
+          {swatchFeedback ? (
+            <span className="font-medium text-[var(--iqc-accent-text)]">
+              {swatchFeedback}
+            </span>
+          ) : (
+            'Drag Recent colors onto any swatch, drag to reorder, or right-click / double-click to save current color.'
+          )}
+        </p>
       </div>
 
-      {/* Recent Colors Row (Last 5 picked in session) */}
+      {/* Recent Colors Row (Draggable + Individually Removable + Clear All) */}
       {recentColors.length > 0 && (
         <div className="flex items-center justify-between gap-2 border-t border-[var(--iqc-divider)] pt-2">
-          <span className="text-[12px] font-medium text-[var(--iqc-text-muted)]">
-            Recent
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-[12px] font-medium text-[var(--iqc-text-muted)]">
+              Recent
+            </span>
+            {onClearRecent && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingPinColor(null);
+                  onClearRecent();
+                }}
+                aria-label="Clear all recent colors"
+                className="text-[11px] font-medium text-[var(--iqc-text-muted)] underline-offset-2 transition-colors hover:text-[var(--iqc-accent-text)] hover:underline"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+
           <div className="flex items-center gap-1">
             {recentColors.map((hex) => {
+              const upper = hex.toUpperCase();
               const selected = normalizedValue.toLowerCase() === hex.toLowerCase();
+              const isQueuedToPin =
+                isEditMode &&
+                pendingPinColor?.toLowerCase() === hex.toLowerCase();
               return (
-                <button
+                <div
                   key={hex}
-                  type="button"
-                  title={`Recent color ${hex.toUpperCase()}`}
-                  aria-label={`Use recent color ${hex.toUpperCase()}`}
-                  onClick={() => handleDirectPick(hex, false)}
-                  className="flex h-10 w-10 items-center justify-center rounded-full transition-transform duration-150 hover:scale-110"
+                  className="group relative flex h-10 w-10 items-center justify-center"
                 >
-                  <span
-                    className={`h-6 w-6 rounded-full border ${
-                      selected
-                        ? 'border-[var(--iqc-accent)] ring-2 ring-[var(--iqc-accent)] ring-offset-1 ring-offset-[var(--iqc-surface)]'
-                        : 'border-[var(--iqc-border-strong)]'
-                    }`}
-                    style={{ backgroundColor: hex }}
-                  />
-                </button>
+                  <button
+                    type="button"
+                    draggable
+                    title={
+                      isEditMode
+                        ? `Tap to select ${upper}, then tap any Quick swatch to save`
+                        : `Recent color ${upper} — Click to use or drag onto a Quick swatch to save`
+                    }
+                    aria-label={
+                      isEditMode
+                        ? `Select recent color ${upper} to pin to a quick swatch`
+                        : `Use recent color ${upper}`
+                    }
+                    onClick={() => {
+                      if (isEditMode) {
+                        setPendingPinColor(upper);
+                        flashFeedback(`Selected ${upper} — now tap any Quick swatch slot`);
+                        return;
+                      }
+                      handleDirectPick(hex, false);
+                    }}
+                    onDragStart={(e) => {
+                      const payload: SwatchDragPayload = {
+                        source: 'recent',
+                        hex: upper,
+                      };
+                      activeDragPayload = payload;
+                      e.dataTransfer.effectAllowed = 'copy';
+                      try {
+                        e.dataTransfer.setData(SWATCH_DRAG_MIME, JSON.stringify(payload));
+                        e.dataTransfer.setData('text/plain', upper);
+                      } catch {
+                        // Ignore synthetic drag errors
+                      }
+                    }}
+                    onDragEnd={() => {
+                      activeDragPayload = null;
+                      setDragOverIndex(null);
+                    }}
+                    className="flex h-10 w-10 cursor-grab items-center justify-center rounded-full transition-transform duration-150 hover:scale-110 active:cursor-grabbing"
+                  >
+                    <span
+                      className={`h-6 w-6 rounded-full border transition-all duration-150 ${
+                        isQueuedToPin
+                          ? 'border-[#F5C542] ring-2 ring-[#F5C542] ring-offset-2 ring-offset-[var(--iqc-surface)] scale-110'
+                          : selected
+                            ? 'border-[var(--iqc-accent)] ring-2 ring-[var(--iqc-accent)] ring-offset-1 ring-offset-[var(--iqc-surface)]'
+                            : 'border-[var(--iqc-border-strong)]'
+                      }`}
+                      style={{ backgroundColor: hex }}
+                    />
+                  </button>
+
+                  {onRemoveRecent && (
+                    <button
+                      type="button"
+                      aria-label={`Remove recent color ${upper}`}
+                      title={`Remove ${upper} from Recent`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (pendingPinColor?.toLowerCase() === hex.toLowerCase()) {
+                          setPendingPinColor(null);
+                        }
+                        onRemoveRecent(hex);
+                      }}
+                      className={`absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface-elevated)] text-[var(--iqc-text)] shadow-xs transition-opacity duration-150 hover:border-[var(--iqc-oxblood-border)] hover:bg-[var(--iqc-oxblood)] hover:text-white ${
+                        isEditMode
+                          ? 'opacity-100'
+                          : 'opacity-0 focus:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100'
+                      }`}
+                    >
+                      <X className="h-2.5 w-2.5 stroke-[2.75]" />
+                    </button>
+                  )}
+                </div>
               );
             })}
           </div>

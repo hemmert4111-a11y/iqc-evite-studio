@@ -20,6 +20,8 @@ interface ElementsTabProps {
   selectedElementUid: string | null;
   recentColors: string[];
   onRecordRecentColor: (hex: string) => void;
+  onRemoveRecentColor: (hex: string) => void;
+  onClearRecentColors: () => void;
   onAddElement: (stickerId: string) => void;
   onSelectElement: (uid: string | null) => void;
   onUpdateElement: (
@@ -46,6 +48,8 @@ export function ElementsTab({
   selectedElementUid,
   recentColors,
   onRecordRecentColor,
+  onRemoveRecentColor,
+  onClearRecentColors,
   onAddElement,
   onSelectElement,
   onUpdateElement,
@@ -396,6 +400,8 @@ export function ElementsTab({
               }
               recentColors={recentColors}
               onRecordRecent={onRecordRecentColor}
+              onRemoveRecent={onRemoveRecentColor}
+              onClearRecent={onClearRecentColors}
               label="Element Color"
             />
           </div>

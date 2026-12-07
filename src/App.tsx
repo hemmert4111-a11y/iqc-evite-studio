@@ -377,6 +377,15 @@ export default function App() {
     });
   }, []);
 
+  const handleRemoveRecentColor = useCallback((hex: string) => {
+    const normalized = hex.trim().toLowerCase();
+    setRecentColors((prev) => prev.filter((c) => c.toLowerCase() !== normalized));
+  }, []);
+
+  const handleClearRecentColors = useCallback(() => {
+    setRecentColors([]);
+  }, []);
+
   const handleSyncAllTextColors = useCallback(
     (hex: string) => {
       setDesign((prev) => ({
@@ -1275,6 +1284,8 @@ export default function App() {
               savedCustomFrames={allSavedCustomFrames}
               recentColors={recentColors}
               onRecordRecentColor={handleRecordRecentColor}
+              onRemoveRecentColor={handleRemoveRecentColor}
+              onClearRecentColors={handleClearRecentColors}
               onUpdateField={handleUpdateField}
               onUpdateStyle={handleUpdateStyle}
               onSyncAllTextColors={handleSyncAllTextColors}

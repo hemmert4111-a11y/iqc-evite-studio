@@ -16,6 +16,8 @@ interface TypographyTabProps {
   design: EviteDesign;
   recentColors: string[];
   onRecordRecentColor: (hex: string) => void;
+  onRemoveRecentColor: (hex: string) => void;
+  onClearRecentColors: () => void;
   onUpdateField: <K extends keyof EviteDesign>(field: K, value: EviteDesign[K]) => void;
   onUpdateStyle: <K extends keyof StudioStyleConfig>(
     key: K,
@@ -65,6 +67,8 @@ export function TypographyTab({
   design,
   recentColors,
   onRecordRecentColor,
+  onRemoveRecentColor,
+  onClearRecentColors,
   onUpdateField,
   onUpdateStyle,
 }: TypographyTabProps) {
@@ -156,6 +160,8 @@ export function TypographyTab({
           onChange={(hex, opts) => onUpdateStyle(colorTarget, hex, opts)}
           recentColors={recentColors}
           onRecordRecent={onRecordRecentColor}
+          onRemoveRecent={onRemoveRecentColor}
+          onClearRecent={onClearRecentColors}
           label={colorTarget === 'headlineColor' ? 'Headline Color' : 'Body Text Color'}
         />
       </div>
@@ -500,6 +506,8 @@ export function TypographyTab({
               onChange={(hex, opts) => onUpdateStyle('backdropColor', hex, opts)}
               recentColors={recentColors}
               onRecordRecent={onRecordRecentColor}
+              onRemoveRecent={onRemoveRecentColor}
+              onClearRecent={onClearRecentColors}
               label="Backdrop Color"
             />
 
