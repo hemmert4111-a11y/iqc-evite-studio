@@ -10,6 +10,7 @@ import {
   RotateCcw,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import type {
   BackdropCornerRadius,
@@ -1631,6 +1632,18 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                   >
                     <RotateCcw className="h-3 w-3" />
                     Reset
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Close frame controls"
+                    title="Close controls"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSelectPhotoFrame?.(null);
+                    }}
+                    className="ml-0.5 flex h-7 w-7 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/85 transition-colors hover:border-[#E5C567] hover:bg-white/20 hover:text-white"
+                  >
+                    <X className="h-3.5 w-3.5" />
                   </button>
                 </div>
               </div>
