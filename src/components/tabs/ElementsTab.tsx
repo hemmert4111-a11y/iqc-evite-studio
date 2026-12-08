@@ -5,6 +5,8 @@ import type {
   ElementFinish,
   ElementMainCategory,
   HolidaySubcategory,
+  MotionEffectDensity,
+  MotionEffectPreset,
   PlacedElement,
   SavedCustomElement,
 } from '../../types/evite';
@@ -30,7 +32,100 @@ import { processCustomFrameImage } from '../../utils/frameTransparency';
 import { SpectrumColorPicker } from '../SpectrumColorPicker';
 import { TouchSlider } from '../TouchSlider';
 
-type ElementCategoryFilter = 'featured' | ElementMainCategory;
+type ElementCategoryFilter = 'featured' | 'animated-effects' | ElementMainCategory;
+
+interface AnimatedOverlayTile {
+  id: Exclude<MotionEffectPreset, 'none' | 'champagne-bokeh' | 'foil-shimmer'>;
+  name: string;
+  shortName: string;
+  category: ElementMainCategory;
+  subcategory: HolidaySubcategory | null;
+  categories: ElementMainCategory[];
+  svgPreview: string;
+}
+
+const BUILTIN_ANIMATED_OVERLAYS: AnimatedOverlayTile[] = [
+  {
+    id: 'winter-snow',
+    name: 'Falling Snowflakes & Sparkles',
+    shortName: 'Snowflakes & Sparkles',
+    category: 'Holidays',
+    subcategory: 'Christmas',
+    categories: ['Holidays', 'General / Accents'],
+    svgPreview: `
+      <g stroke="#E0F2FE" stroke-width="2.2" stroke-linecap="round">
+        <line x1="36" y1="10" x2="36" y2="54"/><line x1="17" y1="21" x2="55" y2="43"/><line x1="55" y1="21" x2="17" y2="43"/>
+        <path d="M31 15 L36 20 L41 15 M31 49 L36 44 L41 49" fill="none"/>
+        <path d="M21 26 L26 26 L24 21 M51 38 L46 38 L48 43" fill="none"/>
+      </g>
+      <path d="M68 12 L70 18 L76 20 L70 22 L68 28 L66 22 L60 20 L66 18 Z" fill="#FDE68A"/>
+      <path d="M16 44 L17.5 48 L21.5 49.5 L17.5 51 L16 55 L14.5 51 L10.5 49.5 L14.5 48 Z" fill="#FFFDF5"/>
+    `,
+  },
+  {
+    id: 'golden-confetti',
+    name: 'Falling Confetti & Sparkles',
+    shortName: 'Confetti & Sparkles',
+    category: 'Birthdays',
+    subcategory: "New Year's Eve",
+    categories: ['Birthdays', 'Holidays', 'Graduation'],
+    svgPreview: `
+      <rect x="16" y="14" width="11" height="6" rx="1.5" transform="rotate(-24 21 17)" fill="#E5C567"/>
+      <rect x="44" y="12" width="10" height="6" rx="1.5" transform="rotate(28 49 15)" fill="#F9A8D4"/>
+      <rect x="28" y="34" width="12" height="6" rx="1.5" transform="rotate(18 34 37)" fill="#FDE047"/>
+      <rect x="54" y="32" width="10" height="6" rx="1.5" transform="rotate(-35 59 35)" fill="#6EE7B7"/>
+      <polygon points="20,46 25,52 20,58 15,52" fill="#D4AF37"/>
+      <path d="M64 14 L66 19 L71 21 L66 23 L64 28 L62 23 L57 21 L62 19 Z" fill="#FFF6D1"/>
+      <path d="M44 42 L45.5 46 L49.5 47.5 L45.5 49 L44 53 L42.5 49 L38.5 47.5 L42.5 46 Z" fill="#FDE68A"/>
+    `,
+  },
+  {
+    id: 'blowing-ribbons',
+    name: 'Blowing Ribbons',
+    shortName: 'Blowing Ribbons',
+    category: 'Graduation',
+    subcategory: null,
+    categories: ['Graduation', 'Birthdays', 'General / Accents'],
+    svgPreview: `
+      <path d="M12 24 C24 10, 34 34, 48 18 C56 10, 64 18, 70 14" fill="none" stroke="#E5C567" stroke-width="4.5" stroke-linecap="round"/>
+      <path d="M14 42 C26 28, 38 52, 54 36 C60 30, 66 36, 72 32" fill="none" stroke="#F472B6" stroke-width="4" stroke-linecap="round"/>
+      <path d="M22 54 C32 46, 44 58, 60 48" fill="none" stroke="#63A8A3" stroke-width="3.5" stroke-linecap="round"/>
+    `,
+  },
+  {
+    id: 'rose-petals',
+    name: 'Falling Rose Petals',
+    shortName: 'Rose Petals',
+    category: 'Weddings',
+    subcategory: "Valentine's Day",
+    categories: ['Weddings', 'Holidays', 'Baby Shower'],
+    svgPreview: `
+      <path d="M26 14 C36 16, 38 28, 26 36 C16 30, 16 18, 26 14 Z" transform="rotate(-18 26 25)" fill="#F9A8B8"/>
+      <path d="M54 16 C64 18, 65 30, 54 37 C44 31, 45 20, 54 16 Z" transform="rotate(24 54 26)" fill="#E11D48" opacity="0.88"/>
+      <path d="M38 36 C47 38, 48 48, 38 55 C29 50, 29 40, 38 36 Z" transform="rotate(10 38 45)" fill="#FBCFE8"/>
+    `,
+  },
+  {
+    id: 'falling-stars',
+    name: 'Falling Stars & Sparkles',
+    shortName: 'Stars & Sparkles',
+    category: 'Baby Shower',
+    subcategory: "New Year's Eve",
+    categories: ['Baby Shower', 'Holidays', 'Graduation', 'General / Accents'],
+    svgPreview: `
+      <polygon points="34,12 38,22 49,22 40,29 43,39 34,33 25,39 28,29 19,22 30,22" fill="#F5D061"/>
+      <polygon points="60,28 62.5,34 69,34 64,38 66,44 60,40.5 54,44 56,38 51,34 57.5,34" fill="#FFF3C4"/>
+      <path d="M20 40 L21.5 44 L25.5 45.5 L21.5 47 L20 51 L18.5 47 L14.5 45.5 L18.5 44 Z" fill="#FDE68A"/>
+      <circle cx="54" cy="15" r="2.2" fill="#FFFDF5"/>
+    `,
+  },
+];
+
+const DENSITY_OPTIONS: { id: MotionEffectDensity; label: string }[] = [
+  { id: 'light', label: 'Light' },
+  { id: 'medium', label: 'Medium' },
+  { id: 'festive', label: 'Festive' },
+];
 
 interface UnifiedElementItem {
   key: string;
@@ -48,6 +143,10 @@ interface ElementsTabProps {
   elements: PlacedElement[];
   selectedElementUid: string | null;
   savedCustomElements: SavedCustomElement[];
+  activeMotionEffect: MotionEffectPreset;
+  motionDensity: MotionEffectDensity;
+  onSelectMotionEffect: (preset: MotionEffectPreset) => void;
+  onChangeMotionDensity: (density: MotionEffectDensity) => void;
   recentColors: string[];
   onRecordRecentColor: (hex: string) => void;
   onRemoveRecentColor: (hex: string) => void;
@@ -94,6 +193,10 @@ export function ElementsTab({
   elements,
   selectedElementUid,
   savedCustomElements,
+  activeMotionEffect,
+  motionDensity,
+  onSelectMotionEffect,
+  onChangeMotionDensity,
   recentColors,
   onRecordRecentColor,
   onRemoveRecentColor,
@@ -157,6 +260,7 @@ export function ElementsTab({
   }, [allUnifiedItems]);
 
   const displayedItems = useMemo<UnifiedElementItem[]>(() => {
+    if (selectedCategory === 'animated-effects') return [];
     if (selectedCategory === 'featured') return spotlightItems;
     if (selectedCategory === 'Custom') {
       return allUnifiedItems.filter(
@@ -238,6 +342,27 @@ export function ElementsTab({
     }
   };
 
+  const matchingAnimatedOverlays = useMemo<AnimatedOverlayTile[]>(() => {
+    if (selectedCategory === 'featured' || selectedCategory === 'animated-effects') {
+      return BUILTIN_ANIMATED_OVERLAYS;
+    }
+    if (selectedCategory === 'Custom') return [];
+    if (selectedCategory === 'Holidays') {
+      return BUILTIN_ANIMATED_OVERLAYS.filter((ov) => {
+        if (!ov.categories.includes('Holidays')) return false;
+        if (selectedHoliday === 'all') return true;
+        return ov.subcategory === selectedHoliday;
+      });
+    }
+    return BUILTIN_ANIMATED_OVERLAYS.filter((ov) =>
+      ov.categories.includes(selectedCategory)
+    );
+  }, [selectedCategory, selectedHoliday]);
+
+  const activeOverlayTile = BUILTIN_ANIMATED_OVERLAYS.find(
+    (ov) => ov.id === activeMotionEffect
+  );
+
   const selectedElement =
     elements.find((el) => el.uid === selectedElementUid) ?? null;
   const selectedDef =
@@ -262,7 +387,11 @@ export function ElementsTab({
           <span className="text-[12px] text-[var(--iqc-text-muted)]">
             {selectedCategory === 'featured'
               ? 'Featured spotlight'
-              : `${displayedItems.length} item${displayedItems.length === 1 ? '' : 's'}`}
+              : selectedCategory === 'animated-effects'
+                ? `${matchingAnimatedOverlays.length} effects`
+                : `${displayedItems.length + matchingAnimatedOverlays.length} item${
+                    displayedItems.length + matchingAnimatedOverlays.length === 1 ? '' : 's'
+                  }`}
           </span>
         </div>
 
@@ -277,6 +406,7 @@ export function ElementsTab({
           className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3 py-2 text-[13px] font-semibold text-[var(--iqc-text)] transition-[border-color] duration-150 hover:border-[var(--iqc-accent)]"
         >
           <option value="featured">★ Featured Spotlight</option>
+          <option value="animated-effects">✨ Animated Falling Effects (5)</option>
           <option value="Holidays">Holidays ▾</option>
           <option value="Weddings">Weddings</option>
           <option value="Birthdays">Birthdays</option>
@@ -359,8 +489,97 @@ export function ElementsTab({
         </div>
       )}
 
+      {/* Built-In Animated Falling & Particle Overlays (Borderless Preview Tiles) */}
+      {matchingAnimatedOverlays.length > 0 && (
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--iqc-accent-text)]">
+              <Sparkles className="h-3.5 w-3.5" />
+              Animated Falling Overlays
+            </span>
+            {activeMotionEffect !== 'none' && (
+              <button
+                type="button"
+                onClick={() => onSelectMotionEffect('none')}
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-2.5 text-[11px] font-semibold text-[var(--iqc-text-muted)] transition-colors hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)] active:scale-95"
+              >
+                <X className="h-3 w-3" />
+                Turn Off
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {matchingAnimatedOverlays.map((ov) => {
+              const isActive = activeMotionEffect === ov.id;
+              return (
+                <button
+                  key={ov.id}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() =>
+                    onSelectMotionEffect(isActive ? 'none' : ov.id)
+                  }
+                  className={`flex min-h-[90px] flex-col items-center justify-center gap-1 rounded-[12px] border-0 bg-transparent p-2 text-center shadow-none outline-none transition-all duration-150 hover:scale-105 hover:bg-[var(--iqc-gold-bg)]/35 active:scale-95 ${
+                    isActive
+                      ? 'bg-[var(--iqc-gold-bg)]/45 ring-2 ring-[var(--iqc-accent)]'
+                      : ''
+                  }`}
+                >
+                  <svg
+                    viewBox="0 0 84 64"
+                    className="h-12 w-16 overflow-visible"
+                    dangerouslySetInnerHTML={{ __html: ov.svgPreview }}
+                  />
+                  <span className="w-full truncate text-[11.5px] font-semibold text-[var(--iqc-text)]">
+                    {ov.shortName}
+                  </span>
+                  <span className="text-[10px] text-[var(--iqc-accent-text)]">
+                    {isActive ? 'Active • Tap to turn off' : ov.category}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Compact Density / Intensity Selector (Light / Medium / Festive) when an overlay is active */}
+          {activeOverlayTile && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[var(--iqc-gold-border)]/50 bg-[var(--iqc-gold-bg)]/35 px-3 py-2">
+              <span className="text-[12px] font-semibold text-[var(--iqc-text)]">
+                Density
+              </span>
+              <div
+                role="radiogroup"
+                aria-label="Animated overlay density"
+                className="inline-flex rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] p-0.5"
+              >
+                {DENSITY_OPTIONS.map((opt) => {
+                  const selected = motionDensity === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => onChangeMotionDensity(opt.id)}
+                      className={`min-h-[36px] rounded-[8px] px-2.5 text-[11.5px] font-semibold transition-colors active:scale-95 ${
+                        selected
+                          ? 'bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                          : 'text-[var(--iqc-text-muted)] hover:text-[var(--iqc-text)]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* 100% Borderless Element & Sticker Display Grid */}
-      {displayedItems.length === 0 ? (
+      {selectedCategory === 'animated-effects' ? null : displayedItems.length === 0 ? (
         <div className="rounded-[12px] border border-dashed border-[var(--iqc-border)] bg-[var(--iqc-input-bg)]/40 px-4 py-6 text-center text-[13px] text-[var(--iqc-text-muted)]">
           {selectedCategory === 'Custom'
             ? 'Upload your own custom sticker above to place it on your invitation.'

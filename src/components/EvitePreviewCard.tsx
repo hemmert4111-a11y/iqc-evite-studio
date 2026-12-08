@@ -1713,6 +1713,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
         {/* Optional 4-Second Motion Graphics Overlay Layer (above text/stickers, below watermark) */}
         <MotionOverlayCanvas
           preset={styleConfig.motionEffect}
+          density={styleConfig.motionDensity ?? 'medium'}
           replayKey={motionReplayKey}
           hidden={isExporting}
         />

@@ -65,9 +65,13 @@ export type MotionEffectPreset =
   | 'none'
   | 'golden-confetti'
   | 'winter-snow'
+  | 'blowing-ribbons'
+  | 'rose-petals'
+  | 'falling-stars'
   | 'champagne-bokeh'
-  | 'foil-shimmer'
-  | 'rose-petals';
+  | 'foil-shimmer';
+
+export type MotionEffectDensity = 'light' | 'medium' | 'festive';
 
 export type BackgroundMediaType = 'image' | 'video' | 'gif';
 
@@ -279,6 +283,8 @@ export interface StudioStyleConfig {
   effectIntensity: number;
   /** Optional 4-second loopable motion graphics overlay */
   motionEffect: MotionEffectPreset;
+  /** Particle density / intensity for animated falling overlays */
+  motionDensity?: MotionEffectDensity;
   backdropStyle: TextBackdropStyle;
   backdropColor: string;
   /** Backdrop opacity (0 - 100 %) */

@@ -267,6 +267,10 @@ export function StudioSidebar({
             elements={design.styleConfig.elements}
             selectedElementUid={selectedElementUid}
             savedCustomElements={savedCustomElements}
+            activeMotionEffect={design.styleConfig.motionEffect}
+            motionDensity={design.styleConfig.motionDensity ?? 'medium'}
+            onSelectMotionEffect={(preset) => onUpdateStyle('motionEffect', preset)}
+            onChangeMotionDensity={(density) => onUpdateStyle('motionDensity', density)}
             recentColors={recentColors}
             onRecordRecentColor={onRecordRecentColor}
             onRemoveRecentColor={onRemoveRecentColor}

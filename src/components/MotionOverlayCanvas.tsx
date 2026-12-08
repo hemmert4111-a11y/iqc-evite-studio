@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import type { MotionEffectPreset } from '../types/evite';
+import type { MotionEffectDensity, MotionEffectPreset } from '../types/evite';
 import {
   drawMotionOverlay,
   MOTION_LOOP_DURATION_MS,
@@ -7,12 +7,14 @@ import {
 
 interface MotionOverlayCanvasProps {
   preset: MotionEffectPreset;
+  density?: MotionEffectDensity;
   replayKey: number;
   hidden?: boolean;
 }
 
 export function MotionOverlayCanvas({
   preset,
+  density = 'medium',
   replayKey,
   hidden = false,
 }: MotionOverlayCanvasProps) {
@@ -61,7 +63,7 @@ export function MotionOverlayCanvas({
       if (cssWidth <= 0 || cssHeight <= 0) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, cssWidth, cssHeight);
-      drawMotionOverlay(ctx, cssWidth, cssHeight, preset, progress);
+      drawMotionOverlay(ctx, cssWidth, cssHeight, preset, progress, density);
     };
 
     if (prefersReducedMotion) {
@@ -87,7 +89,7 @@ export function MotionOverlayCanvas({
       window.cancelAnimationFrame(rafId);
       resizeObserver?.disconnect();
     };
-  }, [preset, replayKey, hidden]);
+  }, [preset, density, replayKey, hidden]);
 
   if (preset === 'none' || hidden) {
     return null;

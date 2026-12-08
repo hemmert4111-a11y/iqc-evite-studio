@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { toPng } from 'html-to-image';
+import { toCanvas, toPng } from 'html-to-image';
 import {
   Download,
   Film,
@@ -61,7 +61,7 @@ import {
   detectAnimatedVideoFormat,
   exportAnimatedInvite,
 } from './services/animatedExportService';
-import { getMotionEffectOption } from './utils/motionEngine';
+import { drawMotionOverlay, getMotionEffectOption } from './utils/motionEngine';
 import {
   detectMediaTypeFromFile,
   detectMediaTypeFromUrl,
@@ -1057,10 +1057,30 @@ export default function App() {
       // Let React clear any element selection ring before rasterizing
       await new Promise((resolve) => window.requestAnimationFrame(resolve));
 
-      const dataUrl = await toPng(cardRef.current, {
-        pixelRatio: 3,
-        cacheBust: true,
-      });
+      let dataUrl: string;
+      if (hasMotionEffect) {
+        const exportCanvas = await toCanvas(cardRef.current, {
+          pixelRatio: 3,
+          cacheBust: true,
+        });
+        const exportCtx = exportCanvas.getContext('2d');
+        if (exportCtx) {
+          drawMotionOverlay(
+            exportCtx,
+            exportCanvas.width,
+            exportCanvas.height,
+            design.styleConfig.motionEffect,
+            0.28,
+            design.styleConfig.motionDensity ?? 'medium'
+          );
+        }
+        dataUrl = exportCanvas.toDataURL('image/png');
+      } else {
+        dataUrl = await toPng(cardRef.current, {
+          pixelRatio: 3,
+          cacheBust: true,
+        });
+      }
 
       const slug = (design.title || 'evite')
         .toLowerCase()
@@ -1117,6 +1137,7 @@ export default function App() {
         cardElement: cardRef.current,
         aspectRatio: design.styleConfig.aspectRatio,
         preset: design.styleConfig.motionEffect,
+        density: design.styleConfig.motionDensity ?? 'medium',
         mediaType: activeBgMediaType,
         backgroundUrl: activeTemplate.imageUrl,
         bgZoom: design.styleConfig.bgZoom,

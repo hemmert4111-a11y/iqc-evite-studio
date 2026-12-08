@@ -2,6 +2,7 @@ import { toCanvas } from 'html-to-image';
 import type {
   AspectRatioMode,
   BackgroundMediaType,
+  MotionEffectDensity,
   MotionEffectPreset,
   PlacedElement,
 } from '../types/evite';
@@ -30,6 +31,7 @@ export interface AnimatedExportOptions {
   cardElement: HTMLElement;
   aspectRatio: AspectRatioMode;
   preset: MotionEffectPreset;
+  density?: MotionEffectDensity;
   mediaType: BackgroundMediaType;
   backgroundUrl: string;
   bgZoom?: number;
@@ -410,6 +412,7 @@ export async function exportAnimatedInvite(
     cardElement,
     aspectRatio,
     preset,
+    density = 'medium',
     mediaType,
     backgroundUrl,
     bgZoom = 100,
@@ -753,7 +756,7 @@ export async function exportAnimatedInvite(
     }
 
     if (preset !== 'none') {
-      drawMotionOverlay(ctx, width, height, preset, progress);
+      drawMotionOverlay(ctx, width, height, preset, progress, density);
     }
 
     // Composite animated elements / stickers at 30fps with deterministic keyframe transforms

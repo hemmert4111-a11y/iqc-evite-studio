@@ -1,4 +1,4 @@
-import type { MotionEffectPreset } from '../types/evite';
+import type { MotionEffectDensity, MotionEffectPreset } from '../types/evite';
 
 export const MOTION_LOOP_DURATION_MS = 4000;
 
@@ -17,16 +17,34 @@ export const MOTION_EFFECT_OPTIONS: MotionEffectOption[] = [
     description: 'Crisp static invitation with High-Res PNG export',
   },
   {
-    id: 'golden-confetti',
-    label: 'Golden Confetti Fall',
-    shortLabel: 'Golden Confetti',
-    description: 'Animated metallic gold & champagne confetti',
+    id: 'winter-snow',
+    label: 'Falling Snowflakes & Sparkles',
+    shortLabel: 'Snowflakes & Sparkles',
+    description: 'Intricate drifting snowflakes with twinkling diamond sparkles',
   },
   {
-    id: 'winter-snow',
-    label: 'Winter Snow & Starlight',
-    shortLabel: 'Winter Snow',
-    description: 'Gentle falling snow with twinkling starlight',
+    id: 'golden-confetti',
+    label: 'Falling Confetti & Sparkles',
+    shortLabel: 'Confetti & Sparkles',
+    description: 'Tumbling metallic gold & celebratory confetti with glinting sparkles',
+  },
+  {
+    id: 'blowing-ribbons',
+    label: 'Blowing Ribbons',
+    shortLabel: 'Blowing Ribbons',
+    description: 'Curled satin ribbons drifting and swirling on gentle wind paths',
+  },
+  {
+    id: 'rose-petals',
+    label: 'Falling Rose Petals',
+    shortLabel: 'Rose Petals',
+    description: 'Soft blush & crimson rose petals fluttering gently downward',
+  },
+  {
+    id: 'falling-stars',
+    label: 'Falling Stars & Sparkles',
+    shortLabel: 'Stars & Sparkles',
+    description: 'Glowing metallic stars drifting down with trailing stardust',
   },
   {
     id: 'champagne-bokeh',
@@ -39,12 +57,6 @@ export const MOTION_EFFECT_OPTIONS: MotionEffectOption[] = [
     label: 'Foil Shimmer & Elegant Fade',
     shortLabel: 'Foil Shimmer',
     description: 'Metallic light sweep with smooth text entrance',
-  },
-  {
-    id: 'rose-petals',
-    label: 'Floating Rose Petals',
-    shortLabel: 'Rose Petals',
-    description: 'Soft drifting blush & ivory petals',
   },
 ];
 
@@ -366,6 +378,56 @@ function drawGoldenConfetti(
 
     ctx.restore();
   }
+
+  // Glinting diamond sparkles alongside tumbling confetti
+  for (let i = 0; i < TWINKLE_STARS.length; i += 2) {
+    const s = TWINKLE_STARS[i];
+    const wave = 0.5 + 0.5 * Math.sin(TWO_PI * (t * (s.cycles + 1) + s.phase));
+    const pulse = Math.pow(wave, 2.2);
+    drawFourPointStar(
+      ctx,
+      s.x * width,
+      s.y * height,
+      s.size * scale * (0.45 + 0.65 * pulse),
+      pulse * 0.85,
+      '#FFF6D1'
+    );
+  }
+}
+
+function drawCrystallineSnowflake(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  rot: number,
+  alpha: number
+) {
+  if (alpha <= 0.02 || radius <= 1.2) return;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.96)';
+  ctx.lineWidth = Math.max(0.85, radius * 0.14);
+  ctx.lineCap = 'round';
+
+  for (let arm = 0; arm < 6; arm += 1) {
+    ctx.save();
+    ctx.rotate((arm * Math.PI) / 3);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, -radius);
+    // Tiny crystalline side branches
+    ctx.moveTo(0, -radius * 0.55);
+    ctx.lineTo(radius * 0.28, -radius * 0.78);
+    ctx.moveTo(0, -radius * 0.55);
+    ctx.lineTo(-radius * 0.28, -radius * 0.78);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.restore();
 }
 
 function drawWinterSnow(
@@ -375,11 +437,11 @@ function drawWinterSnow(
   t: number,
   scale: number
 ) {
-  const pad = 20 * scale;
+  const pad = 22 * scale;
   const spanY = height + pad * 2;
 
-  // Soft falling snow
-  for (const f of SNOW_FLAKES) {
+  // Intricate 6-point crystalline snowflakes + soft drifting flurries
+  SNOW_FLAKES.forEach((f, idx) => {
     const ny = wrap01(f.y0 + f.speedY * t);
     const y = ny * spanY - pad;
     const nx = wrap01(
@@ -391,19 +453,24 @@ function drawWinterSnow(
     const r = f.radius * scale;
     const edgeFade = Math.min(1, Math.min(ny * 7, (1 - ny) * 7));
 
-    const grad = ctx.createRadialGradient(x, y, 0, x, y, r * 1.9);
-    grad.addColorStop(0, `rgba(255, 255, 255, ${(f.alpha * edgeFade).toFixed(3)})`);
-    grad.addColorStop(
-      0.55,
-      `rgba(240, 248, 255, ${(f.alpha * 0.55 * edgeFade).toFixed(3)})`
-    );
-    grad.addColorStop(1, 'rgba(240, 248, 255, 0)');
+    if (idx % 2 === 0 && f.radius >= 2.2) {
+      const rot = TWO_PI * (t * (idx % 3 === 0 ? 1 : -1) * 0.5 + f.phase);
+      drawCrystallineSnowflake(ctx, x, y, r * 2.15, rot, f.alpha * edgeFade * 0.95);
+    } else {
+      const grad = ctx.createRadialGradient(x, y, 0, x, y, r * 1.9);
+      grad.addColorStop(0, `rgba(255, 255, 255, ${(f.alpha * edgeFade).toFixed(3)})`);
+      grad.addColorStop(
+        0.55,
+        `rgba(240, 248, 255, ${(f.alpha * 0.55 * edgeFade).toFixed(3)})`
+      );
+      grad.addColorStop(1, 'rgba(240, 248, 255, 0)');
 
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(x, y, r * 1.9, 0, TWO_PI);
-    ctx.fill();
-  }
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(x, y, r * 1.9, 0, TWO_PI);
+      ctx.fill();
+    }
+  });
 
   // Twinkling starlight
   for (const s of TWINKLE_STARS) {
@@ -601,6 +668,230 @@ function drawRosePetals(
   }
 }
 
+interface SatinRibbon {
+  x0: number;
+  y0: number;
+  speedX: number;
+  speedY: number;
+  swayAmp: number;
+  phase: number;
+  length: number;
+  widthPx: number;
+  rotSpeed: number;
+  color: string;
+  highlight: string;
+  alpha: number;
+}
+
+const BLOWING_RIBBONS: SatinRibbon[] = (() => {
+  const rng = createRng(7719);
+  const palettes: [string, string][] = [
+    ['#D4AF37', '#FFF2B2'], // Liquid Gold
+    ['#C85A6B', '#F9CED6'], // Rose Satin
+    ['#F3D89B', '#FFFDF5'], // Champagne Ivory
+    ['#4E8B86', '#B2E2DE'], // Patina Teal
+    ['#9B2C3B', '#E88A97'], // Crimson Ribbon
+  ];
+  return Array.from({ length: 24 }, () => {
+    const [color, highlight] = palettes[Math.floor(rng() * palettes.length)];
+    return {
+      x0: rng(),
+      y0: rng(),
+      speedX: rng() < 0.7 ? 1 : -1,
+      speedY: rng() < 0.5 ? 1 : 2,
+      swayAmp: 0.04 + rng() * 0.08,
+      phase: rng(),
+      length: 22 + rng() * 20,
+      widthPx: 3.2 + rng() * 2.4,
+      rotSpeed: (rng() < 0.5 ? 1 : -1) * (1 + Math.floor(rng() * 2)),
+      color,
+      highlight,
+      alpha: 0.68 + rng() * 0.28,
+    };
+  });
+})();
+
+function drawBlowingRibbons(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  t: number,
+  scale: number
+) {
+  const pad = 34 * scale;
+  const spanX = width + pad * 2;
+  const spanY = height + pad * 2;
+
+  for (const r of BLOWING_RIBBONS) {
+    const nx = wrap01(
+      r.x0 + r.speedX * t * 0.5 + Math.sin(TWO_PI * (t + r.phase)) * r.swayAmp
+    );
+    const ny = wrap01(r.y0 + r.speedY * t);
+    const x = nx * spanX - pad;
+    const y = ny * spanY - pad;
+    const edgeFade = Math.min(1, Math.min(ny * 7, (1 - ny) * 7));
+
+    const rot = TWO_PI * (t * r.rotSpeed * 0.5 + r.phase);
+    const len = r.length * scale;
+    const lw = r.widthPx * scale;
+    const curl = Math.sin(TWO_PI * (t * 2 + r.phase)) * (len * 0.28);
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.globalAlpha = r.alpha * edgeFade;
+
+    const grad = ctx.createLinearGradient(-len / 2, 0, len / 2, 0);
+    grad.addColorStop(0, r.color);
+    grad.addColorStop(0.5, r.highlight);
+    grad.addColorStop(1, r.color);
+
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = lw;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-len / 2, 0);
+    ctx.bezierCurveTo(-len / 6, -curl, len / 6, curl, len / 2, 0);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+interface FallingStar {
+  x0: number;
+  y0: number;
+  speedY: number;
+  swayAmp: number;
+  phase: number;
+  size: number;
+  rotSpeed: number;
+  color: string;
+  alpha: number;
+}
+
+const FALLING_STARS: FallingStar[] = (() => {
+  const rng = createRng(9923);
+  const colors = ['#F5D061', '#FFF3C4', '#E5B94C', '#FFFFFF', '#F7D9A8'];
+  return Array.from({ length: 30 }, () => ({
+    x0: rng(),
+    y0: rng(),
+    speedY: rng() < 0.65 ? 1 : 2,
+    swayAmp: 0.02 + rng() * 0.04,
+    phase: rng(),
+    size: 5.5 + rng() * 6.5,
+    rotSpeed: (rng() < 0.5 ? 1 : -1) * (1 + Math.floor(rng() * 2)),
+    color: colors[Math.floor(rng() * colors.length)],
+    alpha: 0.72 + rng() * 0.28,
+  }));
+})();
+
+function drawFivePointStar(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  outerR: number,
+  innerR: number,
+  rot: number,
+  color: string,
+  alpha: number
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(rot);
+  ctx.globalAlpha = alpha;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = outerR * 1.1;
+  ctx.fillStyle = color;
+
+  ctx.beginPath();
+  for (let i = 0; i < 10; i += 1) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const angle = (i * Math.PI) / 5 - Math.PI / 2;
+    const px = Math.cos(angle) * r;
+    const py = Math.sin(angle) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawFallingStars(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  t: number,
+  scale: number
+) {
+  const pad = 26 * scale;
+  const spanY = height + pad * 2;
+
+  for (const s of FALLING_STARS) {
+    const ny = wrap01(s.y0 + s.speedY * t);
+    const y = ny * spanY - pad;
+    const nx = wrap01(s.x0 + Math.sin(TWO_PI * (t + s.phase)) * s.swayAmp);
+    const x = nx * width;
+    const edgeFade = Math.min(1, Math.min(ny * 7, (1 - ny) * 7));
+    const twinkle = 0.72 + 0.28 * Math.sin(TWO_PI * (t * 3 + s.phase));
+    const outerR = s.size * scale;
+    const rot = TWO_PI * (t * s.rotSpeed * 0.5 + s.phase);
+
+    // Trailing stardust sparkles right above each falling star
+    drawFourPointStar(
+      ctx,
+      x - 3 * scale,
+      y - outerR * 1.65,
+      outerR * 0.45,
+      s.alpha * edgeFade * twinkle * 0.55,
+      '#FFF9E0'
+    );
+    drawFivePointStar(
+      ctx,
+      x,
+      y,
+      outerR,
+      outerR * 0.44,
+      rot,
+      s.color,
+      s.alpha * edgeFade * twinkle
+    );
+  }
+}
+
+function drawPresetPass(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  preset: MotionEffectPreset,
+  t: number,
+  scale: number
+) {
+  switch (preset) {
+    case 'golden-confetti':
+      drawGoldenConfetti(ctx, width, height, t, scale);
+      break;
+    case 'winter-snow':
+      drawWinterSnow(ctx, width, height, t, scale);
+      break;
+    case 'blowing-ribbons':
+      drawBlowingRibbons(ctx, width, height, t, scale);
+      break;
+    case 'rose-petals':
+      drawRosePetals(ctx, width, height, t, scale);
+      break;
+    case 'falling-stars':
+      drawFallingStars(ctx, width, height, t, scale);
+      break;
+    case 'champagne-bokeh':
+      drawChampagneBokeh(ctx, width, height, t, scale);
+      break;
+    case 'foil-shimmer':
+      drawFoilShimmer(ctx, width, height, t, scale);
+      break;
+  }
+}
+
 /**
  * Renders a single deterministic frame of the selected 4-second motion overlay.
  * `progress` should be in `[0, 1)`.
@@ -610,28 +901,31 @@ export function drawMotionOverlay(
   width: number,
   height: number,
   preset: MotionEffectPreset,
-  progress: number
+  progress: number,
+  density: MotionEffectDensity = 'medium'
 ): void {
   if (preset === 'none' || width <= 0 || height <= 0) return;
 
   const t = wrap01(progress);
   const scale = Math.min(width, height) / 376;
 
-  switch (preset) {
-    case 'golden-confetti':
-      drawGoldenConfetti(ctx, width, height, t, scale);
-      break;
-    case 'winter-snow':
-      drawWinterSnow(ctx, width, height, t, scale);
-      break;
-    case 'champagne-bokeh':
-      drawChampagneBokeh(ctx, width, height, t, scale);
-      break;
-    case 'foil-shimmer':
-      drawFoilShimmer(ctx, width, height, t, scale);
-      break;
-    case 'rose-petals':
-      drawRosePetals(ctx, width, height, t, scale);
-      break;
+  if (density === 'light') {
+    ctx.save();
+    ctx.globalAlpha = 0.65;
+    drawPresetPass(ctx, width, height, preset, t, scale * 0.9);
+    ctx.restore();
+    return;
+  }
+
+  drawPresetPass(ctx, width, height, preset, t, scale);
+
+  if (density === 'festive') {
+    // Second phase-shifted & horizontally mirrored pass for lush festive density
+    ctx.save();
+    ctx.translate(width, 0);
+    ctx.scale(-1, 1);
+    ctx.globalAlpha = 0.72;
+    drawPresetPass(ctx, width, height, preset, wrap01(t + 0.47), scale * 0.88);
+    ctx.restore();
   }
 }
