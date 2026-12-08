@@ -20,10 +20,16 @@ import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { TouchSlider } from './TouchSlider';
 import { FONT_STYLE_OPTIONS } from '../data/templates';
 import {
+  ELEMENT_ADMIN_CATEGORIES,
   MAJOR_HOLIDAY_SUBCATEGORIES,
   MINOR_HOLIDAY_SUBCATEGORIES,
   STUDIO_MAIN_CATEGORIES,
 } from '../data/categories';
+import {
+  detectElementMediaType,
+  ELEMENT_ANIMATION_OPTIONS,
+  getElementAnimationLabel,
+} from '../utils/elementAnimationEngine';
 import {
   CLASSIC_PICTURE_FRAMES,
   CUSTOM_FRAME_SHAPES,
@@ -32,12 +38,16 @@ import {
   getPictureFrameDef,
 } from '../data/pictureFrames';
 import {
+  deleteAdminCustomElement,
   deleteAdminCustomFrame,
   deleteAdminTemplate,
   fetchPublishedTemplates,
+  listSavedSupabaseCustomElements,
   listSavedSupabaseCustomFrames,
   publishTemplateUrl,
+  saveAdminCustomElement,
   saveAdminCustomFrame,
+  toggleCustomElementFeatured,
   toggleCustomFrameFeatured,
   toggleTemplateFeatured,
   uploadAdminTemplate,
@@ -45,11 +55,14 @@ import {
 import type {
   AspectRatioMode,
   CustomFramePhotoShape,
+  ElementAnimationPreset,
+  ElementMainCategory,
   EviteTemplate,
   FontStyle,
   FramePosition,
   HolidaySubcategory,
   PictureFramePresetId,
+  SavedCustomElement,
   SavedCustomFrame,
   StudioMainCategory,
   TextLayoutPreset,
@@ -133,9 +146,41 @@ export function AdminUploaderModal({
   const [savingReusableFrame, setSavingReusableFrame] = useState(false);
   const [featuringId, setFeaturingId] = useState<string | null>(null);
 
+  // Custom Elements & Stickers publisher state (/admin -> public.custom_elements)
+  const [savedAdminElements, setSavedAdminElements] = useState<SavedCustomElement[]>([]);
+  const [loadingElements, setLoadingElements] = useState(false);
+  const [elementFile, setElementFile] = useState<File | null>(null);
+  const [elementName, setElementName] = useState('');
+  const [elementCategory, setElementCategory] =
+    useState<Exclude<ElementMainCategory, 'Custom'>>('Holidays');
+  const [elementSubcategory, setElementSubcategory] = useState<
+    HolidaySubcategory | ''
+  >('Christmas');
+  const [elementDefaultAnim, setElementDefaultAnim] =
+    useState<ElementAnimationPreset>('none');
+  const [elementFeatured, setElementFeatured] = useState(false);
+  const [elementAutoRemoveBg, setElementAutoRemoveBg] = useState(true);
+  const [elementPreviewUrl, setElementPreviewUrl] = useState<string | null>(null);
+  const [uploadingElement, setUploadingElement] = useState(false);
+  const [elementError, setElementError] = useState<string | null>(null);
+  const [elementSuccess, setElementSuccess] = useState<string | null>(null);
+  const [deletingElementId, setDeletingElementId] = useState<string | null>(null);
+  const [featuringElementId, setFeaturingElementId] = useState<string | null>(null);
+  const elementFileInputRef = useRef<HTMLInputElement>(null);
+
   const loadSavedFramesList = useCallback(async () => {
     const frames = await listSavedSupabaseCustomFrames();
     setSavedAdminFrames(frames);
+  }, []);
+
+  const loadSavedElementsList = useCallback(async () => {
+    setLoadingElements(true);
+    try {
+      const list = await listSavedSupabaseCustomElements();
+      setSavedAdminElements(list);
+    } finally {
+      setLoadingElements(false);
+    }
   }, []);
 
   const previewStageRef = useRef<HTMLDivElement>(null);
@@ -249,7 +294,91 @@ export function AdminUploaderModal({
     if (!isOpen || !user) return;
     void loadPublishedList();
     void loadSavedFramesList();
-  }, [isOpen, user, loadPublishedList, loadSavedFramesList]);
+    void loadSavedElementsList();
+  }, [isOpen, user, loadPublishedList, loadSavedFramesList, loadSavedElementsList]);
+
+  // Manage object URL preview for selected custom element file
+  useEffect(() => {
+    if (!elementFile) {
+      setElementPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(elementFile);
+    setElementPreviewUrl(url);
+    return () => {
+      URL.revokeObjectURL(url);
+    };
+  }, [elementFile]);
+
+  const handleUploadAdminElement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!elementFile) {
+      setElementError('Please choose an element or sticker file to upload.');
+      return;
+    }
+    setUploadingElement(true);
+    setElementError(null);
+    setElementSuccess(null);
+    try {
+      const mediaType = detectElementMediaType(elementFile);
+      let processedDataUrl: string | undefined;
+      if (mediaType === 'image' && elementAutoRemoveBg) {
+        const processed = await processCustomFrameImage(elementFile, true);
+        processedDataUrl = processed.dataUrl;
+      }
+      const saved = await saveAdminCustomElement({
+        name:
+          elementName.trim() ||
+          elementFile.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() ||
+          'Custom Element',
+        file: elementFile,
+        processedDataUrl,
+        mediaType,
+        category: elementCategory,
+        subcategory:
+          elementCategory === 'Holidays' && elementSubcategory
+            ? elementSubcategory
+            : null,
+        defaultAnimation: elementDefaultAnim,
+        isFeatured: elementFeatured,
+      });
+      await loadSavedElementsList();
+      setElementSuccess(
+        `Published "${saved.name}" to ${
+          saved.subcategory ? `${saved.category} • ${saved.subcategory}` : saved.category
+        }!`
+      );
+      setElementFile(null);
+      setElementName('');
+      setElementFeatured(false);
+      if (elementFileInputRef.current) {
+        elementFileInputRef.current.value = '';
+      }
+    } catch (err) {
+      setElementError(
+        err instanceof Error ? err.message : 'Failed to upload custom element.'
+      );
+    } finally {
+      setUploadingElement(false);
+    }
+  };
+
+  const handleDeleteAdminElement = async (el: SavedCustomElement) => {
+    if (!window.confirm(`Permanently delete element "${el.name}"?`)) return;
+    setDeletingElementId(el.id);
+    setElementError(null);
+    try {
+      await deleteAdminCustomElement(el);
+      setSavedAdminElements((prev) => prev.filter((item) => item.id !== el.id));
+      setDeleteToast(`Deleted element "${el.name}".`);
+    } catch (err) {
+      setElementError(
+        err instanceof Error ? err.message : 'Failed to delete element.'
+      );
+    } finally {
+      setDeletingElementId(null);
+    }
+  };
 
   useEffect(() => {
     if (!deleteToast) return;
@@ -1747,6 +1876,382 @@ export function AdminUploaderModal({
                 })}
               </div>
             )}
+          </section>
+
+          {/* Upload & Manage Custom Elements / Stickers (public.custom_elements) */}
+          <section className="mt-7 border-t border-[var(--iqc-divider)] pt-6">
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4.5 w-4.5 text-[var(--iqc-accent-text)]" />
+                <div>
+                  <h3 className="font-iqc-display text-[18px] font-semibold text-[var(--iqc-text)]">
+                    Upload Custom Element / Sticker
+                  </h3>
+                  <p className="text-[12px] text-[var(--iqc-text-muted)]">
+                    Borderless .svg, .png, .webp, animated .gif, or looping .webm/.mp4 saved to public.custom_elements
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void loadSavedElementsList()}
+                disabled={loadingElements}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)] px-3 py-1.5 text-[12px] font-semibold text-[var(--iqc-text)] transition-colors hover:border-[var(--iqc-accent)] disabled:opacity-60"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 text-[var(--iqc-accent-text)] ${
+                    loadingElements ? 'animate-spin' : ''
+                  }`}
+                />
+                Refresh
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => void handleUploadAdminElement(e)}
+              className="space-y-3 rounded-[16px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)]/60 p-4"
+            >
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                <label className="flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-dashed border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-3 py-2.5 text-[13px] font-medium text-[var(--iqc-text)] transition-colors hover:border-[var(--iqc-accent)]">
+                  <Upload className="h-4 w-4 text-[var(--iqc-accent-text)]" />
+                  <span className="truncate">
+                    {elementFile
+                      ? elementFile.name
+                      : 'Choose .svg, .png, .webp, .gif, .webm, or .mp4'}
+                  </span>
+                  <input
+                    ref={elementFileInputRef}
+                    type="file"
+                    accept=".svg,.png,.webp,.gif,.webm,.mp4,.jpg,.jpeg,image/svg+xml,image/png,image/webp,image/gif,image/jpeg,video/webm,video/mp4"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0] ?? null;
+                      setElementFile(f);
+                      setElementError(null);
+                      setElementSuccess(null);
+                      if (f) {
+                        const clean = f.name
+                          .replace(/\.[^.]+$/, '')
+                          .replace(/[-_]+/g, ' ')
+                          .trim();
+                        setElementName(clean || 'Custom Element');
+                      }
+                    }}
+                    className="sr-only"
+                  />
+                </label>
+
+                {elementPreviewUrl && elementFile && (
+                  <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-[12px] border border-[var(--iqc-border)] bg-[var(--iqc-surface-stage)] p-1.5">
+                    {detectElementMediaType(elementFile) === 'video' ? (
+                      <video
+                        src={elementPreviewUrl}
+                        autoPlay
+                        loop
+                        muted
+                        playsInline
+                        className="max-h-full max-w-full object-contain"
+                      />
+                    ) : (
+                      <img
+                        src={elementPreviewUrl}
+                        alt="Element preview"
+                        className="max-h-full max-w-full object-contain"
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {elementFile && detectElementMediaType(elementFile) === 'image' && (
+                <label className="flex cursor-pointer items-center gap-2 text-[12px] text-[var(--iqc-text-muted)]">
+                  <input
+                    type="checkbox"
+                    checked={elementAutoRemoveBg}
+                    onChange={(e) => setElementAutoRemoveBg(e.target.checked)}
+                    className="h-4 w-4 rounded accent-[var(--iqc-accent)]"
+                  />
+                  <span>
+                    Auto-remove solid background (make static PNG/JPG stickers borderless)
+                  </span>
+                </label>
+              )}
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="admin-el-name"
+                    className="mb-1 block text-[12px] font-medium text-[var(--iqc-text)]"
+                  >
+                    Element name
+                  </label>
+                  <input
+                    id="admin-el-name"
+                    type="text"
+                    value={elementName}
+                    onChange={(e) => setElementName(e.target.value)}
+                    placeholder="Gold Sparkle Star"
+                    className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-3 py-2 text-[13px] text-[var(--iqc-text)]"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="admin-el-category"
+                    className="mb-1 block text-[12px] font-medium text-[var(--iqc-text)]"
+                  >
+                    Category
+                  </label>
+                  <select
+                    id="admin-el-category"
+                    value={elementCategory}
+                    onChange={(e) => {
+                      const next = e.target.value as Exclude<ElementMainCategory, 'Custom'>;
+                      setElementCategory(next);
+                      if (next !== 'Holidays') setElementSubcategory('');
+                      else if (!elementSubcategory) setElementSubcategory('Christmas');
+                    }}
+                    className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-3 py-2 text-[13px] text-[var(--iqc-text)]"
+                  >
+                    {ELEMENT_ADMIN_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {elementCategory === 'Holidays' && (
+                  <div>
+                    <label
+                      htmlFor="admin-el-subcategory"
+                      className="mb-1 block text-[12px] font-medium text-[var(--iqc-text)]"
+                    >
+                      Holiday sub-category
+                    </label>
+                    <select
+                      id="admin-el-subcategory"
+                      value={elementSubcategory}
+                      onChange={(e) =>
+                        setElementSubcategory(e.target.value as HolidaySubcategory | '')
+                      }
+                      className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-3 py-2 text-[13px] text-[var(--iqc-text)]"
+                    >
+                      <optgroup label="Major Holidays">
+                        {MAJOR_HOLIDAY_SUBCATEGORIES.map((sub) => (
+                          <option key={sub} value={sub}>
+                            {sub}
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="Minor & Seasonal">
+                        {MINOR_HOLIDAY_SUBCATEGORIES.map((sub) => (
+                          <option key={sub} value={sub}>
+                            {sub}
+                          </option>
+                        ))}
+                      </optgroup>
+                    </select>
+                  </div>
+                )}
+
+                <div>
+                  <label
+                    htmlFor="admin-el-animation"
+                    className="mb-1 block text-[12px] font-medium text-[var(--iqc-text)]"
+                  >
+                    Default animation preset
+                  </label>
+                  <select
+                    id="admin-el-animation"
+                    value={elementDefaultAnim}
+                    onChange={(e) =>
+                      setElementDefaultAnim(e.target.value as ElementAnimationPreset)
+                    }
+                    className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-3 py-2 text-[13px] text-[var(--iqc-text)]"
+                  >
+                    {ELEMENT_ANIMATION_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <label className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[10px] border border-[var(--iqc-gold-border)]/60 bg-[var(--iqc-gold-bg)]/50 px-3 py-2 text-[12px] font-semibold text-[var(--iqc-text)]">
+                  <input
+                    type="checkbox"
+                    checked={elementFeatured}
+                    onChange={(e) => setElementFeatured(e.target.checked)}
+                    className="h-4 w-4 rounded accent-[var(--iqc-accent)]"
+                  />
+                  <Star className="h-3.5 w-3.5 text-[var(--iqc-accent-text)]" />
+                  <span>Feature in Category</span>
+                </label>
+
+                <button
+                  type="submit"
+                  disabled={uploadingElement || !elementFile}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] bg-[var(--iqc-accent)] px-4 py-2 text-[13px] font-semibold text-[var(--iqc-on-accent)] transition-colors hover:bg-[var(--iqc-accent-hover)] disabled:opacity-55"
+                >
+                  {uploadingElement ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Upload className="h-4 w-4" />
+                  )}
+                  {uploadingElement ? 'Publishing Element...' : 'Publish Element'}
+                </button>
+              </div>
+
+              {elementError && (
+                <p role="alert" className="text-[12px] font-medium text-[var(--iqc-oxblood-text)]">
+                  {elementError}
+                </p>
+              )}
+              {elementSuccess && (
+                <p className="text-[12px] font-medium text-[var(--iqc-teal-text)]">
+                  {elementSuccess}
+                </p>
+              )}
+            </form>
+
+            {/* Manage Published Elements List */}
+            <div className="mt-4">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-[13px] font-semibold text-[var(--iqc-text)]">
+                  Manage Published Elements ({savedAdminElements.length})
+                </span>
+              </div>
+
+              {savedAdminElements.length === 0 ? (
+                <div className="rounded-[12px] border border-dashed border-[var(--iqc-border)] bg-[var(--iqc-input-bg)]/40 px-4 py-5 text-center text-[13px] text-[var(--iqc-text-muted)]">
+                  No custom elements published yet. Upload one above to populate the buyer&apos;s Elements &amp; Stickers tab.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {savedAdminElements.map((el) => {
+                    const isDeletingEl = deletingElementId === el.id;
+                    const isFeatBusy = featuringElementId === el.id;
+                    return (
+                      <div
+                        key={el.id}
+                        className="flex items-center gap-3 rounded-[14px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)] p-3"
+                      >
+                        <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-transparent p-1">
+                          {el.mediaType === 'video' ? (
+                            <video
+                              src={el.elementUrl}
+                              autoPlay
+                              loop
+                              muted
+                              playsInline
+                              className="max-h-full max-w-full object-contain"
+                            />
+                          ) : (
+                            <img
+                              src={el.elementUrl}
+                              alt={el.name}
+                              crossOrigin="anonymous"
+                              className="max-h-full max-w-full object-contain"
+                            />
+                          )}
+                        </div>
+
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="truncate text-[13px] font-semibold text-[var(--iqc-text)]">
+                            {el.name}
+                          </div>
+                          <div className="truncate text-[11px] text-[var(--iqc-accent-text)]">
+                            {el.subcategory
+                              ? `${el.category} • ${el.subcategory}`
+                              : el.category}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1 text-[10px] text-[var(--iqc-text-muted)]">
+                            <span className="rounded-full border border-[var(--iqc-border)] px-1.5 py-0.5 uppercase">
+                              {el.mediaType}
+                            </span>
+                            {el.defaultAnimation !== 'none' && (
+                              <span className="rounded-full border border-[var(--iqc-gold-border)]/60 bg-[var(--iqc-gold-bg)] px-1.5 py-0.5 text-[var(--iqc-accent-text)]">
+                                {getElementAnimationLabel(el.defaultAnimation)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 flex-col gap-1.5">
+                          <button
+                            type="button"
+                            disabled={isFeatBusy}
+                            onClick={async () => {
+                              setFeaturingElementId(el.id);
+                              setElementError(null);
+                              try {
+                                await toggleCustomElementFeatured(
+                                  el.id,
+                                  el.category,
+                                  !el.isFeatured
+                                );
+                                await loadSavedElementsList();
+                                setDeleteToast(
+                                  !el.isFeatured
+                                    ? `Spotlighted "${el.name}" for ${el.category}`
+                                    : `Removed spotlight from "${el.name}"`
+                                );
+                              } catch (err) {
+                                setElementError(
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'Failed to update featured status.'
+                                );
+                              } finally {
+                                setFeaturingElementId(null);
+                              }
+                            }}
+                            aria-label={
+                              el.isFeatured
+                                ? `Unfeature ${el.name}`
+                                : `Feature ${el.name} in ${el.category}`
+                            }
+                            className={`inline-flex min-h-[38px] items-center justify-center gap-1 rounded-[8px] border px-2 text-[11px] font-semibold transition-colors ${
+                              el.isFeatured
+                                ? 'border-[var(--iqc-accent)] bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                                : 'border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] text-[var(--iqc-accent-text)] hover:bg-[var(--iqc-accent)] hover:text-[var(--iqc-on-accent)]'
+                            }`}
+                          >
+                            {isFeatBusy ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <Star
+                                className={`h-3 w-3 ${el.isFeatured ? 'fill-current' : ''}`}
+                              />
+                            )}
+                            {el.isFeatured ? 'Featured' : 'Feature'}
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={isDeletingEl}
+                            onClick={() => void handleDeleteAdminElement(el)}
+                            aria-label={`Delete element ${el.name}`}
+                            className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-[8px] border border-red-500/70 bg-red-600/90 px-2 text-[11px] font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-60"
+                          >
+                            {isDeletingEl ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <Trash2 className="h-3 w-3" />
+                            )}
+                            Delete
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </section>
           </>
         )}

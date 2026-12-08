@@ -28,11 +28,12 @@ export type FontStyle =
 export type FontCategory = 'Serif' | 'Modern Sans' | 'Script' | 'Display';
 
 import type {
+  ElementMainCategory,
   HolidaySubcategory,
   StudioMainCategory,
 } from '../data/categories';
 
-export type { HolidaySubcategory, StudioMainCategory };
+export type { ElementMainCategory, HolidaySubcategory, StudioMainCategory };
 
 export type TemplateCategory =
   | StudioMainCategory
@@ -192,9 +193,38 @@ export type ElementFinish =
   | 'soft-glow'
   | 'paper-blend';
 
+export type ElementAnimationPreset =
+  | 'none'
+  | 'float'
+  | 'twinkle'
+  | 'pulse'
+  | 'sway'
+  | 'spin'
+  | 'bounce';
+
+export type ElementMediaType = 'svg' | 'image' | 'gif' | 'video';
+
+export interface SavedCustomElement {
+  id: string;
+  name: string;
+  elementUrl: string;
+  mediaType: ElementMediaType;
+  category: ElementMainCategory;
+  subcategory?: HolidaySubcategory | null;
+  defaultAnimation: ElementAnimationPreset;
+  isFeatured?: boolean;
+  fromSupabase?: boolean;
+}
+
 export interface PlacedElement {
   uid: string;
   stickerId: string;
+  /** Optional custom image/SVG/GIF/video sticker URL (Supabase or buyer-uploaded) */
+  customUrl?: string;
+  /** Display name for custom uploaded stickers */
+  customLabel?: string;
+  /** Media type for custom stickers (svg, image, gif, video) */
+  mediaType?: ElementMediaType;
   /** Percentage from left edge of canvas (0-100) */
   x: number;
   /** Percentage from top edge of canvas (0-100) */
@@ -210,6 +240,12 @@ export interface PlacedElement {
   finish?: ElementFinish;
   /** Optional buyer-edited text inside editable badges / speech bubbles */
   customText?: string;
+  /** Per-element animation preset */
+  animation?: ElementAnimationPreset;
+  /** Animation speed multiplier (0.5 - 2.0, default 1.0) */
+  animationSpeed?: number;
+  /** Animation intensity percentage (25 - 150, default 100) */
+  animationIntensity?: number;
 }
 
 export interface StudioStyleConfig {

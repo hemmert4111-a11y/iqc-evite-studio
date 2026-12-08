@@ -3,7 +3,13 @@ import type {
   AspectRatioMode,
   BackgroundMediaType,
   MotionEffectPreset,
+  PlacedElement,
 } from '../types/evite';
+import { getStickerById, renderStickerSvgMarkup } from '../data/stickers';
+import {
+  computeElementAnimationFrame,
+  detectElementMediaType,
+} from '../utils/elementAnimationEngine';
 import {
   drawMotionOverlay,
   MOTION_LOOP_DURATION_MS,
@@ -29,6 +35,8 @@ export interface AnimatedExportOptions {
   bgZoom?: number;
   bgPanX?: number;
   bgPanY?: number;
+  /** Animated elements (preset animations, GIFs, or WebM/MP4 stickers) composited at 30fps */
+  animatedElements?: PlacedElement[];
   onOverlayCaptured?: () => void;
   onProgress?: (percent: number) => void;
 }
@@ -407,6 +415,7 @@ export async function exportAnimatedInvite(
     bgZoom = 100,
     bgPanX = 0,
     bgPanY = 0,
+    animatedElements = [],
     onOverlayCaptured,
     onProgress,
   } = options;
@@ -469,6 +478,125 @@ export async function exportAnimatedInvite(
       exportState.tempVideoBlobUrl = null;
     }
   };
+
+  // Preload animated elements (built-in SVG stickers, static PNG/SVG, GIFs, or WebM/MP4 videos)
+  interface PreparedAnimatedElement {
+    el: PlacedElement;
+    baseWidthPx: number;
+    img?: HTMLImageElement;
+    gifFrames?: DecodedGifFrame[];
+    video?: HTMLVideoElement;
+    tempUrl?: string;
+  }
+
+  const preparedAnimatedElements: PreparedAnimatedElement[] = [];
+  const disposeAnimatedElements = () => {
+    for (const item of preparedAnimatedElements) {
+      if (item.video) {
+        item.video.pause();
+        item.video.src = '';
+        item.video.remove();
+      }
+      if (item.tempUrl) {
+        URL.revokeObjectURL(item.tempUrl);
+      }
+    }
+    preparedAnimatedElements.length = 0;
+  };
+
+  const previewToExportScale = width / Math.max(1, cardRect.width);
+
+  for (const el of animatedElements) {
+    try {
+      if (el.customUrl) {
+        const elMedia = detectElementMediaType(el.customUrl, el.mediaType);
+        if (elMedia === 'gif') {
+          const decoded = await tryDecodeGifFrames(el.customUrl);
+          if (decoded && decoded.length > 0) {
+            preparedAnimatedElements.push({
+              el,
+              baseWidthPx: 110,
+              gifFrames: decoded,
+            });
+          } else {
+            const img = await loadImageElement(el.customUrl);
+            preparedAnimatedElements.push({ el, baseWidthPx: 110, img });
+          }
+        } else if (elMedia === 'video') {
+          let srcUrl = el.customUrl;
+          let tempUrl: string | undefined;
+          if (isExternalVideoUrl(el.customUrl)) {
+            try {
+              tempUrl = await fetchVideoAsSameOriginBlobUrl(el.customUrl);
+              srcUrl = tempUrl;
+            } catch {
+              // Fallback to direct CORS URL
+            }
+          }
+          const vid = document.createElement('video');
+          vid.crossOrigin = 'anonymous';
+          vid.playsInline = true;
+          vid.loop = true;
+          vid.muted = true;
+          vid.preload = 'auto';
+          vid.style.position = 'fixed';
+          vid.style.left = '-9999px';
+          vid.style.top = '-9999px';
+          vid.style.width = '1px';
+          vid.style.height = '1px';
+          vid.style.opacity = '0.001';
+          document.body.appendChild(vid);
+          await new Promise<void>((resolve, reject) => {
+            const onReady = () => {
+              vid.removeEventListener('loadeddata', onReady);
+              vid.removeEventListener('error', onErr);
+              resolve();
+            };
+            const onErr = () => {
+              vid.removeEventListener('loadeddata', onReady);
+              vid.removeEventListener('error', onErr);
+              reject(new Error('Element video failed'));
+            };
+            vid.addEventListener('loadeddata', onReady);
+            vid.addEventListener('error', onErr);
+            vid.src = srcUrl;
+            vid.load();
+          });
+          vid.currentTime = 0;
+          await vid.play().catch(() => {});
+          preparedAnimatedElements.push({
+            el,
+            baseWidthPx: 110,
+            video: vid,
+            tempUrl,
+          });
+        } else {
+          const img = await loadImageElement(el.customUrl);
+          preparedAnimatedElements.push({ el, baseWidthPx: 110, img });
+        }
+      } else {
+        const def = getStickerById(el.stickerId);
+        if (!def) continue;
+        const inner = renderStickerSvgMarkup(def, {
+          customText: el.customText,
+          finish: el.finish ?? 'solid',
+          uid: `export-${el.uid}`,
+        });
+        const svgDoc = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${def.viewBox}" style="color:${el.color};overflow:visible;">${inner}</svg>`;
+        const blob = new Blob([svgDoc], { type: 'image/svg+xml;charset=utf-8' });
+        const tempUrl = URL.createObjectURL(blob);
+        const img = await loadImageElement(tempUrl);
+        preparedAnimatedElements.push({
+          el,
+          baseWidthPx: def.defaultWidth,
+          img,
+          tempUrl,
+        });
+      }
+    } catch (err) {
+      console.warn('[animatedExportService] Skipping animated element:', err);
+    }
+  }
 
   const prepareOffscreenVideoForExport = async (
     forceBlobFetch: boolean
@@ -627,6 +755,54 @@ export async function exportAnimatedInvite(
     if (preset !== 'none') {
       drawMotionOverlay(ctx, width, height, preset, progress);
     }
+
+    // Composite animated elements / stickers at 30fps with deterministic keyframe transforms
+    for (const item of preparedAnimatedElements) {
+      const { el, baseWidthPx } = item;
+      let source: CanvasImageSource | null = null;
+      let srcW = 0;
+      let srcH = 0;
+
+      if (item.gifFrames && item.gifFrames.length > 0) {
+        const frame = getGifFrameAtTime(item.gifFrames, elapsedMs);
+        source = frame;
+        srcW = frame.width;
+        srcH = frame.height;
+      } else if (item.video && item.video.readyState >= 2) {
+        source = item.video;
+        srcW = item.video.videoWidth || 200;
+        srcH = item.video.videoHeight || 200;
+      } else if (item.img) {
+        source = item.img;
+        srcW = item.img.naturalWidth || baseWidthPx;
+        srcH = item.img.naturalHeight || baseWidthPx;
+      }
+
+      if (!source || srcW <= 0 || srcH <= 0) continue;
+
+      const anim = computeElementAnimationFrame(
+        el.animation,
+        elapsedMs,
+        el.animationSpeed ?? 1,
+        el.animationIntensity ?? 100
+      );
+
+      const drawW = baseWidthPx * previewToExportScale;
+      const drawH = drawW * (srcH / srcW);
+      const cx = (el.x / 100) * width + anim.txPx * previewToExportScale;
+      const cy = (el.y / 100) * height + anim.tyPx * previewToExportScale;
+      const totalScale = el.scale * anim.scaleMult;
+      const totalRad = ((el.rotation + anim.rotateDeg) * Math.PI) / 180;
+      const totalAlpha = Math.max(0, Math.min(1, el.opacity * anim.opacityMult));
+
+      ctx.save();
+      ctx.globalAlpha = totalAlpha;
+      ctx.translate(cx, cy);
+      ctx.rotate(totalRad);
+      ctx.scale(totalScale, totalScale);
+      ctx.drawImage(source, -drawW / 2, -drawH / 2, drawW, drawH);
+      ctx.restore();
+    }
   };
 
   // Draw initial frame and open canvas stream (retrying with a same-origin blob URL
@@ -684,6 +860,7 @@ export async function exportAnimatedInvite(
     canvasStream.getTracks().forEach((track) => track.stop());
     cleanupAudio();
     disposeOffscreenVideo();
+    disposeAnimatedElements();
     revokeTempBlob();
     // Ensure the live preview <video> element keeps playing smoothly in its normal loop
     const livePreviewVideo = cardElement.querySelector<HTMLVideoElement>(

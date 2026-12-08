@@ -155,6 +155,51 @@ create policy "Authenticated admin can delete custom_frames"
   using (true);
 
 -- ------------------------------------------------------------
+-- Reusable admin-saved custom elements & stickers library
+-- ------------------------------------------------------------
+create table if not exists public.custom_elements (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  element_url text not null,
+  media_type text not null default 'image',
+  category text not null default 'General / Accents',
+  subcategory text,
+  default_animation text not null default 'none',
+  is_featured boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+alter table public.custom_elements enable row level security;
+
+drop policy if exists "Public can read custom_elements" on public.custom_elements;
+create policy "Public can read custom_elements"
+  on public.custom_elements
+  for select
+  using (true);
+
+drop policy if exists "Authenticated admin can insert custom_elements" on public.custom_elements;
+create policy "Authenticated admin can insert custom_elements"
+  on public.custom_elements
+  for insert
+  to authenticated
+  with check (true);
+
+drop policy if exists "Authenticated admin can update custom_elements" on public.custom_elements;
+create policy "Authenticated admin can update custom_elements"
+  on public.custom_elements
+  for update
+  to authenticated
+  using (true)
+  with check (true);
+
+drop policy if exists "Authenticated admin can delete custom_elements" on public.custom_elements;
+create policy "Authenticated admin can delete custom_elements"
+  on public.custom_elements
+  for delete
+  to authenticated
+  using (true);
+
+-- ------------------------------------------------------------
 -- Public storage bucket for template backgrounds
 -- ------------------------------------------------------------
 insert into storage.buckets (id, name, public)

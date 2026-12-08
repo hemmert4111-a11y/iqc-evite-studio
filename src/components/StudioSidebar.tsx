@@ -2,11 +2,13 @@ import { FileText, Image, Palette, Sparkles, Type } from 'lucide-react';
 import type {
   ColorThemePreset,
   CustomFramePhotoShape,
+  ElementAnimationPreset,
   EviteDesign,
   EviteTemplate,
   PictureFramePresetId,
   PlacedElement,
   PlacedPhotoFrame,
+  SavedCustomElement,
   SavedCustomFrame,
   StudioStyleConfig,
 } from '../types/evite';
@@ -31,6 +33,7 @@ interface StudioSidebarProps {
   selectedElementUid: string | null;
   selectedFrameUid: string | null;
   savedCustomFrames: SavedCustomFrame[];
+  savedCustomElements: SavedCustomElement[];
   recentColors: string[];
   onRecordRecentColor: (hex: string) => void;
   onRemoveRecentColor: (hex: string) => void;
@@ -52,7 +55,17 @@ interface StudioSidebarProps {
   onApplyGeneratedBackground: (imageUrl: string, suggestedName: string) => void;
   onRemoveCustomTemplate: (templateId: string) => void;
   onReset: () => void;
-  onAddElement: (stickerId: string) => void;
+  onAddElement: (
+    stickerId: string,
+    customOptions?: {
+      customUrl: string;
+      customLabel: string;
+      mediaType: SavedCustomElement['mediaType'];
+      defaultAnimation?: ElementAnimationPreset;
+    }
+  ) => void;
+  onSaveBuyerCustomElement: (el: Omit<SavedCustomElement, 'id'>) => void;
+  onRemoveBuyerCustomElement: (id: string) => void;
   onSelectElement: (uid: string | null) => void;
   onUpdateElement: (
     uid: string,
@@ -112,6 +125,7 @@ export function StudioSidebar({
   selectedElementUid,
   selectedFrameUid,
   savedCustomFrames,
+  savedCustomElements,
   recentColors,
   onRecordRecentColor,
   onRemoveRecentColor,
@@ -126,6 +140,8 @@ export function StudioSidebar({
   onRemoveCustomTemplate,
   onReset,
   onAddElement,
+  onSaveBuyerCustomElement,
+  onRemoveBuyerCustomElement,
   onSelectElement,
   onUpdateElement,
   onMatchElementToTheme,
@@ -250,11 +266,14 @@ export function StudioSidebar({
           <ElementsTab
             elements={design.styleConfig.elements}
             selectedElementUid={selectedElementUid}
+            savedCustomElements={savedCustomElements}
             recentColors={recentColors}
             onRecordRecentColor={onRecordRecentColor}
             onRemoveRecentColor={onRemoveRecentColor}
             onClearRecentColors={onClearRecentColors}
             onAddElement={onAddElement}
+            onSaveBuyerCustomElement={onSaveBuyerCustomElement}
+            onRemoveBuyerCustomElement={onRemoveBuyerCustomElement}
             onSelectElement={onSelectElement}
             onUpdateElement={onUpdateElement}
             onMatchElementToTheme={onMatchElementToTheme}

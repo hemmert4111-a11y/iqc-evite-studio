@@ -93,6 +93,58 @@ export function normalizeStudioCategory(raw?: string | null): StudioMainCategory
   return 'Custom';
 }
 
+export type ElementMainCategory =
+  | 'Holidays'
+  | 'Weddings'
+  | 'Birthdays'
+  | 'Baby Shower'
+  | 'Graduation'
+  | 'General / Accents'
+  | 'Custom';
+
+export const ELEMENT_ADMIN_CATEGORIES: Exclude<ElementMainCategory, 'Custom'>[] = [
+  'Holidays',
+  'Weddings',
+  'Birthdays',
+  'Baby Shower',
+  'Graduation',
+  'General / Accents',
+];
+
+export const ELEMENT_MAIN_CATEGORIES: ElementMainCategory[] = [
+  ...ELEMENT_ADMIN_CATEGORIES,
+  'Custom',
+];
+
+export const ELEMENT_SPOTLIGHT_CATEGORIES: Exclude<ElementMainCategory, 'Custom'>[] = [
+  'Holidays',
+  'Weddings',
+  'Birthdays',
+  'Baby Shower',
+  'Graduation',
+  'General / Accents',
+];
+
+export function normalizeElementCategory(raw?: string | null): ElementMainCategory {
+  const value = (raw || '').trim();
+  if (value === 'Holidays') return 'Holidays';
+  if (value === 'Weddings' || value === 'Weddings & Bridal') return 'Weddings';
+  if (value === 'Birthdays') return 'Birthdays';
+  if (value === 'Baby Shower' || value === 'Baby & Kids' || value === 'Baby Showers') {
+    return 'Baby Shower';
+  }
+  if (value === 'Graduation') return 'Graduation';
+  if (
+    value === 'General / Accents' ||
+    value === 'Dividers' ||
+    value === 'Badges & Stamps'
+  ) {
+    return 'General / Accents';
+  }
+  if (value === 'Custom') return 'Custom';
+  return 'General / Accents';
+}
+
 export function normalizeHolidaySubcategory(
   raw?: string | null
 ): HolidaySubcategory | null {

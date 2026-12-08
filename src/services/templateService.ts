@@ -2,17 +2,26 @@ import { supabase } from '../lib/supabase';
 import { EVITE_TEMPLATES } from '../data/templates';
 import {
   inferHolidaySubcategory,
+  normalizeElementCategory,
   normalizeHolidaySubcategory,
   normalizeStudioCategory,
 } from '../data/categories';
+import {
+  detectElementMediaType,
+  normalizeElementAnimationPreset,
+} from '../utils/elementAnimationEngine';
 import { detectMediaTypeFromUrl } from '../utils/mediaUtils';
 import type {
   CustomFramePhotoShape,
+  ElementAnimationPreset,
+  ElementMainCategory,
+  ElementMediaType,
   EviteTemplate,
   FontStyle,
   FramePosition,
   HolidaySubcategory,
   PictureFramePresetId,
+  SavedCustomElement,
   SavedCustomFrame,
   StudioMainCategory,
   TemplateCategory,
@@ -856,6 +865,241 @@ export async function deleteAdminCustomFrame(frame: SavedCustomFrame): Promise<v
           storageErr.message
         );
       }
+    }
+  }
+}
+
+// ============================================================================
+// Reusable Custom Elements & Stickers Library (`public.custom_elements`)
+// ============================================================================
+
+interface CustomElementRow {
+  id: string;
+  name: string;
+  element_url: string;
+  media_type?: string | null;
+  category?: string | null;
+  subcategory?: string | null;
+  default_animation?: string | null;
+  is_featured?: boolean | null;
+  created_at?: string;
+}
+
+function mapCustomElementRow(row: CustomElementRow): SavedCustomElement {
+  const category = normalizeElementCategory(row.category);
+  const subcategory =
+    normalizeHolidaySubcategory(row.subcategory) ??
+    (category === 'Holidays' ? inferHolidaySubcategory(row.name, row.id) : null);
+
+  return {
+    id: row.id,
+    name: row.name,
+    elementUrl: row.element_url,
+    mediaType: detectElementMediaType(
+      row.element_url,
+      (row.media_type as ElementMediaType | undefined) || undefined
+    ),
+    category,
+    subcategory,
+    defaultAnimation: normalizeElementAnimationPreset(row.default_animation),
+    isFeatured: Boolean(row.is_featured),
+    fromSupabase: true,
+  };
+}
+
+/**
+ * Fetches reusable admin-published custom elements & stickers from `public.custom_elements`
+ * (newest first). Gracefully returns [] if Supabase isn't configured or table not yet migrated.
+ */
+export async function listSavedSupabaseCustomElements(): Promise<SavedCustomElement[]> {
+  if (!supabase) return [];
+
+  const { data, error } = await supabase
+    .from('custom_elements')
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    console.warn('[templateService] custom_elements query skipped:', error.message);
+    return [];
+  }
+
+  return ((data ?? []) as CustomElementRow[]).map(mapCustomElementRow);
+}
+
+export interface SaveAdminCustomElementInput {
+  name: string;
+  file?: File;
+  /** Optional processed data URL (e.g. PNG after automatic background knockout) */
+  processedDataUrl?: string;
+  mediaType: ElementMediaType;
+  category: ElementMainCategory;
+  subcategory?: HolidaySubcategory | null;
+  defaultAnimation: ElementAnimationPreset;
+  isFeatured?: boolean;
+}
+
+/**
+ * Uploads a custom element/sticker to `template-backgrounds/elements/{timestamp}-{name}.{ext}`
+ * and inserts a reusable row into `public.custom_elements`.
+ */
+export async function saveAdminCustomElement(
+  input: SaveAdminCustomElementInput
+): Promise<SavedCustomElement> {
+  if (!supabase) {
+    throw new Error(
+      'Supabase is not configured. Check VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.'
+    );
+  }
+
+  let uploadBlob: Blob;
+  let ext = 'png';
+  let contentType = 'image/png';
+
+  if (input.processedDataUrl && input.mediaType === 'image') {
+    const res = await fetch(input.processedDataUrl);
+    uploadBlob = await res.blob();
+    contentType = uploadBlob.type || 'image/png';
+    ext = contentType.includes('webp') ? 'webp' : 'png';
+  } else if (input.file) {
+    uploadBlob = input.file;
+    contentType = input.file.type || 'application/octet-stream';
+    const rawExt = input.file.name.split('.').pop()?.toLowerCase() || '';
+    if (['svg', 'png', 'webp', 'gif', 'webm', 'mp4', 'mov', 'jpg', 'jpeg'].includes(rawExt)) {
+      ext = rawExt;
+    } else if (input.mediaType === 'svg') {
+      ext = 'svg';
+    } else if (input.mediaType === 'gif') {
+      ext = 'gif';
+    } else if (input.mediaType === 'video') {
+      ext = contentType.includes('webm') ? 'webm' : 'mp4';
+    }
+  } else {
+    throw new Error('Please choose a file to upload.');
+  }
+
+  const safeName = input.name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'element';
+  const filePath = `elements/${Date.now()}-${safeName}.${ext}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from('template-backgrounds')
+    .upload(filePath, uploadBlob, {
+      cacheControl: '3600',
+      upsert: false,
+      contentType,
+    });
+
+  if (uploadError) {
+    throw new Error(formatSupabaseError('Element storage upload failed', uploadError));
+  }
+
+  const { data: urlData } = supabase.storage
+    .from('template-backgrounds')
+    .getPublicUrl(filePath);
+  const publicUrl = urlData.publicUrl;
+
+  const normalizedCategory = normalizeElementCategory(input.category);
+  const normalizedSubcategory =
+    normalizedCategory === 'Holidays'
+      ? normalizeHolidaySubcategory(input.subcategory)
+      : null;
+
+  if (input.isFeatured) {
+    await supabase
+      .from('custom_elements')
+      .update({ is_featured: false })
+      .eq('category', normalizedCategory)
+      .eq('is_featured', true);
+  }
+
+  const { data, error } = await supabase
+    .from('custom_elements')
+    .insert({
+      name: input.name.trim() || 'Custom Element',
+      element_url: publicUrl,
+      media_type: input.mediaType,
+      category: normalizedCategory,
+      subcategory: normalizedSubcategory,
+      default_animation: input.defaultAnimation,
+      is_featured: Boolean(input.isFeatured),
+    })
+    .select('*')
+    .single();
+
+  if (error || !data) {
+    throw new Error(
+      formatSupabaseError('Failed to save custom element record', error)
+    );
+  }
+
+  return mapCustomElementRow(data as CustomElementRow);
+}
+
+/**
+ * Toggles `is_featured` on a `public.custom_elements` row (automatically clearing
+ * any previously featured element in the same category when enabling).
+ */
+export async function toggleCustomElementFeatured(
+  id: string,
+  category: ElementMainCategory,
+  nextFeatured: boolean
+): Promise<void> {
+  if (!supabase) return;
+  const normalizedCategory = normalizeElementCategory(category);
+
+  if (nextFeatured) {
+    const { error: clearErr } = await supabase
+      .from('custom_elements')
+      .update({ is_featured: false })
+      .eq('category', normalizedCategory)
+      .eq('is_featured', true);
+    if (clearErr) {
+      throw new Error(formatSupabaseError('Failed to clear previous featured element', clearErr));
+    }
+  }
+
+  const { error } = await supabase
+    .from('custom_elements')
+    .update({ is_featured: nextFeatured })
+    .eq('id', id);
+
+  if (error) {
+    throw new Error(formatSupabaseError('Failed to update featured element', error));
+  }
+}
+
+/**
+ * Deletes an admin-published element from `public.custom_elements` and removes
+ * its underlying file from Supabase Storage (`template-backgrounds/elements/...`).
+ */
+export async function deleteAdminCustomElement(
+  element: SavedCustomElement
+): Promise<void> {
+  if (!supabase) return;
+
+  const { error: dbErr } = await supabase
+    .from('custom_elements')
+    .delete()
+    .eq('id', element.id);
+
+  if (dbErr) {
+    throw new Error(formatSupabaseError('Failed to delete custom element', dbErr));
+  }
+
+  const path = extractStorageFilePath(element.elementUrl, 'template-backgrounds');
+  if (path) {
+    const { error: storageErr } = await supabase.storage
+      .from('template-backgrounds')
+      .remove([path]);
+    if (storageErr) {
+      console.warn(
+        '[templateService] Storage removal warning for custom element:',
+        storageErr.message
+      );
     }
   }
 }

@@ -24,6 +24,10 @@ import type {
 import { getFontStyleOption } from '../data/templates';
 import { getStickerById, renderStickerSvgMarkup } from '../data/stickers';
 import {
+  getElementAnimationCssProps,
+  isElementAnimated,
+} from '../utils/elementAnimationEngine';
+import {
   getCustomFrameBorderRadius,
   getPictureFrameDef,
   HEART_CLIP_PATH_D,
@@ -39,6 +43,7 @@ interface EvitePreviewCardProps {
   selectedFrameUid?: string | null;
   isExporting?: boolean;
   hideBackgroundForOverlayCapture?: boolean;
+  hideAnimatedElementsForVideoCapture?: boolean;
   motionReplayKey?: number;
   onSelectElement: (uid: string | null) => void;
   onMoveElement: (uid: string, x: number, y: number) => void;
@@ -71,6 +76,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
       selectedFrameUid = null,
       isExporting = false,
       hideBackgroundForOverlayCapture = false,
+      hideAnimatedElementsForVideoCapture = false,
       motionReplayKey = 0,
       onSelectElement,
       onMoveElement,
@@ -1606,25 +1612,49 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
           </svg>
 
           {styleConfig.elements.map((el) => {
-            const def = getStickerById(el.stickerId);
-            if (!def) return null;
+            if (hideAnimatedElementsForVideoCapture && isElementAnimated(el)) {
+              return null;
+            }
+            const isCustomMedia = Boolean(el.customUrl);
+            const def = !isCustomMedia ? getStickerById(el.stickerId) : undefined;
+            if (!isCustomMedia && !def) return null;
+
             const isSelected = !isExporting && selectedElementUid === el.uid;
             const finish: ElementFinish = el.finish ?? 'solid';
-            const renderedMarkup = renderStickerSvgMarkup(def, {
-              customText: el.customText,
-              finish,
-              uid: el.uid,
-            });
-            const finishStyle = getElementFinishStyle(finish, el.color, isSelected);
+            const renderedMarkup = def
+              ? renderStickerSvgMarkup(def, {
+                  customText: el.customText,
+                  finish,
+                  uid: el.uid,
+                })
+              : '';
+            const finishStyle = isCustomMedia
+              ? isSelected
+                ? { filter: 'drop-shadow(0 0 8px rgba(200,162,58,0.9))' }
+                : {}
+              : getElementFinishStyle(finish, el.color, isSelected);
             const effectiveOpacity =
-              finish === 'paper-blend' ? Math.max(0.1, el.opacity * 0.82) : el.opacity;
+              !isCustomMedia && finish === 'paper-blend'
+                ? Math.max(0.1, el.opacity * 0.82)
+                : el.opacity;
+
+            const animProps = !isExporting
+              ? getElementAnimationCssProps(
+                  el.animation,
+                  el.animationSpeed ?? 1,
+                  el.animationIntensity ?? 100
+                )
+              : { className: '', style: {} };
+
+            const baseWidthPx = isCustomMedia ? 110 : def!.defaultWidth;
+            const elLabel = el.customLabel || def?.label || 'Sticker';
 
             return (
               <div
                 key={el.uid}
                 role="button"
                 tabIndex={0}
-                aria-label={`${def.label} element. Drag to move.`}
+                aria-label={`${elLabel} element. Drag to move.`}
                 onPointerDown={(e) => handleStickerPointerDown(e, el)}
                 onPointerMove={handleStickerPointerMove}
                 onPointerUp={handleStickerPointerUp}
@@ -1636,18 +1666,45 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                 style={{
                   left: `${el.x}%`,
                   top: `${el.y}%`,
-                  width: `${def.defaultWidth}px`,
+                  width: `${baseWidthPx}px`,
                   color: el.color,
                   opacity: effectiveOpacity,
                   transform: `translate(-50%, -50%) scale(${el.scale}) rotate(${el.rotation}deg)`,
                   ...finishStyle,
                 }}
               >
-                <svg
-                  viewBox={def.viewBox}
-                  className="block h-auto w-full overflow-visible"
-                  dangerouslySetInnerHTML={{ __html: renderedMarkup }}
-                />
+                <div
+                  className={`block h-auto w-full ${animProps.className}`}
+                  style={animProps.style as React.CSSProperties}
+                >
+                  {isCustomMedia && el.customUrl ? (
+                    el.mediaType === 'video' ? (
+                      <video
+                        src={el.customUrl}
+                        autoPlay
+                        loop
+                        muted
+                        playsInline
+                        crossOrigin="anonymous"
+                        className="pointer-events-none block h-auto w-full select-none object-contain"
+                      />
+                    ) : (
+                      <img
+                        src={el.customUrl}
+                        alt={elLabel}
+                        crossOrigin="anonymous"
+                        draggable={false}
+                        className="pointer-events-none block h-auto w-full select-none object-contain"
+                      />
+                    )
+                  ) : (
+                    <svg
+                      viewBox={def!.viewBox}
+                      className="block h-auto w-full overflow-visible"
+                      dangerouslySetInnerHTML={{ __html: renderedMarkup }}
+                    />
+                  )}
+                </div>
               </div>
             );
           })}

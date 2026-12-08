@@ -18,12 +18,14 @@ import {
 import type {
   ColorThemePreset,
   CustomFramePhotoShape,
+  ElementAnimationPreset,
   ElementFinish,
   EviteDesign,
   EviteTemplate,
   PictureFramePresetId,
   PlacedElement,
   PlacedPhotoFrame,
+  SavedCustomElement,
   SavedCustomFrame,
   StudioStyleConfig,
   TextEffectMode,
@@ -47,8 +49,10 @@ import {
 } from './services/eviteService';
 import {
   fetchTemplatesWithFallback,
+  listSavedSupabaseCustomElements,
   listSavedSupabaseCustomFrames,
 } from './services/templateService';
+import { isElementAnimated } from './utils/elementAnimationEngine';
 import {
   EVITE_PRICE_DISPLAY,
   startStripeCheckout,
@@ -174,6 +178,12 @@ export default function App() {
   const [selectedFrameUid, setSelectedFrameUid] = useState<string | null>(null);
   const [remoteCustomFrames, setRemoteCustomFrames] = useState<SavedCustomFrame[]>([]);
   const [savedCustomFrames, setSavedCustomFrames] = useState<SavedCustomFrame[]>([]);
+  const [remoteCustomElements, setRemoteCustomElements] = useState<SavedCustomElement[]>(
+    []
+  );
+  const [savedCustomElements, setSavedCustomElements] = useState<SavedCustomElement[]>(
+    []
+  );
   const [recentColors, setRecentColors] = useState<string[]>([]);
 
   const [isCheckingOut, setIsCheckingOut] = useState(false);
@@ -185,6 +195,7 @@ export default function App() {
   const [isDownloading, setIsDownloading] = useState(false);
   const [isExportingVideo, setIsExportingVideo] = useState(false);
   const [isCapturingOverlay, setIsCapturingOverlay] = useState(false);
+  const [isCapturingAnimatedElements, setIsCapturingAnimatedElements] = useState(false);
   const [videoExportProgress, setVideoExportProgress] = useState(0);
   const [motionReplayKey, setMotionReplayKey] = useState(0);
   const [downloadError, setDownloadError] = useState<string | null>(null);
@@ -212,10 +223,25 @@ export default function App() {
     void listSavedSupabaseCustomFrames().then((frames) => {
       if (active) setRemoteCustomFrames(frames);
     });
+    void listSavedSupabaseCustomElements().then((elements) => {
+      if (active) setRemoteCustomElements(elements);
+    });
     return () => {
       active = false;
     };
   }, []);
+
+  const allSavedCustomElements = useMemo(() => {
+    const merged: SavedCustomElement[] = [...savedCustomElements];
+    const seen = new Set(merged.map((el) => el.elementUrl));
+    for (const re of remoteCustomElements) {
+      if (!seen.has(re.elementUrl)) {
+        seen.add(re.elementUrl);
+        merged.push(re);
+      }
+    }
+    return merged;
+  }, [savedCustomElements, remoteCustomElements]);
 
   // Keyboard shortcuts for Undo / Redo (Ctrl/Cmd+Z, Ctrl/Cmd+Y, Ctrl/Cmd+Shift+Z)
   useEffect(() => {
@@ -255,6 +281,11 @@ export default function App() {
     [activeTemplate.imageUrl, activeTemplate.mediaType]
   );
   const hasAnimatedBg = activeBgMediaType === 'video' || activeBgMediaType === 'gif';
+  const animatedElementsList = useMemo(
+    () => design.styleConfig.elements.filter(isElementAnimated),
+    [design.styleConfig.elements]
+  );
+  const hasAnimatedElements = animatedElementsList.length > 0;
 
   // Only restore & verify payment when returning from Stripe with ?payment=success.
   // NEVER set isPaid = true from URL params or storage — only when `data.is_paid === true`
@@ -605,8 +636,16 @@ export default function App() {
 
   // Sticker element handlers (auto-match active template's accentColor & textEffect)
   const handleAddElement = useCallback(
-    (stickerId: string) => {
-      const def = getStickerById(stickerId);
+    (
+      stickerId: string,
+      customOptions?: {
+        customUrl: string;
+        customLabel: string;
+        mediaType: SavedCustomElement['mediaType'];
+        defaultAnimation?: ElementAnimationPreset;
+      }
+    ) => {
+      const def = !customOptions ? getStickerById(stickerId) : undefined;
       const uid = `el-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
       const isComic = Boolean(def?.preserveInkOutline);
       const matchedColor = isComic
@@ -619,6 +658,16 @@ export default function App() {
       const newElement: PlacedElement = {
         uid,
         stickerId,
+        ...(customOptions
+          ? {
+              customUrl: customOptions.customUrl,
+              customLabel: customOptions.customLabel,
+              mediaType: customOptions.mediaType,
+              animation: customOptions.defaultAnimation ?? 'none',
+            }
+          : { animation: 'none' }),
+        animationSpeed: 1,
+        animationIntensity: 100,
         x: 50,
         y: 22,
         scale: 1,
@@ -644,6 +693,18 @@ export default function App() {
       setDesign,
     ]
   );
+
+  const handleSaveBuyerCustomElement = useCallback(
+    (el: Omit<SavedCustomElement, 'id'>) => {
+      const id = `buyer-el-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+      setSavedCustomElements((prev) => [{ id, ...el }, ...prev]);
+    },
+    []
+  );
+
+  const handleRemoveBuyerCustomElement = useCallback((id: string) => {
+    setSavedCustomElements((prev) => prev.filter((item) => item.id !== id));
+  }, []);
 
   const handleMatchElementToTheme = useCallback(
     (uid: string) => {
@@ -1024,9 +1085,16 @@ export default function App() {
   };
 
   const handleDownloadAnimated = async () => {
-    if (!cardRef.current || !design.isPaid || (!hasMotionEffect && !hasAnimatedBg)) return;
+    if (
+      !cardRef.current ||
+      !design.isPaid ||
+      (!hasMotionEffect && !hasAnimatedBg && !hasAnimatedElements)
+    ) {
+      return;
+    }
     setIsExportingVideo(true);
     setIsCapturingOverlay(hasAnimatedBg);
+    setIsCapturingAnimatedElements(hasAnimatedElements);
     setVideoExportProgress(0);
     setDownloadError(null);
     setSelectedElementUid(null);
@@ -1041,7 +1109,7 @@ export default function App() {
         await document.fonts.ready;
       }
 
-      // Let React hide the live motion overlay / background & selection ring before capturing
+      // Let React hide the live motion overlay / background / animated elements & selection ring before capturing
       await new Promise((resolve) => window.requestAnimationFrame(resolve));
       await new Promise((resolve) => window.requestAnimationFrame(resolve));
 
@@ -1054,7 +1122,11 @@ export default function App() {
         bgZoom: design.styleConfig.bgZoom,
         bgPanX: design.styleConfig.bgPanX,
         bgPanY: design.styleConfig.bgPanY,
-        onOverlayCaptured: () => setIsCapturingOverlay(false),
+        animatedElements: animatedElementsList,
+        onOverlayCaptured: () => {
+          setIsCapturingOverlay(false);
+          setIsCapturingAnimatedElements(false);
+        },
         onProgress: setVideoExportProgress,
       });
 
@@ -1081,6 +1153,7 @@ export default function App() {
       );
     } finally {
       setIsCapturingOverlay(false);
+      setIsCapturingAnimatedElements(false);
       setIsExportingVideo(false);
       setVideoExportProgress(0);
     }
@@ -1088,10 +1161,13 @@ export default function App() {
 
   const handleCloseAdmin = () => {
     setIsAdminOpen(false);
-    // Sync any newly saved, deleted, or featured admin templates & custom frames
+    // Sync any newly saved, deleted, or featured admin templates, custom frames & elements
     void fetchTemplatesWithFallback().then((list) => setRemoteTemplates(list));
     void listSavedSupabaseCustomFrames().then((frames) =>
       setRemoteCustomFrames(frames)
+    );
+    void listSavedSupabaseCustomElements().then((elements) =>
+      setRemoteCustomElements(elements)
     );
     if (isAdminPath()) {
       window.history.replaceState({}, '', '/');
@@ -1282,6 +1358,7 @@ export default function App() {
               selectedElementUid={selectedElementUid}
               selectedFrameUid={selectedFrameUid}
               savedCustomFrames={allSavedCustomFrames}
+              savedCustomElements={allSavedCustomElements}
               recentColors={recentColors}
               onRecordRecentColor={handleRecordRecentColor}
               onRemoveRecentColor={handleRemoveRecentColor}
@@ -1296,6 +1373,8 @@ export default function App() {
               onRemoveCustomTemplate={handleRemoveCustomTemplate}
               onReset={handleReset}
               onAddElement={handleAddElement}
+              onSaveBuyerCustomElement={handleSaveBuyerCustomElement}
+              onRemoveBuyerCustomElement={handleRemoveBuyerCustomElement}
               onSelectElement={setSelectedElementUid}
               onUpdateElement={handleUpdateElement}
               onMatchElementToTheme={handleMatchElementToTheme}
@@ -1356,6 +1435,7 @@ export default function App() {
                 selectedFrameUid={selectedFrameUid}
                 isExporting={isDownloading || isExportingVideo}
                 hideBackgroundForOverlayCapture={isCapturingOverlay}
+                hideAnimatedElementsForVideoCapture={isCapturingAnimatedElements}
                 motionReplayKey={motionReplayKey}
                 onSelectElement={handleSelectElementFromCanvas}
                 onMoveElement={handleMoveElement}
@@ -1417,7 +1497,7 @@ export default function App() {
                     <p className="text-center text-[13px] text-[var(--iqc-text-muted)]">
                       {hasAnimatedBg
                         ? 'Secured by Stripe Checkout. Removes watermark and unlocks HD animated video export.'
-                        : hasMotionEffect
+                        : hasMotionEffect || hasAnimatedElements
                           ? 'Secured by Stripe Checkout. Removes watermark and unlocks 3x PNG & animated video export.'
                           : 'Secured by Stripe Checkout. Removes watermark and unlocks 3x PNG export.'}
                     </p>
@@ -1467,7 +1547,7 @@ export default function App() {
                           {isDownloading ? 'Exporting 3x PNG...' : 'Download High-Res PNG'}
                         </button>
 
-                        {hasMotionEffect && (
+                        {(hasMotionEffect || hasAnimatedElements) && (
                           <button
                             type="button"
                             onClick={handleDownloadAnimated}
@@ -1482,7 +1562,7 @@ export default function App() {
                             <span className="tabular-nums">
                               {isExportingVideo
                                 ? `Rendering Animated Invite... ${videoExportProgress}%`
-                                : `Export Animated Invite (.${preferredVideoFormat?.extension ?? 'mp4'})`}
+                                : `Download Animated Invite (.${preferredVideoFormat?.extension ?? 'mp4'})`}
                             </span>
                           </button>
                         )}
