@@ -14,6 +14,7 @@ import {
   STICKER_LIBRARY,
 } from '../../data/stickers';
 import { SpectrumColorPicker } from '../SpectrumColorPicker';
+import { TouchSlider } from '../TouchSlider';
 
 interface ElementsTabProps {
   elements: PlacedElement[];
@@ -299,96 +300,48 @@ export function ElementsTab({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div>
-                <div className="mb-1 flex items-center justify-between">
-                  <label
-                    htmlFor="el-scale-slider"
-                    className="text-[12px] font-medium text-[var(--iqc-text)]"
-                  >
-                    Size
-                  </label>
-                  <span className="tabular-nums text-[12px] text-[var(--iqc-accent-text)]">
-                    {Math.round(selectedElement.scale * 100)}%
-                  </span>
-                </div>
-                <input
-                  id="el-scale-slider"
-                  type="range"
-                  min={0.4}
-                  max={2.2}
-                  step={0.05}
-                  value={selectedElement.scale}
-                  onChange={(e) =>
-                    onUpdateElement(
-                      selectedElement.uid,
-                      { scale: Number(e.target.value) },
-                      { coalesce: true }
-                    )
-                  }
-                  className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
-                />
-              </div>
+            <div className="space-y-3">
+              <TouchSlider
+                id="el-scale-slider"
+                label="Size"
+                value={selectedElement.scale}
+                min={0.4}
+                max={2.2}
+                step={0.05}
+                buttonStep={0.1}
+                valueLabel={`${Math.round(selectedElement.scale * 100)}%`}
+                onChange={(val, opts) =>
+                  onUpdateElement(selectedElement.uid, { scale: val }, opts)
+                }
+              />
 
-              <div>
-                <div className="mb-1 flex items-center justify-between">
-                  <label
-                    htmlFor="el-rotation-slider"
-                    className="text-[12px] font-medium text-[var(--iqc-text)]"
-                  >
-                    Rotate
-                  </label>
-                  <span className="tabular-nums text-[12px] text-[var(--iqc-accent-text)]">
-                    {selectedElement.rotation}°
-                  </span>
-                </div>
-                <input
-                  id="el-rotation-slider"
-                  type="range"
-                  min={-180}
-                  max={180}
-                  step={1}
-                  value={selectedElement.rotation}
-                  onChange={(e) =>
-                    onUpdateElement(
-                      selectedElement.uid,
-                      { rotation: Number(e.target.value) },
-                      { coalesce: true }
-                    )
-                  }
-                  className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
-                />
-              </div>
+              <TouchSlider
+                id="el-rotation-slider"
+                label="Rotate"
+                value={selectedElement.rotation}
+                min={-180}
+                max={180}
+                step={1}
+                buttonStep={15}
+                valueLabel={`${selectedElement.rotation}°`}
+                onChange={(val, opts) =>
+                  onUpdateElement(selectedElement.uid, { rotation: val }, opts)
+                }
+              />
 
-              <div>
-                <div className="mb-1 flex items-center justify-between">
-                  <label
-                    htmlFor="el-opacity-slider"
-                    className="text-[12px] font-medium text-[var(--iqc-text)]"
-                  >
-                    Opacity
-                  </label>
-                  <span className="tabular-nums text-[12px] text-[var(--iqc-accent-text)]">
-                    {Math.round(selectedElement.opacity * 100)}%
-                  </span>
-                </div>
-                <input
-                  id="el-opacity-slider"
-                  type="range"
-                  min={0.1}
-                  max={1}
-                  step={0.05}
-                  value={selectedElement.opacity}
-                  onChange={(e) =>
-                    onUpdateElement(
-                      selectedElement.uid,
-                      { opacity: Number(e.target.value) },
-                      { coalesce: true }
-                    )
-                  }
-                  className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
-                />
-              </div>
+              <TouchSlider
+                id="el-opacity-slider"
+                label="Opacity"
+                value={selectedElement.opacity}
+                min={0.1}
+                max={1}
+                step={0.05}
+                buttonStep={0.1}
+                valueLabel={`${Math.round(selectedElement.opacity * 100)}%`}
+                onChange={(val, opts) =>
+                  onUpdateElement(selectedElement.uid, { opacity: val }, opts)
+                }
+              />
             </div>
 
             {/* Full-Spectrum Element Color Picker */}

@@ -11,6 +11,7 @@ import type {
 import { MOTION_EFFECT_OPTIONS } from '../../utils/motionEngine';
 import { FontStyleDropdown } from '../FontStyleDropdown';
 import { SpectrumColorPicker } from '../SpectrumColorPicker';
+import { TouchSlider } from '../TouchSlider';
 
 interface TypographyTabProps {
   design: EviteDesign;
@@ -169,197 +170,86 @@ export function TypographyTab({
       {/* Precision Typography Sliders */}
       <div className="space-y-3 border-t border-[var(--iqc-divider)] pt-4">
         {/* Dedicated Headline & Body Font Boldness Sliders (100 - 900, step 50) */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div>
-            <div className="mb-1 flex items-center justify-between gap-2">
-              <label
-                htmlFor="slider-headline-boldness"
-                className="text-[13px] font-medium text-[var(--iqc-text)]"
-              >
-                Headline boldness
-              </label>
-              <span className="tabular-nums text-[12px] font-semibold text-[var(--iqc-accent-text)]">
-                {headlineWeight} {getWeightLabel(headlineWeight)}
-              </span>
-            </div>
-            <input
-              id="slider-headline-boldness"
-              type="range"
-              min={100}
-              max={900}
-              step={50}
-              value={headlineWeight}
-              onChange={(e) =>
-                onUpdateStyle('headlineWeight', Number(e.target.value), {
-                  coalesce: true,
-                })
-              }
-              className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
-            />
-          </div>
+        <TouchSlider
+          id="slider-headline-boldness"
+          label="Headline boldness"
+          value={headlineWeight}
+          min={100}
+          max={900}
+          step={50}
+          valueLabel={`${headlineWeight} ${getWeightLabel(headlineWeight)}`}
+          onChange={(v, opts) => onUpdateStyle('headlineWeight', v, opts)}
+        />
 
-          <div>
-            <div className="mb-1 flex items-center justify-between gap-2">
-              <label
-                htmlFor="slider-body-boldness"
-                className="text-[13px] font-medium text-[var(--iqc-text)]"
-              >
-                Body font boldness
-              </label>
-              <span className="tabular-nums text-[12px] font-semibold text-[var(--iqc-accent-text)]">
-                {bodyWeight} {getWeightLabel(bodyWeight)}
-              </span>
-            </div>
-            <input
-              id="slider-body-boldness"
-              type="range"
-              min={100}
-              max={900}
-              step={50}
-              value={bodyWeight}
-              onChange={(e) =>
-                onUpdateStyle('bodyWeight', Number(e.target.value), {
-                  coalesce: true,
-                })
-              }
-              className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
-            />
-          </div>
-        </div>
+        <TouchSlider
+          id="slider-body-boldness"
+          label="Body font boldness"
+          value={bodyWeight}
+          min={100}
+          max={900}
+          step={50}
+          valueLabel={`${bodyWeight} ${getWeightLabel(bodyWeight)}`}
+          onChange={(v, opts) => onUpdateStyle('bodyWeight', v, opts)}
+        />
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div>
-            <div className="mb-1 flex items-center justify-between">
-              <label
-                htmlFor="slider-title-size"
-                className="text-[13px] font-medium text-[var(--iqc-text)]"
-              >
-                Title size
-              </label>
-              <span className="tabular-nums text-[12px] text-[var(--iqc-accent-text)]">
-                {styleConfig.titleSize}%
-              </span>
-            </div>
-            <input
-              id="slider-title-size"
-              type="range"
-              min={70}
-              max={150}
-              step={2}
-              value={styleConfig.titleSize}
-              onChange={(e) =>
-                onUpdateStyle('titleSize', Number(e.target.value), { coalesce: true })
-              }
-              className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
-            />
-          </div>
+        <TouchSlider
+          id="slider-title-size"
+          label="Title size"
+          value={styleConfig.titleSize}
+          min={70}
+          max={150}
+          step={2}
+          valueLabel={`${styleConfig.titleSize}%`}
+          onChange={(v, opts) => onUpdateStyle('titleSize', v, opts)}
+        />
 
-          <div>
-            <div className="mb-1 flex items-center justify-between">
-              <label
-                htmlFor="slider-body-size"
-                className="text-[13px] font-medium text-[var(--iqc-text)]"
-              >
-                Body size
-              </label>
-              <span className="tabular-nums text-[12px] text-[var(--iqc-accent-text)]">
-                {styleConfig.bodySize}%
-              </span>
-            </div>
-            <input
-              id="slider-body-size"
-              type="range"
-              min={80}
-              max={130}
-              step={2}
-              value={styleConfig.bodySize}
-              onChange={(e) =>
-                onUpdateStyle('bodySize', Number(e.target.value), { coalesce: true })
-              }
-              className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
-            />
-          </div>
+        <TouchSlider
+          id="slider-body-size"
+          label="Body size"
+          value={styleConfig.bodySize}
+          min={80}
+          max={130}
+          step={2}
+          valueLabel={`${styleConfig.bodySize}%`}
+          onChange={(v, opts) => onUpdateStyle('bodySize', v, opts)}
+        />
 
-          <div>
-            <div className="mb-1 flex items-center justify-between">
-              <label
-                htmlFor="slider-letter-spacing"
-                className="text-[13px] font-medium text-[var(--iqc-text)]"
-              >
-                Letter spacing
-              </label>
-              <span className="tabular-nums text-[12px] text-[var(--iqc-accent-text)]">
-                {styleConfig.letterSpacing.toFixed(2)}em
-              </span>
-            </div>
-            <input
-              id="slider-letter-spacing"
-              type="range"
-              min={-0.04}
-              max={0.2}
-              step={0.01}
-              value={styleConfig.letterSpacing}
-              onChange={(e) =>
-                onUpdateStyle('letterSpacing', Number(e.target.value), { coalesce: true })
-              }
-              className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
-            />
-          </div>
+        <TouchSlider
+          id="slider-letter-spacing"
+          label="Letter spacing"
+          value={styleConfig.letterSpacing}
+          min={-0.04}
+          max={0.2}
+          step={0.01}
+          valueLabel={`${styleConfig.letterSpacing.toFixed(2)}em`}
+          onChange={(v, opts) => onUpdateStyle('letterSpacing', v, opts)}
+        />
 
-          <div>
-            <div className="mb-1 flex items-center justify-between">
-              <label
-                htmlFor="slider-line-height"
-                className="text-[13px] font-medium text-[var(--iqc-text)]"
-              >
-                Line height
-              </label>
-              <span className="tabular-nums text-[12px] text-[var(--iqc-accent-text)]">
-                {styleConfig.lineHeight.toFixed(2)}
-              </span>
-            </div>
-            <input
-              id="slider-line-height"
-              type="range"
-              min={1.1}
-              max={2.0}
-              step={0.05}
-              value={styleConfig.lineHeight}
-              onChange={(e) =>
-                onUpdateStyle('lineHeight', Number(e.target.value), { coalesce: true })
-              }
-              className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
-            />
-          </div>
-        </div>
+        <TouchSlider
+          id="slider-line-height"
+          label="Line height"
+          value={styleConfig.lineHeight}
+          min={1.1}
+          max={2.0}
+          step={0.05}
+          valueLabel={styleConfig.lineHeight.toFixed(2)}
+          onChange={(v, opts) => onUpdateStyle('lineHeight', v, opts)}
+        />
 
-        <div>
-          <div className="mb-1 flex items-center justify-between">
-            <label
-              htmlFor="slider-vertical-offset"
-              className="text-[13px] font-medium text-[var(--iqc-text)]"
-            >
-              Vertical text offset
-            </label>
-            <span className="tabular-nums text-[12px] text-[var(--iqc-accent-text)]">
-              {styleConfig.verticalOffset > 0
-                ? `+${styleConfig.verticalOffset}px`
-                : `${styleConfig.verticalOffset}px`}
-            </span>
-          </div>
-          <input
-            id="slider-vertical-offset"
-            type="range"
-            min={-80}
-            max={80}
-            step={2}
-            value={styleConfig.verticalOffset}
-            onChange={(e) =>
-              onUpdateStyle('verticalOffset', Number(e.target.value), { coalesce: true })
-            }
-            className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
-          />
-        </div>
+        <TouchSlider
+          id="slider-vertical-offset"
+          label="Vertical text offset"
+          value={styleConfig.verticalOffset}
+          min={-80}
+          max={80}
+          step={2}
+          valueLabel={
+            styleConfig.verticalOffset > 0
+              ? `+${styleConfig.verticalOffset}px`
+              : `${styleConfig.verticalOffset}px`
+          }
+          onChange={(v, opts) => onUpdateStyle('verticalOffset', v, opts)}
+        />
       </div>
 
       {/* Text Effects Selector (Headline & Accent) */}
@@ -396,31 +286,16 @@ export function TypographyTab({
         </div>
 
         {/* Effect Intensity Slider (0% - 100%) */}
-        <div>
-          <div className="mb-1 flex items-center justify-between">
-            <label
-              htmlFor="slider-effect-intensity"
-              className="text-[13px] font-medium text-[var(--iqc-text)]"
-            >
-              Effect intensity
-            </label>
-            <span className="tabular-nums text-[12px] text-[var(--iqc-accent-text)]">
-              {styleConfig.effectIntensity}%
-            </span>
-          </div>
-          <input
-            id="slider-effect-intensity"
-            type="range"
-            min={0}
-            max={100}
-            step={2}
-            value={styleConfig.effectIntensity}
-            onChange={(e) =>
-              onUpdateStyle('effectIntensity', Number(e.target.value), { coalesce: true })
-            }
-            className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
-          />
-        </div>
+        <TouchSlider
+          id="slider-effect-intensity"
+          label="Effect intensity"
+          value={styleConfig.effectIntensity}
+          min={0}
+          max={100}
+          step={2}
+          valueLabel={`${styleConfig.effectIntensity}%`}
+          onChange={(v, opts) => onUpdateStyle('effectIntensity', v, opts)}
+        />
       </div>
 
       {/* Motion Overlay & Animation (Optional 4-Second Loop) */}
@@ -511,62 +386,28 @@ export function TypographyTab({
               label="Backdrop Color"
             />
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <div className="mb-1 flex items-center justify-between">
-                  <label
-                    htmlFor="slider-backdrop-opacity"
-                    className="text-[13px] font-medium text-[var(--iqc-text)]"
-                  >
-                    Backdrop opacity
-                  </label>
-                  <span className="tabular-nums text-[12px] text-[var(--iqc-accent-text)]">
-                    {styleConfig.backdropOpacity}%
-                  </span>
-                </div>
-                <input
-                  id="slider-backdrop-opacity"
-                  type="range"
-                  min={0}
-                  max={100}
-                  step={2}
-                  value={styleConfig.backdropOpacity}
-                  onChange={(e) =>
-                    onUpdateStyle('backdropOpacity', Number(e.target.value), {
-                      coalesce: true,
-                    })
-                  }
-                  className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
-                />
-              </div>
+            <div className="space-y-3">
+              <TouchSlider
+                id="slider-backdrop-opacity"
+                label="Backdrop opacity"
+                value={styleConfig.backdropOpacity}
+                min={0}
+                max={100}
+                step={2}
+                valueLabel={`${styleConfig.backdropOpacity}%`}
+                onChange={(v, opts) => onUpdateStyle('backdropOpacity', v, opts)}
+              />
 
-              <div>
-                <div className="mb-1 flex items-center justify-between">
-                  <label
-                    htmlFor="slider-backdrop-padding"
-                    className="text-[13px] font-medium text-[var(--iqc-text)]"
-                  >
-                    Inner padding
-                  </label>
-                  <span className="tabular-nums text-[12px] text-[var(--iqc-accent-text)]">
-                    {styleConfig.backdropPadding}px
-                  </span>
-                </div>
-                <input
-                  id="slider-backdrop-padding"
-                  type="range"
-                  min={12}
-                  max={48}
-                  step={2}
-                  value={styleConfig.backdropPadding}
-                  onChange={(e) =>
-                    onUpdateStyle('backdropPadding', Number(e.target.value), {
-                      coalesce: true,
-                    })
-                  }
-                  className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
-                />
-              </div>
+              <TouchSlider
+                id="slider-backdrop-padding"
+                label="Inner padding"
+                value={styleConfig.backdropPadding}
+                min={12}
+                max={48}
+                step={2}
+                valueLabel={`${styleConfig.backdropPadding}px`}
+                onChange={(v, opts) => onUpdateStyle('backdropPadding', v, opts)}
+              />
             </div>
 
             {styleConfig.backdropStyle !== 'radial-vignette' && (

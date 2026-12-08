@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import type { User } from '@supabase/supabase-js';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { TouchSlider } from './TouchSlider';
 import { FONT_STYLE_OPTIONS } from '../data/templates';
 import {
   MAJOR_HOLIDAY_SUBCATEGORIES,
@@ -444,7 +445,7 @@ export function AdminUploaderModal({
       aria-labelledby="admin-uploader-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
     >
-      <div className="relative max-h-[92vh] w-full max-w-[680px] overflow-y-auto rounded-[24px] border border-[var(--iqc-border)] bg-[var(--iqc-surface)] p-5 shadow-[var(--iqc-shadow-panel)] sm:p-6">
+      <div className="relative max-h-[92vh] w-full max-w-[680px] overflow-y-auto rounded-[24px] border border-[var(--iqc-border)] bg-[var(--iqc-surface)] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-[var(--iqc-shadow-panel)] sm:p-6">
         {/* Header */}
         <div className="mb-5 flex items-start justify-between gap-3 border-b border-[var(--iqc-divider)] pb-4">
           <div className="flex items-center gap-2.5">
@@ -980,29 +981,17 @@ export function AdminUploaderModal({
                       </div>
                     </div>
 
-                    <div>
-                      <div className="mb-1 flex items-center justify-between">
-                        <label
-                          htmlFor="admin-frame-mask-scale"
-                          className="text-[12px] font-medium text-[var(--iqc-text-muted)]"
-                        >
-                          Inner Photo Mask Scale
-                        </label>
-                        <span className="tabular-nums text-[12px] font-semibold text-[var(--iqc-accent-text)]">
-                          {frameMaskScale}%
-                        </span>
-                      </div>
-                      <input
-                        id="admin-frame-mask-scale"
-                        type="range"
-                        min={50}
-                        max={100}
-                        step={1}
-                        value={frameMaskScale}
-                        onChange={(e) => setFrameMaskScale(Number(e.target.value))}
-                        className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
-                      />
-                    </div>
+                    <TouchSlider
+                      id="admin-frame-mask-scale"
+                      label="Inner Photo Mask Scale"
+                      value={frameMaskScale}
+                      min={50}
+                      max={100}
+                      step={1}
+                      buttonStep={2}
+                      valueLabel={`${frameMaskScale}%`}
+                      onChange={(val) => setFrameMaskScale(val)}
+                    />
                   </div>
                 )}
               </div>
@@ -1489,51 +1478,39 @@ export function AdminUploaderModal({
                     </div>
 
                     <div className="w-full flex-1 space-y-2.5">
-                      <div>
-                        <div className="mb-1 flex items-center justify-between text-[12px]">
-                          <span className="text-[var(--iqc-text-muted)]">Frame width</span>
-                          <span className="tabular-nums text-[var(--iqc-accent-text)]">
-                            {framePosition.width}%
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min={20}
-                          max={90}
-                          step={1}
-                          value={framePosition.width}
-                          onChange={(e) =>
-                            setFramePosition((prev) => ({
-                              ...prev,
-                              width: Number(e.target.value),
-                            }))
-                          }
-                          className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
-                        />
-                      </div>
+                      <TouchSlider
+                        id="admin-frame-width"
+                        label="Frame width"
+                        value={framePosition.width}
+                        min={20}
+                        max={90}
+                        step={1}
+                        buttonStep={2}
+                        valueLabel={`${framePosition.width}%`}
+                        onChange={(val) =>
+                          setFramePosition((prev) => ({
+                            ...prev,
+                            width: val,
+                          }))
+                        }
+                      />
 
-                      <div>
-                        <div className="mb-1 flex items-center justify-between text-[12px]">
-                          <span className="text-[var(--iqc-text-muted)]">Frame height</span>
-                          <span className="tabular-nums text-[var(--iqc-accent-text)]">
-                            {framePosition.height}%
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min={20}
-                          max={90}
-                          step={1}
-                          value={framePosition.height}
-                          onChange={(e) =>
-                            setFramePosition((prev) => ({
-                              ...prev,
-                              height: Number(e.target.value),
-                            }))
-                          }
-                          className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
-                        />
-                      </div>
+                      <TouchSlider
+                        id="admin-frame-height"
+                        label="Frame height"
+                        value={framePosition.height}
+                        min={20}
+                        max={90}
+                        step={1}
+                        buttonStep={2}
+                        valueLabel={`${framePosition.height}%`}
+                        onChange={(val) =>
+                          setFramePosition((prev) => ({
+                            ...prev,
+                            height: val,
+                          }))
+                        }
+                      />
 
                       <p className="text-[11px] leading-relaxed text-[var(--iqc-text-muted)]">
                         Drag the frame directly inside the preview card to position where the buyer&apos;s photo opening will sit.

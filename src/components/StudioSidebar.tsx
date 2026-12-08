@@ -179,7 +179,7 @@ export function StudioSidebar({
         role="tabpanel"
         id={`panel-${activeTab}`}
         aria-labelledby={`tab-${activeTab}`}
-        className="p-4 sm:p-5"
+        className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-5"
       >
         <div className="mb-4">
           <h1 className="font-iqc-display text-[22px] font-semibold leading-tight tracking-[-0.015em] text-[var(--iqc-text)]">

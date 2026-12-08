@@ -1270,7 +1270,7 @@ export default function App() {
       </header>
 
       {/* Main 5-Tab Studio Workspace */}
-      <main className="mx-auto max-w-[1380px] px-4 py-4 sm:px-6 lg:px-8 lg:py-5">
+      <main className="mx-auto max-w-[1380px] px-4 py-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:py-5">
         <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12 lg:gap-6">
           {/* Left Column: 5-Tab Studio Sidebar */}
           <div className="lg:col-span-6">

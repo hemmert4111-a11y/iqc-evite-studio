@@ -43,6 +43,7 @@ import {
   isSvgFrameFile,
   processCustomFrameImage,
 } from '../../utils/frameTransparency';
+import { TouchSlider } from '../TouchSlider';
 import { AiBackgroundGenerator } from '../AiBackgroundGenerator';
 
 type CategoryFilterValue = 'featured' | StudioMainCategory;
@@ -918,28 +919,16 @@ export function TemplatesTab({
         </div>
 
         <div>
-          <div className="mb-1.5 flex items-center justify-between">
-            <label
-              htmlFor="bg-dimmer-slider"
-              className="text-[14px] font-medium text-[var(--iqc-text)]"
-            >
-              Background dimmer / overlay
-            </label>
-            <span className="tabular-nums text-[13px] font-medium text-[var(--iqc-accent-text)]">
-              {design.styleConfig.bgDimmer}%
-            </span>
-          </div>
-          <input
+          <TouchSlider
             id="bg-dimmer-slider"
-            type="range"
+            label="Background dimmer / overlay"
+            value={design.styleConfig.bgDimmer}
             min={0}
             max={50}
             step={1}
-            value={design.styleConfig.bgDimmer}
-            onChange={(e) =>
-              onUpdateStyle('bgDimmer', Number(e.target.value), { coalesce: true })
-            }
-            className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
+            buttonStep={5}
+            valueLabel={`${design.styleConfig.bgDimmer}%`}
+            onChange={(v, opts) => onUpdateStyle('bgDimmer', v, opts)}
           />
           <p className="mt-1 text-[12px] text-[var(--iqc-text-muted)]">
             Softly darkens busy photos or videos so light invitation typography stands out.
@@ -947,7 +936,7 @@ export function TemplatesTab({
         </div>
 
         {/* Background Zoom & Pan Controls */}
-        <div className="space-y-2.5 border-t border-[var(--iqc-divider)] pt-3.5">
+        <div className="space-y-3 border-t border-[var(--iqc-divider)] pt-3.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[14px] font-medium text-[var(--iqc-text)]">
               Background zoom &amp; pan
@@ -962,7 +951,7 @@ export function TemplatesTab({
                   onUpdateStyle('bgPanX', 0);
                   onUpdateStyle('bgPanY', 0);
                 }}
-                className="inline-flex min-h-[32px] items-center gap-1 rounded-[8px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)] px-2.5 text-[12px] font-medium text-[var(--iqc-text-muted)] transition-colors hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)]"
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-[8px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)] px-2.5 text-[12px] font-medium text-[var(--iqc-text-muted)] transition-colors hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)] active:scale-95"
               >
                 <RotateCcw className="h-3 w-3" />
                 Reset
@@ -970,89 +959,49 @@ export function TemplatesTab({
             )}
           </div>
 
-          <div>
-            <div className="mb-1 flex items-center justify-between">
-              <label
-                htmlFor="bg-zoom-slider"
-                className="text-[13px] font-medium text-[var(--iqc-text-muted)]"
-              >
-                Zoom
-              </label>
-              <span className="tabular-nums text-[12px] font-medium text-[var(--iqc-accent-text)]">
-                {design.styleConfig.bgZoom}%
-              </span>
-            </div>
-            <input
-              id="bg-zoom-slider"
-              type="range"
-              min={100}
-              max={200}
-              step={2}
-              value={design.styleConfig.bgZoom}
-              onChange={(e) =>
-                onUpdateStyle('bgZoom', Number(e.target.value), { coalesce: true })
-              }
-              className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
-            />
-          </div>
+          <TouchSlider
+            id="bg-zoom-slider"
+            label="Zoom"
+            value={design.styleConfig.bgZoom}
+            min={100}
+            max={200}
+            step={2}
+            buttonStep={10}
+            valueLabel={`${design.styleConfig.bgZoom}%`}
+            onChange={(v, opts) => onUpdateStyle('bgZoom', v, opts)}
+          />
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <div className="mb-1 flex items-center justify-between">
-                <label
-                  htmlFor="bg-pan-x-slider"
-                  className="text-[13px] font-medium text-[var(--iqc-text-muted)]"
-                >
-                  Pan X
-                </label>
-                <span className="tabular-nums text-[12px] font-medium text-[var(--iqc-accent-text)]">
-                  {design.styleConfig.bgPanX > 0
-                    ? `+${design.styleConfig.bgPanX}%`
-                    : `${design.styleConfig.bgPanX}%`}
-                </span>
-              </div>
-              <input
-                id="bg-pan-x-slider"
-                type="range"
-                min={-50}
-                max={50}
-                step={1}
-                value={design.styleConfig.bgPanX}
-                onChange={(e) =>
-                  onUpdateStyle('bgPanX', Number(e.target.value), { coalesce: true })
-                }
-                className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
-              />
-            </div>
+          <TouchSlider
+            id="bg-pan-x-slider"
+            label="Pan X"
+            value={design.styleConfig.bgPanX}
+            min={-50}
+            max={50}
+            step={1}
+            buttonStep={5}
+            valueLabel={
+              design.styleConfig.bgPanX > 0
+                ? `+${design.styleConfig.bgPanX}%`
+                : `${design.styleConfig.bgPanX}%`
+            }
+            onChange={(v, opts) => onUpdateStyle('bgPanX', v, opts)}
+          />
 
-            <div>
-              <div className="mb-1 flex items-center justify-between">
-                <label
-                  htmlFor="bg-pan-y-slider"
-                  className="text-[13px] font-medium text-[var(--iqc-text-muted)]"
-                >
-                  Pan Y
-                </label>
-                <span className="tabular-nums text-[12px] font-medium text-[var(--iqc-accent-text)]">
-                  {design.styleConfig.bgPanY > 0
-                    ? `+${design.styleConfig.bgPanY}%`
-                    : `${design.styleConfig.bgPanY}%`}
-                </span>
-              </div>
-              <input
-                id="bg-pan-y-slider"
-                type="range"
-                min={-50}
-                max={50}
-                step={1}
-                value={design.styleConfig.bgPanY}
-                onChange={(e) =>
-                  onUpdateStyle('bgPanY', Number(e.target.value), { coalesce: true })
-                }
-                className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
-              />
-            </div>
-          </div>
+          <TouchSlider
+            id="bg-pan-y-slider"
+            label="Pan Y"
+            value={design.styleConfig.bgPanY}
+            min={-50}
+            max={50}
+            step={1}
+            buttonStep={5}
+            valueLabel={
+              design.styleConfig.bgPanY > 0
+                ? `+${design.styleConfig.bgPanY}%`
+                : `${design.styleConfig.bgPanY}%`
+            }
+            onChange={(v, opts) => onUpdateStyle('bgPanY', v, opts)}
+          />
         </div>
       </div>
     </div>

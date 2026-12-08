@@ -2,8 +2,6 @@ import { useRef, useState } from 'react';
 import {
   Frame,
   ImagePlus,
-  Minus,
-  Plus,
   RefreshCw,
   RotateCcw,
   Trash2,
@@ -32,6 +30,7 @@ import {
   processCustomFrameImage,
 } from '../../utils/frameTransparency';
 import { SpectrumColorPicker } from '../SpectrumColorPicker';
+import { TouchSlider } from '../TouchSlider';
 
 interface ColorFrameTabProps {
   design: EviteDesign;
@@ -497,46 +496,34 @@ export function ColorFrameTab({
           </div>
 
           {/* Inner Photo Mask Scale Slider (50% - 100%, default 82%) */}
-          <div>
-            <div className="mb-1 flex items-center justify-between">
-              <label
-                htmlFor="custom-frame-mask-scale"
-                className="text-[11px] font-medium text-[var(--iqc-text-muted)]"
-              >
-                Inner Photo Mask Scale
-              </label>
-              <span className="tabular-nums text-[11px] font-semibold text-[var(--iqc-accent-text)]">
-                {activeFrame?.presetId === 'custom'
-                  ? activeFrame.photoMaskScale ?? customMaskScale
-                  : customMaskScale}
-                %
-              </span>
-            </div>
-            <input
-              id="custom-frame-mask-scale"
-              type="range"
-              min={50}
-              max={100}
-              step={1}
-              value={
-                activeFrame?.presetId === 'custom'
-                  ? activeFrame.photoMaskScale ?? customMaskScale
-                  : customMaskScale
+          <TouchSlider
+            id="custom-frame-mask-scale"
+            label="Inner Photo Mask Scale"
+            value={
+              activeFrame?.presetId === 'custom'
+                ? activeFrame.photoMaskScale ?? customMaskScale
+                : customMaskScale
+            }
+            min={50}
+            max={100}
+            step={1}
+            buttonStep={2}
+            valueLabel={`${
+              activeFrame?.presetId === 'custom'
+                ? activeFrame.photoMaskScale ?? customMaskScale
+                : customMaskScale
+            }%`}
+            onChange={(nextScale, opts) => {
+              setCustomMaskScale(nextScale);
+              if (activeFrame?.presetId === 'custom') {
+                onUpdatePhotoFrame(
+                  activeFrame.uid,
+                  { photoMaskScale: nextScale },
+                  opts
+                );
               }
-              onChange={(e) => {
-                const nextScale = Number(e.target.value);
-                setCustomMaskScale(nextScale);
-                if (activeFrame?.presetId === 'custom') {
-                  onUpdatePhotoFrame(
-                    activeFrame.uid,
-                    { photoMaskScale: nextScale },
-                    { coalesce: true }
-                  );
-                }
-              }}
-              className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
-            />
-          </div>
+            }}
+          />
 
           {/* My Custom Frames Saved Library Row */}
           {savedCustomFrames.length > 0 && (
@@ -691,18 +678,20 @@ export function ColorFrameTab({
             </div>
 
             {/* Photo Zoom (-/+ & slider) + Center / Reset Crop + Pan X/Y */}
-            <div className="space-y-2.5">
-              <div>
-                <div className="mb-1.5 flex items-center justify-between gap-2">
-                  <label
-                    htmlFor="frame-photo-zoom"
-                    className="text-[12px] font-medium text-[var(--iqc-text)]"
-                  >
-                    Photo Zoom{' '}
-                    <span className="ml-1 tabular-nums font-semibold text-[var(--iqc-accent-text)]">
-                      {activeFrame.photoZoom.toFixed(2)}x
-                    </span>
-                  </label>
+            <div className="space-y-3">
+              <TouchSlider
+                id="frame-photo-zoom"
+                label="Photo Zoom"
+                value={activeFrame.photoZoom}
+                min={0.25}
+                max={3}
+                step={0.05}
+                buttonStep={0.15}
+                valueLabel={`${activeFrame.photoZoom.toFixed(2)}x`}
+                onChange={(nextZoom, opts) =>
+                  onUpdatePhotoFrame(activeFrame.uid, { photoZoom: nextZoom }, opts)
+                }
+                headerRight={
                   <button
                     type="button"
                     onClick={() =>
@@ -712,223 +701,88 @@ export function ColorFrameTab({
                         photoPanY: 0,
                       })
                     }
-                    className="inline-flex min-h-[30px] items-center gap-1 rounded-[8px] border border-[var(--iqc-border)] bg-[var(--iqc-surface)] px-2 text-[11px] font-semibold text-[var(--iqc-text-muted)] transition-colors hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-accent-text)]"
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-[8px] border border-[var(--iqc-border)] bg-[var(--iqc-surface)] px-2.5 text-[11px] font-semibold text-[var(--iqc-text-muted)] transition-colors hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-accent-text)] active:scale-95"
                   >
                     <RotateCcw className="h-3 w-3" />
                     Center / Reset Crop
                   </button>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    aria-label="Zoom photo out"
-                    disabled={activeFrame.photoZoom <= 0.25}
-                    onClick={() => {
-                      const nextZoom = Math.max(
-                        0.25,
-                        Math.round((activeFrame.photoZoom - 0.25) * 20) / 20
-                      );
-                      onUpdatePhotoFrame(activeFrame.uid, {
-                        photoZoom: nextZoom,
-                      });
-                    }}
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] text-[var(--iqc-text)] transition-colors hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-accent-text)] disabled:opacity-45"
-                  >
-                    <Minus className="h-3.5 w-3.5" />
-                  </button>
-                  <input
-                    id="frame-photo-zoom"
-                    type="range"
-                    min={0.25}
-                    max={3}
-                    step={0.05}
-                    value={activeFrame.photoZoom}
-                    onChange={(e) => {
-                      const nextZoom = Number(e.target.value);
-                      onUpdatePhotoFrame(
-                        activeFrame.uid,
-                        { photoZoom: nextZoom },
-                        { coalesce: true }
-                      );
-                    }}
-                    className="h-2 min-w-0 flex-1 cursor-pointer accent-[var(--iqc-accent)]"
-                  />
-                  <button
-                    type="button"
-                    aria-label="Zoom photo in"
-                    disabled={activeFrame.photoZoom >= 3}
-                    onClick={() => {
-                      const nextZoom = Math.min(
-                        3,
-                        Math.round((activeFrame.photoZoom + 0.25) * 20) / 20
-                      );
-                      onUpdatePhotoFrame(activeFrame.uid, { photoZoom: nextZoom });
-                    }}
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] text-[var(--iqc-text)] transition-colors hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-accent-text)] disabled:opacity-45"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
+                }
+              />
 
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <div className="mb-1 flex items-center justify-between">
-                    <label
-                      htmlFor="frame-photo-pan-x"
-                      className="text-[12px] font-medium text-[var(--iqc-text)]"
-                    >
-                      Photo Pan X
-                    </label>
-                    <span className="tabular-nums text-[11px] text-[var(--iqc-accent-text)]">
-                      {activeFrame.photoPanX}%
-                    </span>
-                  </div>
-                  <input
-                    id="frame-photo-pan-x"
-                    type="range"
-                    min={-50}
-                    max={50}
-                    step={1}
-                    value={activeFrame.photoPanX}
-                    onChange={(e) =>
-                      onUpdatePhotoFrame(
-                        activeFrame.uid,
-                        { photoPanX: Number(e.target.value) },
-                        { coalesce: true }
-                      )
-                    }
-                    className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
-                  />
-                </div>
+              <TouchSlider
+                id="frame-photo-pan-x"
+                label="Photo Pan X"
+                value={activeFrame.photoPanX}
+                min={-50}
+                max={50}
+                step={1}
+                buttonStep={5}
+                valueLabel={`${activeFrame.photoPanX}%`}
+                onChange={(val, opts) =>
+                  onUpdatePhotoFrame(activeFrame.uid, { photoPanX: val }, opts)
+                }
+              />
 
-                <div>
-                  <div className="mb-1 flex items-center justify-between">
-                    <label
-                      htmlFor="frame-photo-pan-y"
-                      className="text-[12px] font-medium text-[var(--iqc-text)]"
-                    >
-                      Photo Pan Y
-                    </label>
-                    <span className="tabular-nums text-[11px] text-[var(--iqc-accent-text)]">
-                      {activeFrame.photoPanY}%
-                    </span>
-                  </div>
-                  <input
-                    id="frame-photo-pan-y"
-                    type="range"
-                    min={-50}
-                    max={50}
-                    step={1}
-                    value={activeFrame.photoPanY}
-                    onChange={(e) =>
-                      onUpdatePhotoFrame(
-                        activeFrame.uid,
-                        { photoPanY: Number(e.target.value) },
-                        { coalesce: true }
-                      )
-                    }
-                    className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
-                  />
-                </div>
-              </div>
+              <TouchSlider
+                id="frame-photo-pan-y"
+                label="Photo Pan Y"
+                value={activeFrame.photoPanY}
+                min={-50}
+                max={50}
+                step={1}
+                buttonStep={5}
+                valueLabel={`${activeFrame.photoPanY}%`}
+                onChange={(val, opts) =>
+                  onUpdatePhotoFrame(activeFrame.uid, { photoPanY: val }, opts)
+                }
+              />
             </div>
 
             {/* Frame Scale & Canvas Position */}
-            <div className="space-y-2 border-t border-[var(--iqc-divider)] pt-2.5">
-              <div>
-                <div className="mb-1 flex items-center justify-between">
-                  <label
-                    htmlFor="frame-scale-slider"
-                    className="text-[12px] font-medium text-[var(--iqc-text)]"
-                  >
-                    Frame Scale
-                  </label>
-                  <span className="tabular-nums text-[12px] font-semibold text-[var(--iqc-accent-text)]">
-                    {Math.round(activeFrame.scale * 100)}%
-                  </span>
-                </div>
-                <input
-                  id="frame-scale-slider"
-                  type="range"
-                  min={0.4}
-                  max={2.2}
-                  step={0.05}
-                  value={activeFrame.scale}
-                  onChange={(e) =>
-                    onUpdatePhotoFrame(
-                      activeFrame.uid,
-                      { scale: Number(e.target.value) },
-                      { coalesce: true }
-                    )
-                  }
-                  className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
-                />
-              </div>
+            <div className="space-y-3 border-t border-[var(--iqc-divider)] pt-3">
+              <TouchSlider
+                id="frame-scale-slider"
+                label="Frame Scale"
+                value={activeFrame.scale}
+                min={0.4}
+                max={2.2}
+                step={0.05}
+                buttonStep={0.1}
+                valueLabel={`${Math.round(activeFrame.scale * 100)}%`}
+                onChange={(val, opts) =>
+                  onUpdatePhotoFrame(activeFrame.uid, { scale: val }, opts)
+                }
+              />
 
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <div className="mb-1 flex items-center justify-between">
-                    <label
-                      htmlFor="frame-pos-x"
-                      className="text-[12px] font-medium text-[var(--iqc-text)]"
-                    >
-                      Position X
-                    </label>
-                    <span className="tabular-nums text-[11px] text-[var(--iqc-accent-text)]">
-                      {Math.round(activeFrame.x)}%
-                    </span>
-                  </div>
-                  <input
-                    id="frame-pos-x"
-                    type="range"
-                    min={10}
-                    max={90}
-                    step={1}
-                    value={activeFrame.x}
-                    onChange={(e) =>
-                      onUpdatePhotoFrame(
-                        activeFrame.uid,
-                        { x: Number(e.target.value) },
-                        { coalesce: true }
-                      )
-                    }
-                    className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
-                  />
-                </div>
+              <TouchSlider
+                id="frame-pos-x"
+                label="Position X"
+                value={activeFrame.x}
+                min={10}
+                max={90}
+                step={1}
+                buttonStep={2}
+                valueLabel={`${Math.round(activeFrame.x)}%`}
+                onChange={(val, opts) =>
+                  onUpdatePhotoFrame(activeFrame.uid, { x: val }, opts)
+                }
+              />
 
-                <div>
-                  <div className="mb-1 flex items-center justify-between">
-                    <label
-                      htmlFor="frame-pos-y"
-                      className="text-[12px] font-medium text-[var(--iqc-text)]"
-                    >
-                      Position Y
-                    </label>
-                    <span className="tabular-nums text-[11px] text-[var(--iqc-accent-text)]">
-                      {Math.round(activeFrame.y)}%
-                    </span>
-                  </div>
-                  <input
-                    id="frame-pos-y"
-                    type="range"
-                    min={10}
-                    max={90}
-                    step={1}
-                    value={activeFrame.y}
-                    onChange={(e) =>
-                      onUpdatePhotoFrame(
-                        activeFrame.uid,
-                        { y: Number(e.target.value) },
-                        { coalesce: true }
-                      )
-                    }
-                    className="h-2 w-full cursor-pointer accent-[var(--iqc-accent)]"
-                  />
-                </div>
-              </div>
+              <TouchSlider
+                id="frame-pos-y"
+                label="Position Y"
+                value={activeFrame.y}
+                min={10}
+                max={90}
+                step={1}
+                buttonStep={2}
+                valueLabel={`${Math.round(activeFrame.y)}%`}
+                onChange={(val, opts) =>
+                  onUpdatePhotoFrame(activeFrame.uid, { y: val }, opts)
+                }
+              />
               <p className="text-[11px] text-[var(--iqc-text-muted)]">
-                Tip: Drag any frame directly on the canvas to position it, or click an empty frame to upload a photo.
+                Tip: Drag any frame directly on the canvas to position it, or pinch with two fingers inside a photo frame to zoom.
               </p>
             </div>
           </div>

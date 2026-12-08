@@ -255,6 +255,15 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
       activeZoom: number;
     } | null>(null);
 
+    const activePhotoPointersRef = useRef<Map<number, { x: number; y: number }>>(
+      new Map()
+    );
+    const pinchStartRef = useRef<{
+      uid: string;
+      initialDistance: number;
+      initialZoom: number;
+    } | null>(null);
+
     const [frameInteractionMode, setFrameInteractionMode] = useState<
       'pan-photo' | 'move-frame'
     >('pan-photo');
@@ -426,7 +435,41 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
       e: React.PointerEvent<HTMLDivElement>,
       frame: PlacedPhotoFrame
     ) => {
-      if (!frame.photoUrl || frameInteractionMode !== 'pan-photo') return;
+      if (!frame.photoUrl) return;
+      const pointers = activePhotoPointersRef.current;
+
+      // Allow single-finger pan in 'pan-photo' mode, and always allow two-finger pinch-to-zoom
+      if (frameInteractionMode !== 'pan-photo' && pointers.size === 0 && e.pointerType === 'mouse') {
+        return;
+      }
+
+      if (frameInteractionMode === 'pan-photo' || e.pointerType !== 'mouse') {
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+
+      // Two-finger pinch-to-zoom starts as soon as 2 active pointers are down inside the frame
+      if (pointers.size >= 2) {
+        e.stopPropagation();
+        onSelectPhotoFrame?.(frame.uid);
+        photoPanDragRef.current = null;
+        setIsPanningPhoto(false);
+
+        const pts = Array.from(pointers.values());
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        pinchStartRef.current = {
+          uid: frame.uid,
+          initialDistance: Math.max(12, dist),
+          initialZoom: frame.photoZoom,
+        };
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore synthetic pointer errors
+        }
+        return;
+      }
+
+      if (frameInteractionMode !== 'pan-photo') return;
       e.stopPropagation();
       onSelectPhotoFrame?.(frame.uid);
 
@@ -443,10 +486,37 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
         activeZoom,
       };
       setIsPanningPhoto(true);
-      e.currentTarget.setPointerCapture(e.pointerId);
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore
+      }
     };
 
     const handlePhotoPanPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+      const pointers = activePhotoPointersRef.current;
+      if (pointers.has(e.pointerId)) {
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+
+      // Two-finger pinch-to-zoom (0.25x - 3.00x)
+      if (pointers.size >= 2 && pinchStartRef.current) {
+        e.stopPropagation();
+        const pts = Array.from(pointers.values());
+        const currentDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        const ratio = currentDist / Math.max(12, pinchStartRef.current.initialDistance);
+        const nextZoom = Math.max(
+          0.25,
+          Math.min(3, Math.round(pinchStartRef.current.initialZoom * ratio * 20) / 20)
+        );
+        onUpdatePhotoFrame?.(
+          pinchStartRef.current.uid,
+          { photoZoom: nextZoom },
+          { coalesce: true }
+        );
+        return;
+      }
+
       const drag = photoPanDragRef.current;
       if (!drag) return;
       e.stopPropagation();
@@ -466,12 +536,25 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
     };
 
     const handlePhotoPanPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-      if (photoPanDragRef.current) {
+      const pointers = activePhotoPointersRef.current;
+      const hadPointer = pointers.delete(e.pointerId);
+
+      if (pointers.size < 2) {
+        pinchStartRef.current = null;
+      }
+
+      if (photoPanDragRef.current || hadPointer) {
         e.stopPropagation();
-        photoPanDragRef.current = null;
-        setIsPanningPhoto(false);
-        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-          e.currentTarget.releasePointerCapture(e.pointerId);
+        if (pointers.size === 0) {
+          photoPanDragRef.current = null;
+          setIsPanningPhoto(false);
+        }
+        if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+          try {
+            e.currentTarget.releasePointerCapture(e.pointerId);
+          } catch {
+            // Ignore
+          }
         }
       }
     };
@@ -759,7 +842,15 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
       return undefined;
     };
 
+    const activeSelectedPhotoFrame =
+      !isExporting && !hideBackgroundForOverlayCapture
+        ? (styleConfig.photoFrames ?? []).find(
+            (f) => f.uid === selectedFrameUid && Boolean(f.photoUrl)
+          ) ?? null
+        : null;
+
     return (
+      <div className="flex w-full flex-col items-center">
       <div
         ref={ref}
         data-evite-canvas="true"
@@ -919,13 +1010,14 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                     className="absolute inset-0 flex items-center justify-center bg-transparent"
                     style={silhouetteMaskStyle}
                   >
-                    {/* Clipped Inner Photo Window (supports direct grab-to-pan & mouse-wheel zoom) */}
+                    {/* Clipped Inner Photo Window (supports direct grab-to-pan, two-finger pinch-to-zoom & mouse-wheel zoom) */}
                     <div
                       onPointerDown={(e) => handlePhotoPanPointerDown(e, frame)}
                       onPointerMove={handlePhotoPanPointerMove}
                       onPointerUp={handlePhotoPanPointerUp}
+                      onPointerCancel={handlePhotoPanPointerUp}
                       onWheel={(e) => handlePhotoWheelZoom(e, frame)}
-                      className={`overflow-hidden bg-transparent ${
+                      className={`touch-none select-none overflow-hidden bg-transparent ${
                         frame.photoUrl && frameInteractionMode === 'pan-photo'
                           ? isPanningPhoto
                             ? 'cursor-grabbing'
@@ -1596,105 +1688,97 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
             </div>
           </div>
         )}
-        {/* Floating Quick-Toolbar for Selected Framed Photo (Pan Photo vs Move Frame, Zoom -/+, Reset Crop) */}
-        {!isExporting &&
-          !hideBackgroundForOverlayCapture &&
-          (() => {
-            const activeSelectedFrame = (styleConfig.photoFrames ?? []).find(
-              (f) => f.uid === selectedFrameUid && Boolean(f.photoUrl)
-            );
-            if (!activeSelectedFrame) return null;
-            return (
-              <div
-                onClick={(e) => e.stopPropagation()}
-                onPointerDown={(e) => e.stopPropagation()}
-                className="absolute inset-x-2.5 top-2.5 z-30 flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-[#E5C567]/45 bg-[#0F1C2E]/90 px-2 py-1.5 text-[11px] text-[#FBF4E8] shadow-lg backdrop-blur-md"
+        {/* Desktop Floating Quick-Toolbar for Selected Framed Photo (hidden on <768px where docked mobile bar renders below card) */}
+        {activeSelectedPhotoFrame && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+            className="absolute inset-x-2.5 top-2.5 z-30 hidden flex-wrap items-center justify-between gap-1.5 rounded-xl border border-[#E5C567]/45 bg-[#0F1C2E]/90 px-2 py-1.5 text-[11px] text-[#FBF4E8] shadow-lg backdrop-blur-md md:flex"
+          >
+            {/* Pan Photo vs Move Frame Toggle Pill */}
+            <div
+              role="radiogroup"
+              aria-label="Framed photo drag mode"
+              className="inline-flex rounded-lg border border-white/15 bg-black/30 p-0.5"
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={frameInteractionMode === 'pan-photo'}
+                onClick={() => setFrameInteractionMode('pan-photo')}
+                className={`inline-flex min-h-[30px] items-center gap-1 rounded-md px-2 font-semibold transition-colors ${
+                  frameInteractionMode === 'pan-photo'
+                    ? 'bg-[#C8A23A] text-[#0F1C2E]'
+                    : 'text-[#FBF4E8]/80 hover:text-white'
+                }`}
               >
-                {/* Pan Photo vs Move Frame Toggle Pill */}
-                <div
-                  role="radiogroup"
-                  aria-label="Framed photo drag mode"
-                  className="inline-flex rounded-lg border border-white/15 bg-black/30 p-0.5"
-                >
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={frameInteractionMode === 'pan-photo'}
-                    onClick={() => setFrameInteractionMode('pan-photo')}
-                    className={`inline-flex min-h-[30px] items-center gap-1 rounded-md px-2 font-semibold transition-colors ${
-                      frameInteractionMode === 'pan-photo'
-                        ? 'bg-[#C8A23A] text-[#0F1C2E]'
-                        : 'text-[#FBF4E8]/80 hover:text-white'
-                    }`}
-                  >
-                    <Hand className="h-3 w-3" />
-                    Pan Photo
-                  </button>
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={frameInteractionMode === 'move-frame'}
-                    onClick={() => setFrameInteractionMode('move-frame')}
-                    className={`inline-flex min-h-[30px] items-center gap-1 rounded-md px-2 font-semibold transition-colors ${
-                      frameInteractionMode === 'move-frame'
-                        ? 'bg-[#C8A23A] text-[#0F1C2E]'
-                        : 'text-[#FBF4E8]/80 hover:text-white'
-                    }`}
-                  >
-                    <Move className="h-3 w-3" />
-                    Move Frame
-                  </button>
-                </div>
+                <Hand className="h-3 w-3" />
+                Pan Photo
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={frameInteractionMode === 'move-frame'}
+                onClick={() => setFrameInteractionMode('move-frame')}
+                className={`inline-flex min-h-[30px] items-center gap-1 rounded-md px-2 font-semibold transition-colors ${
+                  frameInteractionMode === 'move-frame'
+                    ? 'bg-[#C8A23A] text-[#0F1C2E]'
+                    : 'text-[#FBF4E8]/80 hover:text-white'
+                }`}
+              >
+                <Move className="h-3 w-3" />
+                Move Frame
+              </button>
+            </div>
 
-                {/* Zoom - / + and Reset Crop */}
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    aria-label="Zoom photo out"
-                    onClick={(e) => handleStepPhotoZoom(e, activeSelectedFrame, -0.25)}
-                    disabled={activeSelectedFrame.photoZoom <= 0.25}
-                    className="flex h-7 w-7 items-center justify-center rounded-md bg-white/10 text-white transition-colors hover:bg-[#C8A23A] hover:text-[#0F1C2E] disabled:opacity-40"
-                  >
-                    <Minus className="h-3.5 w-3.5" />
-                  </button>
-                  <span className="min-w-[38px] text-center font-semibold tabular-nums text-[#E5C567]">
-                    {activeSelectedFrame.photoZoom.toFixed(2)}x
-                  </span>
-                  <button
-                    type="button"
-                    aria-label="Zoom photo in"
-                    onClick={(e) => handleStepPhotoZoom(e, activeSelectedFrame, 0.25)}
-                    disabled={activeSelectedFrame.photoZoom >= 3}
-                    className="flex h-7 w-7 items-center justify-center rounded-md bg-white/10 text-white transition-colors hover:bg-[#C8A23A] hover:text-[#0F1C2E] disabled:opacity-40"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Center and reset photo crop"
-                    title="Center / Reset Crop"
-                    onClick={(e) => handleResetPhotoCrop(e, activeSelectedFrame)}
-                    className="ml-0.5 inline-flex h-7 items-center gap-1 rounded-md border border-white/15 bg-white/10 px-2 font-semibold text-white transition-colors hover:border-[#E5C567] hover:text-[#E5C567]"
-                  >
-                    <RotateCcw className="h-3 w-3" />
-                    Reset
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Close frame controls"
-                    title="Close controls"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onSelectPhotoFrame?.(null);
-                    }}
-                    className="ml-0.5 flex h-7 w-7 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/85 transition-colors hover:border-[#E5C567] hover:bg-white/20 hover:text-white"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            );
-          })()}
+            {/* Zoom - / + and Reset Crop */}
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                aria-label="Zoom photo out"
+                onClick={(e) => handleStepPhotoZoom(e, activeSelectedPhotoFrame, -0.25)}
+                disabled={activeSelectedPhotoFrame.photoZoom <= 0.25}
+                className="flex h-7 w-7 items-center justify-center rounded-md bg-white/10 text-white transition-colors hover:bg-[#C8A23A] hover:text-[#0F1C2E] disabled:opacity-40"
+              >
+                <Minus className="h-3.5 w-3.5" />
+              </button>
+              <span className="min-w-[38px] text-center font-semibold tabular-nums text-[#E5C567]">
+                {activeSelectedPhotoFrame.photoZoom.toFixed(2)}x
+              </span>
+              <button
+                type="button"
+                aria-label="Zoom photo in"
+                onClick={(e) => handleStepPhotoZoom(e, activeSelectedPhotoFrame, 0.25)}
+                disabled={activeSelectedPhotoFrame.photoZoom >= 3}
+                className="flex h-7 w-7 items-center justify-center rounded-md bg-white/10 text-white transition-colors hover:bg-[#C8A23A] hover:text-[#0F1C2E] disabled:opacity-40"
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                aria-label="Center and reset photo crop"
+                title="Center / Reset Crop"
+                onClick={(e) => handleResetPhotoCrop(e, activeSelectedPhotoFrame)}
+                className="ml-0.5 inline-flex h-7 items-center gap-1 rounded-md border border-white/15 bg-white/10 px-2 font-semibold text-white transition-colors hover:border-[#E5C567] hover:text-[#E5C567]"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Reset
+              </button>
+              <button
+                type="button"
+                aria-label="Close frame controls"
+                title="Close controls"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectPhotoFrame?.(null);
+                }}
+                className="ml-0.5 flex h-7 w-7 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/85 transition-colors hover:border-[#E5C567] hover:bg-white/20 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Tap to Unmute Pill + Hover/Tap Video Controls (z-30 above text, stickers & watermark) */}
         {isVideoBackground && !isExporting && !hideBackgroundForOverlayCapture && (
@@ -1770,6 +1854,100 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
             </div>
           </>
         )}
+      </div>
+
+      {/* Mobile Docked Single-Row Frame Toolbar (< 768px) — positioned cleanly below canvas so it never covers the invite headline */}
+      {activeSelectedPhotoFrame && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+          className="mt-2.5 flex w-full max-w-[376px] flex-nowrap items-center justify-between gap-0.5 rounded-2xl border border-[#E5C567]/45 bg-[#0F1C2E]/95 p-1 text-[#FBF4E8] shadow-lg backdrop-blur-md md:hidden"
+        >
+          {/* Compact Single-Row Pan / Move Toggle (44×44px touch targets with icon + micro-label) */}
+          <div
+            role="radiogroup"
+            aria-label="Mobile framed photo drag mode"
+            className="inline-flex shrink-0 rounded-xl border border-white/15 bg-black/30 p-0.5"
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked={frameInteractionMode === 'pan-photo'}
+              aria-label="Pan Photo"
+              onClick={() => setFrameInteractionMode('pan-photo')}
+              className={`flex h-11 w-11 flex-col items-center justify-center gap-0.5 rounded-lg font-semibold leading-none transition-colors active:scale-95 ${
+                frameInteractionMode === 'pan-photo'
+                  ? 'bg-[#C8A23A] text-[#0F1C2E]'
+                  : 'text-[#FBF4E8]/80'
+              }`}
+            >
+              <Hand className="h-3.5 w-3.5 shrink-0" />
+              <span className="text-[9px]">Pan</span>
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={frameInteractionMode === 'move-frame'}
+              aria-label="Move Frame"
+              onClick={() => setFrameInteractionMode('move-frame')}
+              className={`flex h-11 w-11 flex-col items-center justify-center gap-0.5 rounded-lg font-semibold leading-none transition-colors active:scale-95 ${
+                frameInteractionMode === 'move-frame'
+                  ? 'bg-[#C8A23A] text-[#0F1C2E]'
+                  : 'text-[#FBF4E8]/80'
+              }`}
+            >
+              <Move className="h-3.5 w-3.5 shrink-0" />
+              <span className="text-[9px]">Move</span>
+            </button>
+          </div>
+
+          {/* Zoom - / Readout / + / Reset / Close (all 44×44px tap targets) */}
+          <div className="flex shrink-0 items-center gap-0.5">
+            <button
+              type="button"
+              aria-label="Zoom photo out"
+              onClick={(e) => handleStepPhotoZoom(e, activeSelectedPhotoFrame, -0.25)}
+              disabled={activeSelectedPhotoFrame.photoZoom <= 0.25}
+              className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-white transition-all active:scale-95 disabled:opacity-40"
+            >
+              <Minus className="h-4 w-4" />
+            </button>
+            <span className="min-w-[30px] text-center text-[10px] font-semibold tabular-nums text-[#E5C567]">
+              {activeSelectedPhotoFrame.photoZoom.toFixed(1)}x
+            </span>
+            <button
+              type="button"
+              aria-label="Zoom photo in"
+              onClick={(e) => handleStepPhotoZoom(e, activeSelectedPhotoFrame, 0.25)}
+              disabled={activeSelectedPhotoFrame.photoZoom >= 3}
+              className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-white transition-all active:scale-95 disabled:opacity-40"
+            >
+              <Plus className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              aria-label="Center and reset photo crop"
+              title="Reset crop"
+              onClick={(e) => handleResetPhotoCrop(e, activeSelectedPhotoFrame)}
+              className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white transition-all active:scale-95"
+            >
+              <RotateCcw className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              aria-label="Close frame controls"
+              title="Close controls"
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelectPhotoFrame?.(null);
+              }}
+              className="flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/90 transition-all active:scale-95"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
       </div>
     );
   }

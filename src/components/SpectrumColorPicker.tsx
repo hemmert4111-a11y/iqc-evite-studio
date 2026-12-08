@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Pencil, Pipette, RotateCcw, X } from 'lucide-react';
+import { Check, Minus, Pencil, Pipette, Plus, RotateCcw, X } from 'lucide-react';
 
 export interface QuickSwatch {
   label: string;
@@ -508,29 +508,63 @@ export function SpectrumColorPicker({
         />
       </div>
 
-      {/* 360° Full-Spectrum Hue Slider Bar */}
+      {/* 360° Full-Spectrum Hue Slider Bar (44px touch zone + -/+ step buttons + live degree pill) */}
       <div className="space-y-1">
-        <div className="relative flex h-8 items-center">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none h-3.5 w-full rounded-full border border-black/20"
-            style={{
-              background:
-                'linear-gradient(to right, #FF0000 0%, #FFFF00 17%, #00FF00 33%, #00FFFF 50%, #0000FF 67%, #FF00FF 83%, #FF0000 100%)',
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-medium text-[var(--iqc-text-muted)]">
+            Hue spectrum
+          </span>
+          <span className="inline-flex items-center rounded-full border border-[var(--iqc-gold-border)]/50 bg-[var(--iqc-gold-bg)] px-2 py-0.5 tabular-nums text-[11px] font-semibold text-[var(--iqc-accent-text)]">
+            {Math.round(hsv.h)}°
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            aria-label={`Decrease ${label ? `${label} hue` : 'hue'}`}
+            onClick={() => {
+              const nextHue = (Math.round(hsv.h) - 5 + 360) % 360;
+              emitColor({ h: nextHue, s: hsv.s, v: hsv.v }, false, true);
             }}
-          />
-          <input
-            type="range"
-            min={0}
-            max={360}
-            step={1}
-            value={Math.round(hsv.h)}
-            aria-label={label ? `${label} hue spectrum` : 'Hue spectrum'}
-            onChange={(e) => handleHueChange(Number(e.target.value))}
-            onPointerUp={() => onRecordRecent(latestHexRef.current)}
-            onKeyUp={() => onRecordRecent(latestHexRef.current)}
-            className="iqc-hue-slider absolute inset-0 h-full w-full cursor-pointer appearance-none bg-transparent"
-          />
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] text-[var(--iqc-text)] transition-all duration-150 hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-accent-text)] active:scale-95"
+          >
+            <Minus className="h-4 w-4" />
+          </button>
+
+          <div className="relative flex h-11 min-w-0 flex-1 items-center touch-none">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none h-3.5 w-full rounded-full border border-black/20"
+              style={{
+                background:
+                  'linear-gradient(to right, #FF0000 0%, #FFFF00 17%, #00FF00 33%, #00FFFF 50%, #0000FF 67%, #FF00FF 83%, #FF0000 100%)',
+              }}
+            />
+            <input
+              type="range"
+              min={0}
+              max={360}
+              step={1}
+              value={Math.round(hsv.h)}
+              aria-label={label ? `${label} hue spectrum` : 'Hue spectrum'}
+              onChange={(e) => handleHueChange(Number(e.target.value))}
+              onPointerUp={() => onRecordRecent(latestHexRef.current)}
+              onKeyUp={() => onRecordRecent(latestHexRef.current)}
+              className="iqc-hue-slider absolute inset-0 h-11 w-full cursor-pointer appearance-none bg-transparent"
+            />
+          </div>
+
+          <button
+            type="button"
+            aria-label={`Increase ${label ? `${label} hue` : 'hue'}`}
+            onClick={() => {
+              const nextHue = (Math.round(hsv.h) + 5) % 360;
+              emitColor({ h: nextHue, s: hsv.s, v: hsv.v }, false, true);
+            }}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] text-[var(--iqc-text)] transition-all duration-150 hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-accent-text)] active:scale-95"
+          >
+            <Plus className="h-4 w-4" />
+          </button>
         </div>
       </div>
 
@@ -588,7 +622,7 @@ export function SpectrumColorPicker({
               }}
               aria-pressed={isEditMode}
               title="Toggle tap-to-assign swatch editing mode"
-              className={`inline-flex min-h-[36px] items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all active:scale-95 ${
+              className={`inline-flex min-h-[44px] items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-semibold transition-all active:scale-95 ${
                 isEditMode
                   ? 'border-[var(--iqc-accent)] bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
                   : 'border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] text-[var(--iqc-text-muted)] hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)]'
@@ -602,7 +636,7 @@ export function SpectrumColorPicker({
               onClick={handleResetQuickSwatches}
               aria-label="Reset quick swatches to defaults"
               title="Restore default 8 quick swatches"
-              className={`inline-flex min-h-[36px] items-center gap-1 rounded-full px-2 text-[11px] font-medium underline-offset-2 transition-all hover:text-[var(--iqc-accent-text)] hover:underline active:scale-95 ${
+              className={`inline-flex min-h-[44px] items-center gap-1 rounded-full px-2.5 text-[11px] font-medium underline-offset-2 transition-all hover:text-[var(--iqc-accent-text)] hover:underline active:scale-95 ${
                 isCustomSwatches
                   ? 'text-[var(--iqc-accent-text)]'
                   : 'text-[var(--iqc-text-muted)]'
@@ -766,7 +800,7 @@ export function SpectrumColorPicker({
                   onClearRecent();
                 }}
                 aria-label="Clear all recent colors"
-                className="inline-flex min-h-[36px] items-center rounded-full px-2 text-[11px] font-medium text-[var(--iqc-text-muted)] underline-offset-2 transition-all hover:text-[var(--iqc-accent-text)] hover:underline active:scale-95"
+                className="inline-flex min-h-[44px] items-center rounded-full px-2.5 text-[11px] font-medium text-[var(--iqc-text-muted)] underline-offset-2 transition-all hover:text-[var(--iqc-accent-text)] hover:underline active:scale-95"
               >
                 Clear
               </button>
