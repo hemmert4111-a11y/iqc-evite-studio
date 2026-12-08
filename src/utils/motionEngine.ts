@@ -1,6 +1,44 @@
-import type { MotionEffectDensity, MotionEffectPreset } from '../types/evite';
+import type {
+  CustomParticleConfig,
+  CustomParticleMotionPattern,
+  MotionEffectDensity,
+  MotionEffectPreset,
+} from '../types/evite';
 
 export const MOTION_LOOP_DURATION_MS = 4000;
+
+export const CUSTOM_PARTICLE_MOTION_OPTIONS: {
+  id: CustomParticleMotionPattern;
+  label: string;
+}[] = [
+  { id: 'gentle-fall', label: 'Gentle Fall' },
+  { id: 'flutter-tumble', label: 'Flutter & Tumble' },
+  { id: 'blowing-wind', label: 'Blowing Wind' },
+  { id: 'float-upward', label: 'Float Upward' },
+];
+
+export function normalizeCustomParticleMotionPattern(
+  raw?: string | null
+): CustomParticleMotionPattern {
+  const valid: CustomParticleMotionPattern[] = [
+    'gentle-fall',
+    'flutter-tumble',
+    'blowing-wind',
+    'float-upward',
+  ];
+  return valid.includes(raw as CustomParticleMotionPattern)
+    ? (raw as CustomParticleMotionPattern)
+    : 'gentle-fall';
+}
+
+export function getCustomParticleMotionLabel(
+  pattern?: CustomParticleMotionPattern
+): string {
+  const found = CUSTOM_PARTICLE_MOTION_OPTIONS.find(
+    (o) => o.id === (pattern ?? 'gentle-fall')
+  );
+  return found ? found.label : 'Gentle Fall';
+}
 
 export interface MotionEffectOption {
   id: MotionEffectPreset;
@@ -57,6 +95,12 @@ export const MOTION_EFFECT_OPTIONS: MotionEffectOption[] = [
     label: 'Foil Shimmer & Elegant Fade',
     shortLabel: 'Foil Shimmer',
     description: 'Metallic light sweep with smooth text entrance',
+  },
+  {
+    id: 'custom-sprite',
+    label: 'Custom Animated Particles',
+    shortLabel: 'Custom Particles',
+    description: 'Custom sprite particles with live motion & sparkles',
   },
 ];
 
@@ -892,6 +936,172 @@ function drawPresetPass(
   }
 }
 
+interface CustomSpriteParticleSeed {
+  x0: number;
+  y0: number;
+  speedMult: number;
+  swayAmp: number;
+  swayCycles: number;
+  phase: number;
+  scaleVar: number;
+  rotSpeed: number;
+  flipSpeed: number;
+  alpha: number;
+}
+
+const CUSTOM_SPRITE_SEEDS: CustomSpriteParticleSeed[] = (() => {
+  const rng = createRng(48271);
+  return Array.from({ length: 75 }, () => ({
+    x0: rng(),
+    y0: rng(),
+    speedMult: 0.72 + rng() * 0.62,
+    swayAmp: 0.025 + rng() * 0.06,
+    swayCycles: 1 + Math.floor(rng() * 2),
+    phase: rng(),
+    scaleVar: 0.62 + rng() * 0.68,
+    rotSpeed: (rng() < 0.5 ? 1 : -1) * (0.5 + rng() * 1.5),
+    flipSpeed: 1 + Math.floor(rng() * 2),
+    alpha: 0.72 + rng() * 0.28,
+  }));
+})();
+
+/**
+ * Loads a particle sprite image with `crossOrigin="anonymous"` and falls back to
+ * a same-origin Blob URL so export canvases never taint.
+ */
+export async function loadCorsSafeSpriteImage(
+  spriteUrl: string
+): Promise<{ img: HTMLImageElement; tempBlobUrl?: string }> {
+  const loadEl = (src: string) =>
+    new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.decoding = 'async';
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('Could not load particle sprite image.'));
+      img.src = src;
+    });
+
+  if (spriteUrl.startsWith('data:') || spriteUrl.startsWith('blob:')) {
+    const img = await loadEl(spriteUrl);
+    return { img };
+  }
+
+  try {
+    const res = await fetch(spriteUrl, { mode: 'cors' });
+    if (res.ok) {
+      const blob = await res.blob();
+      const tempBlobUrl = URL.createObjectURL(blob);
+      try {
+        const img = await loadEl(tempBlobUrl);
+        return { img, tempBlobUrl };
+      } catch {
+        URL.revokeObjectURL(tempBlobUrl);
+      }
+    }
+  } catch {
+    // Fall back to direct crossOrigin load
+  }
+
+  const img = await loadEl(spriteUrl);
+  return { img };
+}
+
+function drawCustomSpriteParticles(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  spriteImg: HTMLImageElement,
+  config: CustomParticleConfig,
+  t: number,
+  scale: number
+) {
+  const natW = spriteImg.naturalWidth || 64;
+  const natH = spriteImg.naturalHeight || 64;
+  if (natW <= 0 || natH <= 0) return;
+
+  const aspect = natW / natH;
+  const count = Math.max(
+    6,
+    Math.min(CUSTOM_SPRITE_SEEDS.length, Math.round(config.particleDensity || 28))
+  );
+  const speed = Math.max(0.5, Math.min(2, config.particleSpeed || 1));
+  const baseSizePx = Math.max(12, Math.min(56, config.particleSize || 26)) * scale;
+  const pad = baseSizePx * 1.6;
+  const spanX = width + pad * 2;
+  const spanY = height + pad * 2;
+  const pattern = config.motionPattern || 'gentle-fall';
+
+  for (let i = 0; i < count; i += 1) {
+    const p = CUSTOM_SPRITE_SEEDS[i];
+    const step = p.speedMult * speed;
+
+    let nx = p.x0;
+    let ny = p.y0;
+    let rot = 0;
+    let scaleYMult = 1;
+
+    if (pattern === 'gentle-fall') {
+      ny = wrap01(p.y0 + step * t);
+      nx = wrap01(
+        p.x0 + Math.sin(TWO_PI * (t * p.swayCycles + p.phase)) * p.swayAmp
+      );
+      rot = Math.sin(TWO_PI * (t + p.phase)) * 0.35;
+    } else if (pattern === 'flutter-tumble') {
+      ny = wrap01(p.y0 + step * t);
+      nx = wrap01(
+        p.x0 + Math.sin(TWO_PI * (t * p.swayCycles + p.phase)) * (p.swayAmp * 1.45)
+      );
+      rot = TWO_PI * (t * p.rotSpeed + p.phase);
+      scaleYMult = 0.38 + 0.62 * Math.abs(Math.cos(TWO_PI * (t * p.flipSpeed + p.phase)));
+    } else if (pattern === 'blowing-wind') {
+      ny = wrap01(p.y0 + step * 0.65 * t);
+      nx = wrap01(
+        p.x0 + step * 0.85 * t + Math.sin(TWO_PI * (t * 2 + p.phase)) * (p.swayAmp * 1.2)
+      );
+      rot = TWO_PI * (t * p.rotSpeed * 0.75 + p.phase);
+    } else {
+      // float-upward
+      ny = wrap01(p.y0 - step * 0.85 * t);
+      nx = wrap01(
+        p.x0 + Math.sin(TWO_PI * (t * p.swayCycles + p.phase)) * p.swayAmp
+      );
+      rot = Math.sin(TWO_PI * (t + p.phase)) * 0.28;
+    }
+
+    const x = pattern === 'blowing-wind' ? nx * spanX - pad : nx * width;
+    const y = ny * spanY - pad;
+    const edgeFade = Math.min(1, Math.min(ny * 7, (1 - ny) * 7));
+    const drawW = baseSizePx * p.scaleVar * (aspect >= 1 ? 1 : aspect);
+    const drawH = drawW / aspect;
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.scale(1, scaleYMult);
+    ctx.globalAlpha = p.alpha * edgeFade;
+    ctx.drawImage(spriteImg, -drawW / 2, -drawH / 2, drawW, drawH);
+    ctx.restore();
+  }
+
+  // Optional glinting gold & white diamond sparkles alongside custom sprite
+  if (config.includeSparkles) {
+    for (let i = 0; i < TWINKLE_STARS.length; i += 2) {
+      const s = TWINKLE_STARS[i];
+      const wave = 0.5 + 0.5 * Math.sin(TWO_PI * (t * (s.cycles + 1) + s.phase));
+      const pulse = Math.pow(wave, 2.2);
+      drawFourPointStar(
+        ctx,
+        s.x * width,
+        s.y * height,
+        s.size * scale * (0.45 + 0.65 * pulse),
+        pulse * 0.85,
+        i % 4 === 0 ? '#FFFDF5' : '#FDE68A'
+      );
+    }
+  }
+}
+
 /**
  * Renders a single deterministic frame of the selected 4-second motion overlay.
  * `progress` should be in `[0, 1)`.
@@ -902,12 +1112,28 @@ export function drawMotionOverlay(
   height: number,
   preset: MotionEffectPreset,
   progress: number,
-  density: MotionEffectDensity = 'medium'
+  density: MotionEffectDensity = 'medium',
+  customParticle?: CustomParticleConfig | null,
+  customSpriteImg?: HTMLImageElement | null
 ): void {
   if (preset === 'none' || width <= 0 || height <= 0) return;
 
   const t = wrap01(progress);
   const scale = Math.min(width, height) / 376;
+
+  if (preset === 'custom-sprite') {
+    if (!customParticle || !customSpriteImg) return;
+    drawCustomSpriteParticles(
+      ctx,
+      width,
+      height,
+      customSpriteImg,
+      customParticle,
+      t,
+      scale
+    );
+    return;
+  }
 
   if (density === 'light') {
     ctx.save();

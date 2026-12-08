@@ -31,6 +31,10 @@ import {
   getElementAnimationLabel,
 } from '../utils/elementAnimationEngine';
 import {
+  CUSTOM_PARTICLE_MOTION_OPTIONS,
+  getCustomParticleMotionLabel,
+} from '../utils/motionEngine';
+import {
   CLASSIC_PICTURE_FRAMES,
   CUSTOM_FRAME_SHAPES,
   EVENT_PICTURE_FRAMES,
@@ -40,21 +44,26 @@ import {
 import {
   deleteAdminCustomElement,
   deleteAdminCustomFrame,
+  deleteAdminCustomParticleOverlay,
   deleteAdminTemplate,
   fetchPublishedTemplates,
   listSavedSupabaseCustomElements,
   listSavedSupabaseCustomFrames,
+  listSavedSupabaseCustomParticles,
   publishTemplateUrl,
   saveAdminCustomElement,
   saveAdminCustomFrame,
+  saveAdminCustomParticleOverlay,
   toggleCustomElementFeatured,
   toggleCustomFrameFeatured,
+  toggleCustomParticleFeatured,
   toggleTemplateFeatured,
   uploadAdminTemplate,
 } from '../services/templateService';
 import type {
   AspectRatioMode,
   CustomFramePhotoShape,
+  CustomParticleMotionPattern,
   ElementAnimationPreset,
   ElementMainCategory,
   EviteTemplate,
@@ -64,6 +73,7 @@ import type {
   PictureFramePresetId,
   SavedCustomElement,
   SavedCustomFrame,
+  SavedCustomParticleOverlay,
   StudioMainCategory,
   TextLayoutPreset,
 } from '../types/evite';
@@ -168,6 +178,34 @@ export function AdminUploaderModal({
   const [featuringElementId, setFeaturingElementId] = useState<string | null>(null);
   const elementFileInputRef = useRef<HTMLInputElement>(null);
 
+  // Custom Particle Overlay publisher state (/admin -> public.custom_particle_overlays)
+  const [savedAdminParticles, setSavedAdminParticles] = useState<
+    SavedCustomParticleOverlay[]
+  >([]);
+  const [loadingParticles, setLoadingParticles] = useState(false);
+  const [particleFile, setParticleFile] = useState<File | null>(null);
+  const [particlePreviewUrl, setParticlePreviewUrl] = useState<string | null>(null);
+  const [particleName, setParticleName] = useState('');
+  const [particleMotion, setParticleMotion] =
+    useState<CustomParticleMotionPattern>('gentle-fall');
+  const [particleSparkles, setParticleSparkles] = useState(true);
+  const [particleSize, setParticleSize] = useState(26);
+  const [particleDensity, setParticleDensity] = useState(28);
+  const [particleSpeed, setParticleSpeed] = useState(1);
+  const [particleCategory, setParticleCategory] =
+    useState<Exclude<ElementMainCategory, 'Custom'>>('Holidays');
+  const [particleSubcategory, setParticleSubcategory] = useState<
+    HolidaySubcategory | ''
+  >('Christmas');
+  const [particleFeatured, setParticleFeatured] = useState(false);
+  const [particleAutoRemoveBg, setParticleAutoRemoveBg] = useState(true);
+  const [uploadingParticle, setUploadingParticle] = useState(false);
+  const [particleError, setParticleError] = useState<string | null>(null);
+  const [particleSuccess, setParticleSuccess] = useState<string | null>(null);
+  const [deletingParticleId, setDeletingParticleId] = useState<string | null>(null);
+  const [featuringParticleId, setFeaturingParticleId] = useState<string | null>(null);
+  const particleFileInputRef = useRef<HTMLInputElement>(null);
+
   const loadSavedFramesList = useCallback(async () => {
     const frames = await listSavedSupabaseCustomFrames();
     setSavedAdminFrames(frames);
@@ -180,6 +218,16 @@ export function AdminUploaderModal({
       setSavedAdminElements(list);
     } finally {
       setLoadingElements(false);
+    }
+  }, []);
+
+  const loadSavedParticlesList = useCallback(async () => {
+    setLoadingParticles(true);
+    try {
+      const list = await listSavedSupabaseCustomParticles();
+      setSavedAdminParticles(list);
+    } finally {
+      setLoadingParticles(false);
     }
   }, []);
 
@@ -295,7 +343,102 @@ export function AdminUploaderModal({
     void loadPublishedList();
     void loadSavedFramesList();
     void loadSavedElementsList();
-  }, [isOpen, user, loadPublishedList, loadSavedFramesList, loadSavedElementsList]);
+    void loadSavedParticlesList();
+  }, [
+    isOpen,
+    user,
+    loadPublishedList,
+    loadSavedFramesList,
+    loadSavedElementsList,
+    loadSavedParticlesList,
+  ]);
+
+  useEffect(() => {
+    if (!particleFile) {
+      setParticlePreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(particleFile);
+    setParticlePreviewUrl(url);
+    return () => {
+      URL.revokeObjectURL(url);
+    };
+  }, [particleFile]);
+
+  const handleUploadAdminParticle = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!particleFile) {
+      setParticleError('Please choose a particle sprite image (.png, .svg, .webp) to upload.');
+      return;
+    }
+    setUploadingParticle(true);
+    setParticleError(null);
+    setParticleSuccess(null);
+    try {
+      const isSvg =
+        particleFile.type === 'image/svg+xml' ||
+        particleFile.name.toLowerCase().endsWith('.svg');
+      let processedDataUrl: string | undefined;
+      if (!isSvg && particleAutoRemoveBg) {
+        const processed = await processCustomFrameImage(particleFile, true);
+        processedDataUrl = processed.dataUrl;
+      }
+      const saved = await saveAdminCustomParticleOverlay({
+        name:
+          particleName.trim() ||
+          particleFile.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() ||
+          'Custom Particles',
+        file: particleFile,
+        processedDataUrl,
+        motionPattern: particleMotion,
+        includeSparkles: particleSparkles,
+        particleSize,
+        particleDensity,
+        particleSpeed,
+        category: particleCategory,
+        subcategory:
+          particleCategory === 'Holidays' && particleSubcategory
+            ? particleSubcategory
+            : null,
+        isFeatured: particleFeatured,
+      });
+      await loadSavedParticlesList();
+      setParticleSuccess(
+        `Published particle overlay "${saved.name}" to ${
+          saved.subcategory ? `${saved.category} • ${saved.subcategory}` : saved.category
+        }!`
+      );
+      setParticleFile(null);
+      setParticleName('');
+      setParticleFeatured(false);
+      if (particleFileInputRef.current) {
+        particleFileInputRef.current.value = '';
+      }
+    } catch (err) {
+      setParticleError(
+        err instanceof Error ? err.message : 'Failed to publish particle overlay.'
+      );
+    } finally {
+      setUploadingParticle(false);
+    }
+  };
+
+  const handleDeleteAdminParticle = async (ov: SavedCustomParticleOverlay) => {
+    if (!window.confirm(`Permanently delete particle overlay "${ov.name}"?`)) return;
+    setDeletingParticleId(ov.id);
+    setParticleError(null);
+    try {
+      await deleteAdminCustomParticleOverlay(ov);
+      setSavedAdminParticles((prev) => prev.filter((item) => item.id !== ov.id));
+      setDeleteToast(`Deleted particle overlay "${ov.name}".`);
+    } catch (err) {
+      setParticleError(
+        err instanceof Error ? err.message : 'Failed to delete particle overlay.'
+      );
+    } finally {
+      setDeletingParticleId(null);
+    }
+  };
 
   // Manage object URL preview for selected custom element file
   useEffect(() => {
@@ -2239,6 +2382,386 @@ export function AdminUploaderModal({
                             className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-[8px] border border-red-500/70 bg-red-600/90 px-2 text-[11px] font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-60"
                           >
                             {isDeletingEl ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <Trash2 className="h-3 w-3" />
+                            )}
+                            Delete
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* Publish & Manage Custom Animated Particle Overlays (public.custom_particle_overlays) */}
+          <section className="mt-7 border-t border-[var(--iqc-divider)] pt-6">
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4.5 w-4.5 text-[var(--iqc-accent-text)]" />
+                <div>
+                  <h3 className="font-iqc-display text-[18px] font-semibold text-[var(--iqc-text)]">
+                    Publish Custom Particle Overlay
+                  </h3>
+                  <p className="text-[12px] text-[var(--iqc-text-muted)]">
+                    Upload a sprite (.png, .svg, .webp) to template-backgrounds/particles &amp; public.custom_particle_overlays
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void loadSavedParticlesList()}
+                disabled={loadingParticles}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)] px-3 py-1.5 text-[12px] font-semibold text-[var(--iqc-text)] transition-colors hover:border-[var(--iqc-accent)] disabled:opacity-60"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 text-[var(--iqc-accent-text)] ${
+                    loadingParticles ? 'animate-spin' : ''
+                  }`}
+                />
+                Refresh
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => void handleUploadAdminParticle(e)}
+              className="space-y-3 rounded-[16px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)]/60 p-4"
+            >
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                <label className="flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-dashed border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-3 py-2.5 text-[13px] font-medium text-[var(--iqc-text)] transition-colors hover:border-[var(--iqc-accent)]">
+                  <Upload className="h-4 w-4 text-[var(--iqc-accent-text)]" />
+                  <span className="truncate">
+                    {particleFile
+                      ? particleFile.name
+                      : 'Choose particle sprite (.png, .svg, .webp)'}
+                  </span>
+                  <input
+                    ref={particleFileInputRef}
+                    type="file"
+                    accept=".png,.svg,.webp,.jpg,.jpeg,image/png,image/svg+xml,image/webp,image/jpeg"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0] ?? null;
+                      setParticleFile(f);
+                      setParticleError(null);
+                      setParticleSuccess(null);
+                      if (f) {
+                        const clean = f.name
+                          .replace(/\.[^.]+$/, '')
+                          .replace(/[-_]+/g, ' ')
+                          .trim();
+                        setParticleName(clean || 'Custom Particles');
+                      }
+                    }}
+                    className="sr-only"
+                  />
+                </label>
+
+                {particlePreviewUrl && (
+                  <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-[12px] border border-[var(--iqc-border)] bg-[var(--iqc-surface-stage)] p-1.5">
+                    <img
+                      src={particlePreviewUrl}
+                      alt="Particle sprite preview"
+                      className="max-h-full max-w-full object-contain"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-4">
+                <label className="flex cursor-pointer items-center gap-2 text-[12px] text-[var(--iqc-text-muted)]">
+                  <input
+                    type="checkbox"
+                    checked={particleAutoRemoveBg}
+                    onChange={(e) => setParticleAutoRemoveBg(e.target.checked)}
+                    className="h-4 w-4 rounded accent-[var(--iqc-accent)]"
+                  />
+                  <span>Auto-remove solid background</span>
+                </label>
+
+                <label className="flex cursor-pointer items-center gap-2 text-[12px] font-medium text-[var(--iqc-text)]">
+                  <input
+                    type="checkbox"
+                    checked={particleSparkles}
+                    onChange={(e) => setParticleSparkles(e.target.checked)}
+                    className="h-4 w-4 rounded accent-[var(--iqc-accent)]"
+                  />
+                  <span>Add Twinkling Sparkles</span>
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="admin-particle-name"
+                    className="mb-1 block text-[12px] font-medium text-[var(--iqc-text)]"
+                  >
+                    Particle overlay name
+                  </label>
+                  <input
+                    id="admin-particle-name"
+                    type="text"
+                    value={particleName}
+                    onChange={(e) => setParticleName(e.target.value)}
+                    placeholder="Falling Gold Hearts"
+                    className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-3 py-2 text-[13px] text-[var(--iqc-text)]"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="admin-particle-motion"
+                    className="mb-1 block text-[12px] font-medium text-[var(--iqc-text)]"
+                  >
+                    Motion pattern
+                  </label>
+                  <select
+                    id="admin-particle-motion"
+                    value={particleMotion}
+                    onChange={(e) =>
+                      setParticleMotion(e.target.value as CustomParticleMotionPattern)
+                    }
+                    className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-3 py-2 text-[13px] text-[var(--iqc-text)]"
+                  >
+                    {CUSTOM_PARTICLE_MOTION_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="admin-particle-category"
+                    className="mb-1 block text-[12px] font-medium text-[var(--iqc-text)]"
+                  >
+                    Category
+                  </label>
+                  <select
+                    id="admin-particle-category"
+                    value={particleCategory}
+                    onChange={(e) => {
+                      const next = e.target.value as Exclude<ElementMainCategory, 'Custom'>;
+                      setParticleCategory(next);
+                      if (next !== 'Holidays') setParticleSubcategory('');
+                      else if (!particleSubcategory) setParticleSubcategory('Christmas');
+                    }}
+                    className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-3 py-2 text-[13px] text-[var(--iqc-text)]"
+                  >
+                    {ELEMENT_ADMIN_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {particleCategory === 'Holidays' && (
+                  <div>
+                    <label
+                      htmlFor="admin-particle-subcategory"
+                      className="mb-1 block text-[12px] font-medium text-[var(--iqc-text)]"
+                    >
+                      Holiday sub-category
+                    </label>
+                    <select
+                      id="admin-particle-subcategory"
+                      value={particleSubcategory}
+                      onChange={(e) =>
+                        setParticleSubcategory(e.target.value as HolidaySubcategory | '')
+                      }
+                      className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-3 py-2 text-[13px] text-[var(--iqc-text)]"
+                    >
+                      <optgroup label="Major Holidays">
+                        {MAJOR_HOLIDAY_SUBCATEGORIES.map((sub) => (
+                          <option key={sub} value={sub}>
+                            {sub}
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="Minor & Seasonal">
+                        {MINOR_HOLIDAY_SUBCATEGORIES.map((sub) => (
+                          <option key={sub} value={sub}>
+                            {sub}
+                          </option>
+                        ))}
+                      </optgroup>
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2.5 pt-1">
+                <TouchSlider
+                  id="admin-particle-size"
+                  label="Default particle size"
+                  value={particleSize}
+                  min={12}
+                  max={56}
+                  step={2}
+                  valueLabel={`${particleSize}px`}
+                  onChange={(v) => setParticleSize(v)}
+                />
+                <TouchSlider
+                  id="admin-particle-density"
+                  label="Default density / amount"
+                  value={particleDensity}
+                  min={10}
+                  max={65}
+                  step={1}
+                  buttonStep={5}
+                  valueLabel={`${particleDensity}`}
+                  onChange={(v) => setParticleDensity(v)}
+                />
+                <TouchSlider
+                  id="admin-particle-speed"
+                  label="Default speed"
+                  value={particleSpeed}
+                  min={0.5}
+                  max={2}
+                  step={0.1}
+                  buttonStep={0.2}
+                  valueLabel={`${particleSpeed.toFixed(1)}x`}
+                  onChange={(v) => setParticleSpeed(v)}
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <label className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[10px] border border-[var(--iqc-gold-border)]/60 bg-[var(--iqc-gold-bg)]/50 px-3 py-2 text-[12px] font-semibold text-[var(--iqc-text)]">
+                  <input
+                    type="checkbox"
+                    checked={particleFeatured}
+                    onChange={(e) => setParticleFeatured(e.target.checked)}
+                    className="h-4 w-4 rounded accent-[var(--iqc-accent)]"
+                  />
+                  <Star className="h-3.5 w-3.5 text-[var(--iqc-accent-text)]" />
+                  <span>Feature in Category</span>
+                </label>
+
+                <button
+                  type="submit"
+                  disabled={uploadingParticle || !particleFile}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] bg-[var(--iqc-accent)] px-4 py-2 text-[13px] font-semibold text-[var(--iqc-on-accent)] transition-colors hover:bg-[var(--iqc-accent-hover)] disabled:opacity-55"
+                >
+                  {uploadingParticle ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Upload className="h-4 w-4" />
+                  )}
+                  {uploadingParticle
+                    ? 'Publishing Particle Overlay...'
+                    : 'Publish Particle Overlay'}
+                </button>
+              </div>
+
+              {particleError && (
+                <p role="alert" className="text-[12px] font-medium text-[var(--iqc-oxblood-text)]">
+                  {particleError}
+                </p>
+              )}
+              {particleSuccess && (
+                <p className="text-[12px] font-medium text-[var(--iqc-teal-text)]">
+                  {particleSuccess}
+                </p>
+              )}
+            </form>
+
+            {/* Manage Published Particle Overlays */}
+            <div className="mt-4">
+              <span className="mb-2 block text-[13px] font-semibold text-[var(--iqc-text)]">
+                Published Particle Overlays ({savedAdminParticles.length})
+              </span>
+
+              {savedAdminParticles.length === 0 ? (
+                <div className="rounded-[12px] border border-dashed border-[var(--iqc-border)] bg-[var(--iqc-input-bg)]/40 px-4 py-5 text-center text-[13px] text-[var(--iqc-text-muted)]">
+                  No custom particle overlays published yet. Upload a sprite above to make it available in the buyer&apos;s Elements &amp; Stickers tab.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {savedAdminParticles.map((ov) => {
+                    const isDeletingOv = deletingParticleId === ov.id;
+                    const isFeatBusy = featuringParticleId === ov.id;
+                    return (
+                      <div
+                        key={ov.id}
+                        className="flex items-center gap-3 rounded-[14px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)] p-3"
+                      >
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-transparent p-1">
+                          <img
+                            src={ov.spriteUrl}
+                            alt={ov.name}
+                            crossOrigin="anonymous"
+                            className="max-h-full max-w-full object-contain"
+                          />
+                        </div>
+
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="truncate text-[13px] font-semibold text-[var(--iqc-text)]">
+                            {ov.name}
+                          </div>
+                          <div className="truncate text-[11px] text-[var(--iqc-accent-text)]">
+                            {ov.subcategory
+                              ? `${ov.category} • ${ov.subcategory}`
+                              : ov.category}
+                          </div>
+                          <div className="text-[10px] text-[var(--iqc-text-muted)]">
+                            {getCustomParticleMotionLabel(ov.motionPattern)}
+                            {ov.includeSparkles ? ' • Sparkles' : ''}
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 flex-col gap-1.5">
+                          <button
+                            type="button"
+                            disabled={isFeatBusy}
+                            onClick={async () => {
+                              setFeaturingParticleId(ov.id);
+                              setParticleError(null);
+                              try {
+                                await toggleCustomParticleFeatured(
+                                  ov.id,
+                                  ov.category,
+                                  !ov.isFeatured
+                                );
+                                await loadSavedParticlesList();
+                              } catch (err) {
+                                setParticleError(
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'Failed to update featured status.'
+                                );
+                              } finally {
+                                setFeaturingParticleId(null);
+                              }
+                            }}
+                            className={`inline-flex min-h-[38px] items-center justify-center gap-1 rounded-[8px] border px-2 text-[11px] font-semibold transition-colors ${
+                              ov.isFeatured
+                                ? 'border-[var(--iqc-accent)] bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                                : 'border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] text-[var(--iqc-accent-text)] hover:bg-[var(--iqc-accent)] hover:text-[var(--iqc-on-accent)]'
+                            }`}
+                          >
+                            {isFeatBusy ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <Star
+                                className={`h-3 w-3 ${ov.isFeatured ? 'fill-current' : ''}`}
+                              />
+                            )}
+                            {ov.isFeatured ? 'Featured' : 'Feature'}
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={isDeletingOv}
+                            onClick={() => void handleDeleteAdminParticle(ov)}
+                            className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-[8px] border border-red-500/70 bg-red-600/90 px-2 text-[11px] font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-60"
+                          >
+                            {isDeletingOv ? (
                               <Loader2 className="h-3 w-3 animate-spin" />
                             ) : (
                               <Trash2 className="h-3 w-3" />

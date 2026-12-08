@@ -2,6 +2,7 @@ import { FileText, Image, Palette, Sparkles, Type } from 'lucide-react';
 import type {
   ColorThemePreset,
   CustomFramePhotoShape,
+  CustomParticleConfig,
   ElementAnimationPreset,
   EviteDesign,
   EviteTemplate,
@@ -10,6 +11,7 @@ import type {
   PlacedPhotoFrame,
   SavedCustomElement,
   SavedCustomFrame,
+  SavedCustomParticleOverlay,
   StudioStyleConfig,
 } from '../types/evite';
 import { TemplatesTab } from './tabs/TemplatesTab';
@@ -34,6 +36,7 @@ interface StudioSidebarProps {
   selectedFrameUid: string | null;
   savedCustomFrames: SavedCustomFrame[];
   savedCustomElements: SavedCustomElement[];
+  savedCustomParticles: SavedCustomParticleOverlay[];
   recentColors: string[];
   onRecordRecentColor: (hex: string) => void;
   onRemoveRecentColor: (hex: string) => void;
@@ -66,6 +69,9 @@ interface StudioSidebarProps {
   ) => void;
   onSaveBuyerCustomElement: (el: Omit<SavedCustomElement, 'id'>) => void;
   onRemoveBuyerCustomElement: (id: string) => void;
+  onSelectCustomParticle: (config: CustomParticleConfig | null) => void;
+  onUpdateCustomParticle: (patch: Partial<CustomParticleConfig>) => void;
+  onSaveBuyerCustomParticle: (overlay: Omit<SavedCustomParticleOverlay, 'id'>) => void;
   onSelectElement: (uid: string | null) => void;
   onUpdateElement: (
     uid: string,
@@ -126,6 +132,7 @@ export function StudioSidebar({
   selectedFrameUid,
   savedCustomFrames,
   savedCustomElements,
+  savedCustomParticles,
   recentColors,
   onRecordRecentColor,
   onRemoveRecentColor,
@@ -142,6 +149,9 @@ export function StudioSidebar({
   onAddElement,
   onSaveBuyerCustomElement,
   onRemoveBuyerCustomElement,
+  onSelectCustomParticle,
+  onUpdateCustomParticle,
+  onSaveBuyerCustomParticle,
   onSelectElement,
   onUpdateElement,
   onMatchElementToTheme,
@@ -267,10 +277,15 @@ export function StudioSidebar({
             elements={design.styleConfig.elements}
             selectedElementUid={selectedElementUid}
             savedCustomElements={savedCustomElements}
+            savedCustomParticles={savedCustomParticles}
             activeMotionEffect={design.styleConfig.motionEffect}
             motionDensity={design.styleConfig.motionDensity ?? 'medium'}
+            activeCustomParticle={design.styleConfig.customParticle ?? null}
             onSelectMotionEffect={(preset) => onUpdateStyle('motionEffect', preset)}
             onChangeMotionDensity={(density) => onUpdateStyle('motionDensity', density)}
+            onSelectCustomParticle={onSelectCustomParticle}
+            onUpdateCustomParticle={onUpdateCustomParticle}
+            onSaveBuyerCustomParticle={onSaveBuyerCustomParticle}
             recentColors={recentColors}
             onRecordRecentColor={onRecordRecentColor}
             onRemoveRecentColor={onRemoveRecentColor}

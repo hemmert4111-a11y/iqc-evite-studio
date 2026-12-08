@@ -2,6 +2,7 @@ import { toCanvas } from 'html-to-image';
 import type {
   AspectRatioMode,
   BackgroundMediaType,
+  CustomParticleConfig,
   MotionEffectDensity,
   MotionEffectPreset,
   PlacedElement,
@@ -13,6 +14,7 @@ import {
 } from '../utils/elementAnimationEngine';
 import {
   drawMotionOverlay,
+  loadCorsSafeSpriteImage,
   MOTION_LOOP_DURATION_MS,
 } from '../utils/motionEngine';
 
@@ -32,6 +34,7 @@ export interface AnimatedExportOptions {
   aspectRatio: AspectRatioMode;
   preset: MotionEffectPreset;
   density?: MotionEffectDensity;
+  customParticle?: CustomParticleConfig | null;
   mediaType: BackgroundMediaType;
   backgroundUrl: string;
   bgZoom?: number;
@@ -413,6 +416,7 @@ export async function exportAnimatedInvite(
     aspectRatio,
     preset,
     density = 'medium',
+    customParticle = null,
     mediaType,
     backgroundUrl,
     bgZoom = 100,
@@ -493,7 +497,24 @@ export async function exportAnimatedInvite(
   }
 
   const preparedAnimatedElements: PreparedAnimatedElement[] = [];
+  let customParticleSpriteImg: HTMLImageElement | null = null;
+  let customParticleTempBlobUrl: string | undefined;
+
+  if (preset === 'custom-sprite' && customParticle?.spriteUrl) {
+    try {
+      const loaded = await loadCorsSafeSpriteImage(customParticle.spriteUrl);
+      customParticleSpriteImg = loaded.img;
+      customParticleTempBlobUrl = loaded.tempBlobUrl;
+    } catch (err) {
+      console.warn('[animatedExportService] Could not load custom particle sprite:', err);
+    }
+  }
+
   const disposeAnimatedElements = () => {
+    if (customParticleTempBlobUrl) {
+      URL.revokeObjectURL(customParticleTempBlobUrl);
+      customParticleTempBlobUrl = undefined;
+    }
     for (const item of preparedAnimatedElements) {
       if (item.video) {
         item.video.pause();
@@ -756,7 +777,16 @@ export async function exportAnimatedInvite(
     }
 
     if (preset !== 'none') {
-      drawMotionOverlay(ctx, width, height, preset, progress, density);
+      drawMotionOverlay(
+        ctx,
+        width,
+        height,
+        preset,
+        progress,
+        density,
+        customParticle,
+        customParticleSpriteImg
+      );
     }
 
     // Composite animated elements / stickers at 30fps with deterministic keyframe transforms

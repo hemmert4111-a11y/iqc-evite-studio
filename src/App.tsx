@@ -18,6 +18,7 @@ import {
 import type {
   ColorThemePreset,
   CustomFramePhotoShape,
+  CustomParticleConfig,
   ElementAnimationPreset,
   ElementFinish,
   EviteDesign,
@@ -27,6 +28,7 @@ import type {
   PlacedPhotoFrame,
   SavedCustomElement,
   SavedCustomFrame,
+  SavedCustomParticleOverlay,
   StudioStyleConfig,
   TextEffectMode,
 } from './types/evite';
@@ -51,6 +53,7 @@ import {
   fetchTemplatesWithFallback,
   listSavedSupabaseCustomElements,
   listSavedSupabaseCustomFrames,
+  listSavedSupabaseCustomParticles,
 } from './services/templateService';
 import { isElementAnimated } from './utils/elementAnimationEngine';
 import {
@@ -61,7 +64,11 @@ import {
   detectAnimatedVideoFormat,
   exportAnimatedInvite,
 } from './services/animatedExportService';
-import { drawMotionOverlay, getMotionEffectOption } from './utils/motionEngine';
+import {
+  drawMotionOverlay,
+  getMotionEffectOption,
+  loadCorsSafeSpriteImage,
+} from './utils/motionEngine';
 import {
   detectMediaTypeFromFile,
   detectMediaTypeFromUrl,
@@ -184,6 +191,12 @@ export default function App() {
   const [savedCustomElements, setSavedCustomElements] = useState<SavedCustomElement[]>(
     []
   );
+  const [remoteCustomParticles, setRemoteCustomParticles] = useState<
+    SavedCustomParticleOverlay[]
+  >([]);
+  const [savedCustomParticles, setSavedCustomParticles] = useState<
+    SavedCustomParticleOverlay[]
+  >([]);
   const [recentColors, setRecentColors] = useState<string[]>([]);
 
   const [isCheckingOut, setIsCheckingOut] = useState(false);
@@ -226,10 +239,25 @@ export default function App() {
     void listSavedSupabaseCustomElements().then((elements) => {
       if (active) setRemoteCustomElements(elements);
     });
+    void listSavedSupabaseCustomParticles().then((particles) => {
+      if (active) setRemoteCustomParticles(particles);
+    });
     return () => {
       active = false;
     };
   }, []);
+
+  const allSavedCustomParticles = useMemo(() => {
+    const merged: SavedCustomParticleOverlay[] = [...savedCustomParticles];
+    const seen = new Set(merged.map((p) => p.spriteUrl));
+    for (const rp of remoteCustomParticles) {
+      if (!seen.has(rp.spriteUrl)) {
+        seen.add(rp.spriteUrl);
+        merged.push(rp);
+      }
+    }
+    return merged;
+  }, [savedCustomParticles, remoteCustomParticles]);
 
   const allSavedCustomElements = useMemo(() => {
     const merged: SavedCustomElement[] = [...savedCustomElements];
@@ -706,6 +734,52 @@ export default function App() {
     setSavedCustomElements((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
+  const handleSelectCustomParticle = useCallback(
+    (config: CustomParticleConfig | null) => {
+      setDesign((prev) => ({
+        ...prev,
+        styleConfig: {
+          ...prev.styleConfig,
+          motionEffect: config ? 'custom-sprite' : 'none',
+          customParticle: config,
+        },
+      }));
+      if (config) {
+        setMotionReplayKey((k) => k + 1);
+      }
+    },
+    [setDesign]
+  );
+
+  const handleUpdateCustomParticle = useCallback(
+    (patch: Partial<CustomParticleConfig>) => {
+      setDesign(
+        (prev) => {
+          const current = prev.styleConfig.customParticle;
+          if (!current) return prev;
+          return {
+            ...prev,
+            styleConfig: {
+              ...prev.styleConfig,
+              motionEffect: 'custom-sprite',
+              customParticle: { ...current, ...patch },
+            },
+          };
+        },
+        { coalesce: true }
+      );
+    },
+    [setDesign]
+  );
+
+  const handleSaveBuyerCustomParticle = useCallback(
+    (overlay: Omit<SavedCustomParticleOverlay, 'id'>) => {
+      const id = `buyer-pt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+      setSavedCustomParticles((prev) => [{ id, ...overlay }, ...prev]);
+    },
+    []
+  );
+
   const handleMatchElementToTheme = useCallback(
     (uid: string) => {
       const matchedColor =
@@ -1064,17 +1138,37 @@ export default function App() {
           cacheBust: true,
         });
         const exportCtx = exportCanvas.getContext('2d');
-        if (exportCtx) {
-          drawMotionOverlay(
-            exportCtx,
-            exportCanvas.width,
-            exportCanvas.height,
-            design.styleConfig.motionEffect,
-            0.28,
-            design.styleConfig.motionDensity ?? 'medium'
-          );
+        let tempSpriteBlob: string | undefined;
+        try {
+          if (exportCtx) {
+            let customSpriteImg: HTMLImageElement | null = null;
+            if (
+              design.styleConfig.motionEffect === 'custom-sprite' &&
+              design.styleConfig.customParticle?.spriteUrl
+            ) {
+              const loaded = await loadCorsSafeSpriteImage(
+                design.styleConfig.customParticle.spriteUrl
+              );
+              customSpriteImg = loaded.img;
+              tempSpriteBlob = loaded.tempBlobUrl;
+            }
+            drawMotionOverlay(
+              exportCtx,
+              exportCanvas.width,
+              exportCanvas.height,
+              design.styleConfig.motionEffect,
+              0.28,
+              design.styleConfig.motionDensity ?? 'medium',
+              design.styleConfig.customParticle ?? null,
+              customSpriteImg
+            );
+          }
+          dataUrl = exportCanvas.toDataURL('image/png');
+        } finally {
+          if (tempSpriteBlob) {
+            URL.revokeObjectURL(tempSpriteBlob);
+          }
         }
-        dataUrl = exportCanvas.toDataURL('image/png');
       } else {
         dataUrl = await toPng(cardRef.current, {
           pixelRatio: 3,
@@ -1138,6 +1232,7 @@ export default function App() {
         aspectRatio: design.styleConfig.aspectRatio,
         preset: design.styleConfig.motionEffect,
         density: design.styleConfig.motionDensity ?? 'medium',
+        customParticle: design.styleConfig.customParticle ?? null,
         mediaType: activeBgMediaType,
         backgroundUrl: activeTemplate.imageUrl,
         bgZoom: design.styleConfig.bgZoom,
@@ -1189,6 +1284,9 @@ export default function App() {
     );
     void listSavedSupabaseCustomElements().then((elements) =>
       setRemoteCustomElements(elements)
+    );
+    void listSavedSupabaseCustomParticles().then((particles) =>
+      setRemoteCustomParticles(particles)
     );
     if (isAdminPath()) {
       window.history.replaceState({}, '', '/');
@@ -1380,6 +1478,7 @@ export default function App() {
               selectedFrameUid={selectedFrameUid}
               savedCustomFrames={allSavedCustomFrames}
               savedCustomElements={allSavedCustomElements}
+              savedCustomParticles={allSavedCustomParticles}
               recentColors={recentColors}
               onRecordRecentColor={handleRecordRecentColor}
               onRemoveRecentColor={handleRemoveRecentColor}
@@ -1396,6 +1495,9 @@ export default function App() {
               onAddElement={handleAddElement}
               onSaveBuyerCustomElement={handleSaveBuyerCustomElement}
               onRemoveBuyerCustomElement={handleRemoveBuyerCustomElement}
+              onSelectCustomParticle={handleSelectCustomParticle}
+              onUpdateCustomParticle={handleUpdateCustomParticle}
+              onSaveBuyerCustomParticle={handleSaveBuyerCustomParticle}
               onSelectElement={setSelectedElementUid}
               onUpdateElement={handleUpdateElement}
               onMatchElementToTheme={handleMatchElementToTheme}

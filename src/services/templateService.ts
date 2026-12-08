@@ -10,9 +10,11 @@ import {
   detectElementMediaType,
   normalizeElementAnimationPreset,
 } from '../utils/elementAnimationEngine';
+import { normalizeCustomParticleMotionPattern } from '../utils/motionEngine';
 import { detectMediaTypeFromUrl } from '../utils/mediaUtils';
 import type {
   CustomFramePhotoShape,
+  CustomParticleMotionPattern,
   ElementAnimationPreset,
   ElementMainCategory,
   ElementMediaType,
@@ -23,6 +25,7 @@ import type {
   PictureFramePresetId,
   SavedCustomElement,
   SavedCustomFrame,
+  SavedCustomParticleOverlay,
   StudioMainCategory,
   TemplateCategory,
   TextBackdropMode,
@@ -1098,6 +1101,243 @@ export async function deleteAdminCustomElement(
     if (storageErr) {
       console.warn(
         '[templateService] Storage removal warning for custom element:',
+        storageErr.message
+      );
+    }
+  }
+}
+
+// ============================================================================
+// Reusable Custom Animated Particle Overlays (`public.custom_particle_overlays`)
+// ============================================================================
+
+interface CustomParticleRow {
+  id: string;
+  name: string;
+  sprite_url: string;
+  motion_pattern?: string | null;
+  include_sparkles?: boolean | null;
+  particle_size?: number | null;
+  particle_density?: number | null;
+  particle_speed?: number | string | null;
+  category?: string | null;
+  subcategory?: string | null;
+  is_featured?: boolean | null;
+  created_at?: string;
+}
+
+function mapCustomParticleRow(row: CustomParticleRow): SavedCustomParticleOverlay {
+  const category = normalizeElementCategory(row.category);
+  const subcategory =
+    normalizeHolidaySubcategory(row.subcategory) ??
+    (category === 'Holidays' ? inferHolidaySubcategory(row.name, row.id) : null);
+
+  return {
+    id: row.id,
+    name: row.name,
+    spriteUrl: row.sprite_url,
+    motionPattern: normalizeCustomParticleMotionPattern(row.motion_pattern),
+    includeSparkles: row.include_sparkles !== false,
+    particleSize: Number(row.particle_size) || 26,
+    particleDensity: Number(row.particle_density) || 28,
+    particleSpeed: Number(row.particle_speed) || 1,
+    category,
+    subcategory,
+    isFeatured: Boolean(row.is_featured),
+    fromSupabase: true,
+  };
+}
+
+export async function listSavedSupabaseCustomParticles(): Promise<
+  SavedCustomParticleOverlay[]
+> {
+  if (!supabase) return [];
+
+  const { data, error } = await supabase
+    .from('custom_particle_overlays')
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    console.warn(
+      '[templateService] custom_particle_overlays query skipped:',
+      error.message
+    );
+    return [];
+  }
+
+  return ((data ?? []) as CustomParticleRow[]).map(mapCustomParticleRow);
+}
+
+export interface SaveAdminCustomParticleInput {
+  name: string;
+  file?: File;
+  processedDataUrl?: string;
+  motionPattern: CustomParticleMotionPattern;
+  includeSparkles: boolean;
+  particleSize: number;
+  particleDensity: number;
+  particleSpeed: number;
+  category: ElementMainCategory;
+  subcategory?: HolidaySubcategory | null;
+  isFeatured?: boolean;
+}
+
+export async function saveAdminCustomParticleOverlay(
+  input: SaveAdminCustomParticleInput
+): Promise<SavedCustomParticleOverlay> {
+  if (!supabase) {
+    throw new Error(
+      'Supabase is not configured. Check VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.'
+    );
+  }
+
+  let uploadBlob: Blob;
+  let ext = 'png';
+  let contentType = 'image/png';
+
+  if (input.processedDataUrl) {
+    const res = await fetch(input.processedDataUrl);
+    uploadBlob = await res.blob();
+    contentType = uploadBlob.type || 'image/png';
+    ext = contentType.includes('svg')
+      ? 'svg'
+      : contentType.includes('webp')
+        ? 'webp'
+        : 'png';
+  } else if (input.file) {
+    uploadBlob = input.file;
+    contentType = input.file.type || 'image/png';
+    const rawExt = input.file.name.split('.').pop()?.toLowerCase() || '';
+    if (['svg', 'png', 'webp', 'jpg', 'jpeg'].includes(rawExt)) {
+      ext = rawExt;
+    }
+  } else {
+    throw new Error('Please choose a particle sprite image to upload.');
+  }
+
+  const safeName =
+    input.name
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'particle';
+  const filePath = `particles/${Date.now()}-${safeName}.${ext}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from('template-backgrounds')
+    .upload(filePath, uploadBlob, {
+      cacheControl: '3600',
+      upsert: false,
+      contentType,
+    });
+
+  if (uploadError) {
+    throw new Error(formatSupabaseError('Particle sprite upload failed', uploadError));
+  }
+
+  const { data: urlData } = supabase.storage
+    .from('template-backgrounds')
+    .getPublicUrl(filePath);
+  const publicUrl = urlData.publicUrl;
+
+  const normalizedCategory = normalizeElementCategory(input.category);
+  const normalizedSubcategory =
+    normalizedCategory === 'Holidays'
+      ? normalizeHolidaySubcategory(input.subcategory)
+      : null;
+
+  if (input.isFeatured) {
+    await supabase
+      .from('custom_particle_overlays')
+      .update({ is_featured: false })
+      .eq('category', normalizedCategory)
+      .eq('is_featured', true);
+  }
+
+  const { data, error } = await supabase
+    .from('custom_particle_overlays')
+    .insert({
+      name: input.name.trim() || 'Custom Particles',
+      sprite_url: publicUrl,
+      motion_pattern: input.motionPattern,
+      include_sparkles: input.includeSparkles,
+      particle_size: Math.round(input.particleSize),
+      particle_density: Math.round(input.particleDensity),
+      particle_speed: Number(input.particleSpeed.toFixed(2)),
+      category: normalizedCategory,
+      subcategory: normalizedSubcategory,
+      is_featured: Boolean(input.isFeatured),
+    })
+    .select('*')
+    .single();
+
+  if (error || !data) {
+    throw new Error(
+      formatSupabaseError('Failed to save custom particle overlay', error)
+    );
+  }
+
+  return mapCustomParticleRow(data as CustomParticleRow);
+}
+
+export async function toggleCustomParticleFeatured(
+  id: string,
+  category: ElementMainCategory,
+  nextFeatured: boolean
+): Promise<void> {
+  if (!supabase) return;
+  const normalizedCategory = normalizeElementCategory(category);
+
+  if (nextFeatured) {
+    const { error: clearErr } = await supabase
+      .from('custom_particle_overlays')
+      .update({ is_featured: false })
+      .eq('category', normalizedCategory)
+      .eq('is_featured', true);
+    if (clearErr) {
+      throw new Error(
+        formatSupabaseError('Failed to clear previous featured particle overlay', clearErr)
+      );
+    }
+  }
+
+  const { error } = await supabase
+    .from('custom_particle_overlays')
+    .update({ is_featured: nextFeatured })
+    .eq('id', id);
+
+  if (error) {
+    throw new Error(
+      formatSupabaseError('Failed to update featured particle overlay', error)
+    );
+  }
+}
+
+export async function deleteAdminCustomParticleOverlay(
+  overlay: SavedCustomParticleOverlay
+): Promise<void> {
+  if (!supabase) return;
+
+  const { error: dbErr } = await supabase
+    .from('custom_particle_overlays')
+    .delete()
+    .eq('id', overlay.id);
+
+  if (dbErr) {
+    throw new Error(
+      formatSupabaseError('Failed to delete custom particle overlay', dbErr)
+    );
+  }
+
+  const path = extractStorageFilePath(overlay.spriteUrl, 'template-backgrounds');
+  if (path) {
+    const { error: storageErr } = await supabase.storage
+      .from('template-backgrounds')
+      .remove([path]);
+    if (storageErr) {
+      console.warn(
+        '[templateService] Storage removal warning for particle sprite:',
         storageErr.message
       );
     }

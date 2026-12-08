@@ -1714,6 +1714,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
         <MotionOverlayCanvas
           preset={styleConfig.motionEffect}
           density={styleConfig.motionDensity ?? 'medium'}
+          customParticle={styleConfig.customParticle ?? null}
           replayKey={motionReplayKey}
           hidden={isExporting}
         />

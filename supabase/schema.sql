@@ -200,6 +200,54 @@ create policy "Authenticated admin can delete custom_elements"
   using (true);
 
 -- ------------------------------------------------------------
+-- Reusable admin-published custom animated particle overlays
+-- ------------------------------------------------------------
+create table if not exists public.custom_particle_overlays (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  sprite_url text not null,
+  motion_pattern text not null default 'gentle-fall',
+  include_sparkles boolean not null default true,
+  particle_size integer not null default 26,
+  particle_density integer not null default 28,
+  particle_speed numeric(4, 2) not null default 1.00,
+  category text not null default 'Holidays',
+  subcategory text,
+  is_featured boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+alter table public.custom_particle_overlays enable row level security;
+
+drop policy if exists "Public can read custom_particle_overlays" on public.custom_particle_overlays;
+create policy "Public can read custom_particle_overlays"
+  on public.custom_particle_overlays
+  for select
+  using (true);
+
+drop policy if exists "Authenticated admin can insert custom_particle_overlays" on public.custom_particle_overlays;
+create policy "Authenticated admin can insert custom_particle_overlays"
+  on public.custom_particle_overlays
+  for insert
+  to authenticated
+  with check (true);
+
+drop policy if exists "Authenticated admin can update custom_particle_overlays" on public.custom_particle_overlays;
+create policy "Authenticated admin can update custom_particle_overlays"
+  on public.custom_particle_overlays
+  for update
+  to authenticated
+  using (true)
+  with check (true);
+
+drop policy if exists "Authenticated admin can delete custom_particle_overlays" on public.custom_particle_overlays;
+create policy "Authenticated admin can delete custom_particle_overlays"
+  on public.custom_particle_overlays
+  for delete
+  to authenticated
+  using (true);
+
+-- ------------------------------------------------------------
 -- Public storage bucket for template backgrounds
 -- ------------------------------------------------------------
 insert into storage.buckets (id, name, public)

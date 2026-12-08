@@ -69,9 +69,38 @@ export type MotionEffectPreset =
   | 'rose-petals'
   | 'falling-stars'
   | 'champagne-bokeh'
-  | 'foil-shimmer';
+  | 'foil-shimmer'
+  | 'custom-sprite';
 
 export type MotionEffectDensity = 'light' | 'medium' | 'festive';
+
+export type CustomParticleMotionPattern =
+  | 'gentle-fall'
+  | 'flutter-tumble'
+  | 'blowing-wind'
+  | 'float-upward';
+
+export interface CustomParticleConfig {
+  id?: string;
+  name: string;
+  spriteUrl: string;
+  motionPattern: CustomParticleMotionPattern;
+  includeSparkles: boolean;
+  /** Particle base size in preview px (12 - 56, default 26) */
+  particleSize: number;
+  /** Particle count (10 - 65, default 28) */
+  particleDensity: number;
+  /** Speed multiplier (0.5 - 2.0, default 1.0) */
+  particleSpeed: number;
+}
+
+export interface SavedCustomParticleOverlay extends CustomParticleConfig {
+  id: string;
+  category: ElementMainCategory;
+  subcategory?: HolidaySubcategory | null;
+  isFeatured?: boolean;
+  fromSupabase?: boolean;
+}
 
 export type BackgroundMediaType = 'image' | 'video' | 'gif';
 
@@ -285,6 +314,8 @@ export interface StudioStyleConfig {
   motionEffect: MotionEffectPreset;
   /** Particle density / intensity for animated falling overlays */
   motionDensity?: MotionEffectDensity;
+  /** Active custom sprite particle overlay configuration (when motionEffect === 'custom-sprite') */
+  customParticle?: CustomParticleConfig | null;
   backdropStyle: TextBackdropStyle;
   backdropColor: string;
   /** Backdrop opacity (0 - 100 %) */

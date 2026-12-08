@@ -1,13 +1,19 @@
-import { useEffect, useRef } from 'react';
-import type { MotionEffectDensity, MotionEffectPreset } from '../types/evite';
+import { useEffect, useRef, useState } from 'react';
+import type {
+  CustomParticleConfig,
+  MotionEffectDensity,
+  MotionEffectPreset,
+} from '../types/evite';
 import {
   drawMotionOverlay,
+  loadCorsSafeSpriteImage,
   MOTION_LOOP_DURATION_MS,
 } from '../utils/motionEngine';
 
 interface MotionOverlayCanvasProps {
   preset: MotionEffectPreset;
   density?: MotionEffectDensity;
+  customParticle?: CustomParticleConfig | null;
   replayKey: number;
   hidden?: boolean;
 }
@@ -15,13 +21,51 @@ interface MotionOverlayCanvasProps {
 export function MotionOverlayCanvas({
   preset,
   density = 'medium',
+  customParticle = null,
   replayKey,
   hidden = false,
 }: MotionOverlayCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [loadedSpriteImg, setLoadedSpriteImg] = useState<HTMLImageElement | null>(null);
+
+  const spriteUrl =
+    preset === 'custom-sprite' ? customParticle?.spriteUrl ?? null : null;
+
+  // Load CORS-safe sprite image whenever custom sprite URL changes
+  useEffect(() => {
+    if (!spriteUrl) {
+      setLoadedSpriteImg(null);
+      return;
+    }
+
+    let cancelled = false;
+    let tempBlobUrl: string | undefined;
+
+    void loadCorsSafeSpriteImage(spriteUrl)
+      .then((res) => {
+        tempBlobUrl = res.tempBlobUrl;
+        if (!cancelled) {
+          setLoadedSpriteImg(res.img);
+        } else if (tempBlobUrl) {
+          URL.revokeObjectURL(tempBlobUrl);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setLoadedSpriteImg(null);
+      });
+
+    return () => {
+      cancelled = true;
+      if (tempBlobUrl) {
+        URL.revokeObjectURL(tempBlobUrl);
+      }
+    };
+  }, [spriteUrl]);
 
   useEffect(() => {
     if (preset === 'none' || hidden) return;
+    if (preset === 'custom-sprite' && (!customParticle || !loadedSpriteImg)) return;
+
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -63,7 +107,16 @@ export function MotionOverlayCanvas({
       if (cssWidth <= 0 || cssHeight <= 0) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, cssWidth, cssHeight);
-      drawMotionOverlay(ctx, cssWidth, cssHeight, preset, progress, density);
+      drawMotionOverlay(
+        ctx,
+        cssWidth,
+        cssHeight,
+        preset,
+        progress,
+        density,
+        customParticle,
+        loadedSpriteImg
+      );
     };
 
     if (prefersReducedMotion) {
@@ -89,7 +142,7 @@ export function MotionOverlayCanvas({
       window.cancelAnimationFrame(rafId);
       resizeObserver?.disconnect();
     };
-  }, [preset, density, replayKey, hidden]);
+  }, [preset, density, customParticle, loadedSpriteImg, replayKey, hidden]);
 
   if (preset === 'none' || hidden) {
     return null;
