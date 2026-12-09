@@ -99,6 +99,23 @@ const TEXT_FONT_OPTIONS = [
   { label: 'Cinzel Display', value: '"Cinzel", serif' },
 ];
 
+const ARTISTIC_STYLE_OPTIONS: { value: string; label: string }[] = [
+  { value: 'none', label: 'None / Prompt Only' },
+  { value: 'Watercolor Illustration', label: 'Watercolor Illustration' },
+  { value: 'Metallic Gold Line Art', label: 'Metallic Gold Line Art' },
+  { value: 'Botanical Ink & Wash', label: 'Botanical Ink & Wash' },
+  { value: 'Gouache & Pastel Painting', label: 'Gouache & Pastel Painting' },
+  { value: 'Vintage Engraving / Etching', label: 'Vintage Engraving / Etching' },
+  { value: 'Clean Vector / Flat Illustration', label: 'Clean Vector / Flat Illustration' },
+  { value: '3D Clay / Soft Sculpted', label: '3D Clay / Soft Sculpted' },
+  { value: 'Comic Book / Pop Art Ink', label: 'Comic Book / Pop Art Ink' },
+  { value: 'Stained Glass / Art Nouveau', label: 'Stained Glass / Art Nouveau' },
+  { value: 'Colored Pencil & Charcoal Sketch', label: 'Colored Pencil & Charcoal Sketch' },
+  { value: 'Kawaii / Cute Storybook', label: 'Kawaii / Cute Storybook' },
+  { value: 'Art Deco Gold Geometric', label: 'Art Deco Gold Geometric' },
+  { value: 'custom', label: 'Custom Style...' },
+];
+
 export function ArtistPadPanel({
   isOpen,
   onToggleOpen,
@@ -125,6 +142,8 @@ export function ArtistPadPanel({
   onRemoveRecentColor,
   onClearRecentColors,
 }: ArtistPadPanelProps) {
+  const [aiStyle, setAiStyle] = useState<string>('none');
+  const [aiCustomStyle, setAiCustomStyle] = useState<string>('');
   const [aiPrompt, setAiPrompt] = useState('');
   const [aiBusyMode, setAiBusyMode] = useState<'enhance' | 'sketch' | null>(null);
   const [aiMessage, setAiMessage] = useState<string | null>(null);
@@ -188,13 +207,41 @@ export function ArtistPadPanel({
   const handleAiArtist = async (mode: 'enhance' | 'sketch') => {
     setAiError(null);
     setAiMessage(null);
+
+    const activeStyle =
+      aiStyle === 'custom'
+        ? aiCustomStyle.trim()
+        : aiStyle === 'none'
+          ? ''
+          : aiStyle;
+    const subject = aiPrompt.trim();
+
+    if (aiStyle === 'custom' && !activeStyle && !subject) {
+      setAiError('Please describe your custom art style or enter a prompt.');
+      return;
+    }
+
+    const combinedPrompt =
+      activeStyle && subject
+        ? `${activeStyle} — ${subject}`
+        : activeStyle || subject;
+
+    if (!combinedPrompt) {
+      setAiError(
+        mode === 'enhance'
+          ? 'Pick an Artistic Style above or enter a style/subject prompt to enhance your drawing.'
+          : 'Enter a subject (and optional Artistic Style) to generate line art to color.'
+      );
+      return;
+    }
+
     setAiBusyMode(mode);
     try {
       const drawingDataUrl =
         mode === 'enhance' ? onGetDrawingLayerDataUrl() : undefined;
       const resultUrl = await runAiArtistAssistant({
         mode,
-        prompt: aiPrompt,
+        prompt: combinedPrompt,
         aspectRatio,
         drawingDataUrl,
         knockoutWhiteBg: mode === 'enhance',
@@ -202,8 +249,8 @@ export function ArtistPadPanel({
       await onDrawImageOntoLayer(resultUrl, true);
       setAiMessage(
         mode === 'enhance'
-          ? 'Enhanced your drawing layer while keeping typed text crisp on top!'
-          : 'Generated clean line art onto the drawing layer—ready to paint & color!'
+          ? `Enhanced your drawing layer${activeStyle ? ` in ${activeStyle}` : ''} while keeping typed text crisp on top!`
+          : `Generated clean line art${activeStyle ? ` (${activeStyle})` : ''} onto the drawing layer—ready to paint & color!`
       );
     } catch (err) {
       setAiError(
@@ -525,6 +572,47 @@ export function ArtistPadPanel({
               <span className="text-[10.5px] text-[var(--iqc-text-muted)]">
                 Protects typed text layer
               </span>
+            </div>
+
+            {/* Artistic Style Dropdown Menu (44px mobile-friendly touch target) */}
+            <div className="space-y-2">
+              <div>
+                <label
+                  htmlFor="artist-ai-style-select"
+                  className="mb-1 block text-[12px] font-medium text-[var(--iqc-text-muted)]"
+                >
+                  Artistic Style
+                </label>
+                <select
+                  id="artist-ai-style-select"
+                  value={aiStyle}
+                  onChange={(e) => {
+                    setAiStyle(e.target.value);
+                    if (aiError) setAiError(null);
+                  }}
+                  className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-3 py-2 text-[13px] font-medium text-[var(--iqc-text)] transition-[border-color] duration-150 hover:border-[var(--iqc-accent)]"
+                >
+                  {ARTISTIC_STYLE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {aiStyle === 'custom' && (
+                <input
+                  type="text"
+                  value={aiCustomStyle}
+                  onChange={(e) => {
+                    setAiCustomStyle(e.target.value);
+                    if (aiError) setAiError(null);
+                  }}
+                  placeholder="Describe your custom art style (e.g., 'neon cyberpunk ink' or 'impasto oil painting')..."
+                  aria-label="Custom artistic style"
+                  className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-gold-border)] bg-[var(--iqc-surface)] px-3 py-2 text-[13px] text-[var(--iqc-text)] placeholder:text-[var(--iqc-text-placeholder)] transition-all duration-150"
+                />
+              )}
             </div>
 
             <input
