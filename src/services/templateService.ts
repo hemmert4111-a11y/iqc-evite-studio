@@ -92,7 +92,12 @@ function normalizeLayout(raw?: string | null): TextLayoutPreset {
     raw === 'editorial-split' ||
     raw === 'modern-left' ||
     raw === 'arched-header' ||
-    raw === 'ticket'
+    raw === 'ticket' ||
+    raw === 'top-bottom-split' ||
+    raw === 'monogram-crest' ||
+    raw === 'asymmetric-cascade' ||
+    raw === 'bold-poster-stack' ||
+    raw === 'ribbon-badge'
   ) {
     return raw;
   }

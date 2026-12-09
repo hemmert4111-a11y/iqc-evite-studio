@@ -49,7 +49,12 @@ export type TextLayoutPreset =
   | 'editorial-split'
   | 'modern-left'
   | 'arched-header'
-  | 'ticket';
+  | 'ticket'
+  | 'top-bottom-split'
+  | 'monogram-crest'
+  | 'asymmetric-cascade'
+  | 'bold-poster-stack'
+  | 'ribbon-badge';
 
 export type TextEffectMode =
   | 'none'

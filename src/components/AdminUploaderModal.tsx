@@ -1067,6 +1067,11 @@ export function AdminUploaderModal({
                   <option value="modern-left">Modern Left</option>
                   <option value="arched-header">Arched Header</option>
                   <option value="ticket">Ticket / Pass</option>
+                  <option value="top-bottom-split">Top &amp; Bottom Split</option>
+                  <option value="monogram-crest">Monogram Crest</option>
+                  <option value="asymmetric-cascade">Asymmetric Cascade</option>
+                  <option value="bold-poster-stack">Bold Poster Stack</option>
+                  <option value="ribbon-badge">Ribbon Badge</option>
                 </select>
               </div>
 

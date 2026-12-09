@@ -50,6 +50,31 @@ const LAYOUT_PRESETS: {
     label: 'Ticket / Pass',
     description: 'Boarding-pass stub & divider',
   },
+  {
+    id: 'top-bottom-split',
+    label: 'Top & Bottom Split',
+    description: 'Title at top, details pinned below',
+  },
+  {
+    id: 'monogram-crest',
+    label: 'Monogram Crest',
+    description: 'Oversized initials & classic rule lines',
+  },
+  {
+    id: 'asymmetric-cascade',
+    label: 'Asymmetric Cascade',
+    description: 'Staggered left-to-right editorial flow',
+  },
+  {
+    id: 'bold-poster-stack',
+    label: 'Bold Poster Stack',
+    description: 'Oversized edge-to-edge headline & footer',
+  },
+  {
+    id: 'ribbon-badge',
+    label: 'Ribbon Badge',
+    description: 'Framed header banner & pill details',
+  },
 ];
 
 export function DetailsTab({

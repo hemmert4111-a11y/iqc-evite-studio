@@ -1103,7 +1103,12 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
 
         {/* Custom Text Layer + Text Backdrop */}
         <div
-          className="pointer-events-none relative z-10 flex h-full w-full flex-col items-center justify-center p-6 sm:p-8"
+          className={`pointer-events-none relative z-10 flex h-full w-full flex-col items-center p-6 sm:p-8 ${
+            styleConfig.layoutPreset === 'top-bottom-split' ||
+            styleConfig.layoutPreset === 'asymmetric-cascade'
+              ? 'justify-between'
+              : 'justify-center'
+          }`}
           style={{
             transform: `translateY(${styleConfig.verticalOffset}px)`,
           }}
@@ -1115,6 +1120,11 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                 : 'static-text'
             }
             className={`relative w-full transition-[background-color,border-color,padding,border-radius] duration-200 ${
+              styleConfig.layoutPreset === 'top-bottom-split' ||
+              styleConfig.layoutPreset === 'asymmetric-cascade'
+                ? 'flex h-full flex-col justify-between'
+                : ''
+            } ${
               styleConfig.motionEffect === 'foil-shimmer' && !isExporting
                 ? 'iqc-foil-entrance'
                 : ''
@@ -1570,6 +1580,458 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                     </p>
                   )}
                 </div>
+              </div>
+            )}
+
+            {/* Layout 6: Top & Bottom Split (Wide-open center for Picture Frame / focal artwork) */}
+            {styleConfig.layoutPreset === 'top-bottom-split' && (
+              <div className="relative z-[1] flex h-full w-full flex-col items-center justify-between text-center">
+                <div className="flex w-full flex-col items-center pt-1">
+                  <h1
+                    className={`max-w-full break-words ${headlineFont.titleTrackingClass ?? ''}`}
+                    style={{
+                      fontFamily: headlineFont.titleFontFamily,
+                      fontSize: `${computedTitlePx}px`,
+                      lineHeight: headlineFont.isScript ? 1.1 : 1.14,
+                      letterSpacing: `${styleConfig.letterSpacing}em`,
+                      ...getTitleEffectStyle(),
+                      ...headlineBoldStyle,
+                    }}
+                  >
+                    {titleText}
+                  </h1>
+                  <div
+                    className="mt-2.5 h-[1.5px] w-14 opacity-80"
+                    style={getDividerBackground()}
+                  />
+                </div>
+
+                {/* Open Center Negative Space (for Picture Frame or focal artwork) */}
+                <div aria-hidden="true" className="min-h-[38%] w-full flex-1" />
+
+                <div className="flex w-full flex-col items-center space-y-1 pb-1">
+                  {design.dateTime.trim() && (
+                    <p
+                      className="w-full break-words"
+                      style={{
+                        fontFamily: bodyFont.bodyFontFamily,
+                        fontSize: `${computedBodyPx}px`,
+                        lineHeight: styleConfig.lineHeight,
+                        color: styleConfig.bodyColor,
+                        textShadow: bodyEffectShadow,
+                        ...bodyBoldStyle,
+                      }}
+                    >
+                      {design.dateTime}
+                    </p>
+                  )}
+                  {design.location.trim() && (
+                    <p
+                      className="w-full break-words opacity-92"
+                      style={{
+                        fontFamily: bodyFont.bodyFontFamily,
+                        fontSize: `${computedSubPx}px`,
+                        lineHeight: styleConfig.lineHeight,
+                        color: styleConfig.bodyColor,
+                        textShadow: bodyEffectShadow,
+                        ...bodyBoldStyle,
+                      }}
+                    >
+                      {design.location}
+                    </p>
+                  )}
+                  {design.details.trim() && (
+                    <p
+                      className="pt-1 w-full max-w-[28ch] break-words opacity-85"
+                      style={{
+                        fontFamily: bodyFont.bodyFontFamily,
+                        fontSize: `${Math.max(11, computedSubPx - 1)}px`,
+                        lineHeight: styleConfig.lineHeight,
+                        color: styleConfig.bodyColor,
+                        textShadow: bodyEffectShadow,
+                        ...bodyBoldStyle,
+                      }}
+                    >
+                      {design.details}
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Layout 7: Monogram Crest (Oversized initials flanked by hairline dividers) */}
+            {styleConfig.layoutPreset === 'monogram-crest' && (
+              <div className="relative z-[1] flex w-full flex-col items-center text-center">
+                <div className="mb-3 flex w-full items-center justify-center gap-3">
+                  <span
+                    className="h-px flex-1 opacity-75"
+                    style={getDividerBackground()}
+                  />
+                  <span
+                    className="px-1 font-semibold uppercase tracking-[0.14em]"
+                    style={{
+                      fontFamily: headlineFont.titleFontFamily,
+                      fontSize: `${Math.round(computedTitlePx * 1.45)}px`,
+                      lineHeight: 1,
+                      ...getTitleEffectStyle(),
+                      ...headlineBoldStyle,
+                    }}
+                  >
+                    {extractMonogramInitials(titleText)}
+                  </span>
+                  <span
+                    className="h-px flex-1 opacity-75"
+                    style={getDividerBackground()}
+                  />
+                </div>
+
+                <h1
+                  className={`max-w-full break-words ${headlineFont.titleTrackingClass ?? ''}`}
+                  style={{
+                    fontFamily: headlineFont.titleFontFamily,
+                    fontSize: `${Math.round(computedTitlePx * 0.88)}px`,
+                    lineHeight: headlineFont.isScript ? 1.12 : 1.18,
+                    letterSpacing: `${styleConfig.letterSpacing}em`,
+                    ...getTitleEffectStyle(),
+                    ...headlineBoldStyle,
+                  }}
+                >
+                  {titleText}
+                </h1>
+
+                <div
+                  className="my-3.5 h-[1px] w-16 opacity-70"
+                  style={getDividerBackground()}
+                />
+
+                {design.dateTime.trim() && (
+                  <p
+                    className="w-full break-words"
+                    style={{
+                      fontFamily: bodyFont.bodyFontFamily,
+                      fontSize: `${computedBodyPx}px`,
+                      lineHeight: styleConfig.lineHeight,
+                      color: styleConfig.bodyColor,
+                      textShadow: bodyEffectShadow,
+                      ...bodyBoldStyle,
+                    }}
+                  >
+                    {design.dateTime}
+                  </p>
+                )}
+
+                {design.location.trim() && (
+                  <p
+                    className="mt-2 w-full break-words opacity-92"
+                    style={{
+                      fontFamily: bodyFont.bodyFontFamily,
+                      fontSize: `${computedSubPx}px`,
+                      lineHeight: styleConfig.lineHeight,
+                      color: styleConfig.bodyColor,
+                      textShadow: bodyEffectShadow,
+                      ...bodyBoldStyle,
+                    }}
+                  >
+                    {design.location}
+                  </p>
+                )}
+
+                {design.details.trim() && (
+                  <p
+                    className="mt-3.5 w-full max-w-[26ch] break-words opacity-85"
+                    style={{
+                      fontFamily: bodyFont.bodyFontFamily,
+                      fontSize: `${Math.max(11, computedSubPx - 1)}px`,
+                      lineHeight: styleConfig.lineHeight,
+                      color: styleConfig.bodyColor,
+                      textShadow: bodyEffectShadow,
+                      ...bodyBoldStyle,
+                    }}
+                  >
+                    {design.details}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Layout 8: Asymmetric Cascade (Staggered left -> right -> left editorial flow) */}
+            {styleConfig.layoutPreset === 'asymmetric-cascade' && (
+              <div className="relative z-[1] flex h-full w-full flex-col justify-between gap-4">
+                {/* Upper Third: Pre-header + Main Headline Flush-Left */}
+                <div className="flex w-[86%] flex-col items-start text-left">
+                  <span
+                    className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.26em]"
+                    style={getAccentEffectStyle()}
+                  >
+                    You&apos;re Invited
+                  </span>
+                  <h1
+                    className={`max-w-full break-words ${headlineFont.titleTrackingClass ?? ''}`}
+                    style={{
+                      fontFamily: headlineFont.titleFontFamily,
+                      fontSize: `${computedTitlePx}px`,
+                      lineHeight: headlineFont.isScript ? 1.1 : 1.12,
+                      letterSpacing: `${styleConfig.letterSpacing}em`,
+                      ...getTitleEffectStyle(),
+                      ...headlineBoldStyle,
+                    }}
+                  >
+                    {titleText}
+                  </h1>
+                  <div
+                    className="mt-2.5 h-[2px] w-12 opacity-80"
+                    style={getDividerBackground()}
+                  />
+                </div>
+
+                {/* Middle: Date / Time Offset Center-Right */}
+                {design.dateTime.trim() && (
+                  <div
+                    className="ml-auto w-[78%] border-r-2 pr-3.5 text-right"
+                    style={{ borderColor: styleConfig.accentColor }}
+                  >
+                    <div
+                      className="mb-0.5 text-[9.5px] font-semibold uppercase tracking-[0.2em]"
+                      style={getAccentEffectStyle()}
+                    >
+                      Date &amp; Time
+                    </div>
+                    <p
+                      className="break-words"
+                      style={{
+                        fontFamily: bodyFont.bodyFontFamily,
+                        fontSize: `${computedBodyPx}px`,
+                        lineHeight: styleConfig.lineHeight,
+                        color: styleConfig.bodyColor,
+                        textShadow: bodyEffectShadow,
+                        ...bodyBoldStyle,
+                      }}
+                    >
+                      {design.dateTime}
+                    </p>
+                  </div>
+                )}
+
+                {/* Bottom: Venue & RSVP Anchored Flush-Left */}
+                <div className="flex w-[84%] flex-col items-start text-left">
+                  {design.location.trim() && (
+                    <p
+                      className="w-full break-words opacity-95"
+                      style={{
+                        fontFamily: bodyFont.bodyFontFamily,
+                        fontSize: `${computedSubPx}px`,
+                        lineHeight: styleConfig.lineHeight,
+                        color: styleConfig.bodyColor,
+                        textShadow: bodyEffectShadow,
+                        ...bodyBoldStyle,
+                      }}
+                    >
+                      {design.location}
+                    </p>
+                  )}
+                  {design.details.trim() && (
+                    <p
+                      className="mt-1.5 w-full break-words opacity-82"
+                      style={{
+                        fontFamily: bodyFont.bodyFontFamily,
+                        fontSize: `${Math.max(11, computedSubPx - 1)}px`,
+                        lineHeight: styleConfig.lineHeight,
+                        color: styleConfig.bodyColor,
+                        textShadow: bodyEffectShadow,
+                        ...bodyBoldStyle,
+                      }}
+                    >
+                      {design.details}
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Layout 9: Bold Poster Stack (Oversized edge-to-edge headline & 2-row footer) */}
+            {styleConfig.layoutPreset === 'bold-poster-stack' && (
+              <div className="relative z-[1] flex w-full flex-col items-stretch text-left">
+                <h1
+                  className={`w-full break-words uppercase ${headlineFont.titleTrackingClass ?? ''}`}
+                  style={{
+                    fontFamily: headlineFont.titleFontFamily,
+                    fontSize: `${Math.round(computedTitlePx * 1.18)}px`,
+                    lineHeight: headlineFont.isScript ? 1.06 : 1.02,
+                    letterSpacing: `${Math.max(-0.02, styleConfig.letterSpacing)}em`,
+                    ...getTitleEffectStyle(),
+                    ...headlineBoldStyle,
+                  }}
+                >
+                  {titleText}
+                </h1>
+
+                <div
+                  className="my-4 h-[3px] w-full rounded-full opacity-90"
+                  style={getDividerBackground()}
+                />
+
+                {/* Compact 2-Row Detail Footer */}
+                <div className="space-y-2.5">
+                  <div className="grid grid-cols-2 gap-3 text-left">
+                    {design.dateTime.trim() && (
+                      <div>
+                        <div
+                          className="mb-0.5 text-[9.5px] font-bold uppercase tracking-[0.2em]"
+                          style={getAccentEffectStyle()}
+                        >
+                          When
+                        </div>
+                        <p
+                          className="break-words"
+                          style={{
+                            fontFamily: bodyFont.bodyFontFamily,
+                            fontSize: `${Math.max(11, computedSubPx - 1)}px`,
+                            lineHeight: styleConfig.lineHeight,
+                            color: styleConfig.bodyColor,
+                            textShadow: bodyEffectShadow,
+                            ...bodyBoldStyle,
+                          }}
+                        >
+                          {design.dateTime}
+                        </p>
+                      </div>
+                    )}
+                    {design.location.trim() && (
+                      <div>
+                        <div
+                          className="mb-0.5 text-[9.5px] font-bold uppercase tracking-[0.2em]"
+                          style={getAccentEffectStyle()}
+                        >
+                          Where
+                        </div>
+                        <p
+                          className="break-words opacity-92"
+                          style={{
+                            fontFamily: bodyFont.bodyFontFamily,
+                            fontSize: `${Math.max(11, computedSubPx - 1)}px`,
+                            lineHeight: styleConfig.lineHeight,
+                            color: styleConfig.bodyColor,
+                            textShadow: bodyEffectShadow,
+                            ...bodyBoldStyle,
+                          }}
+                        >
+                          {design.location}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  {design.details.trim() && (
+                    <p
+                      className="border-t pt-2 text-center opacity-85"
+                      style={{
+                        borderColor: hexToRgba(styleConfig.accentColor, 0.45),
+                        fontFamily: bodyFont.bodyFontFamily,
+                        fontSize: `${Math.max(11, computedSubPx - 1)}px`,
+                        lineHeight: styleConfig.lineHeight,
+                        color: styleConfig.bodyColor,
+                        textShadow: bodyEffectShadow,
+                        ...bodyBoldStyle,
+                      }}
+                    >
+                      {design.details}
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Layout 10: Ribbon Badge (Framed header banner & rounded accent pill date/time) */}
+            {styleConfig.layoutPreset === 'ribbon-badge' && (
+              <div className="relative z-[1] flex w-full flex-col items-center text-center">
+                {/* Decorative Header Banner / Frame */}
+                <div
+                  className="relative w-full rounded-[12px] border-2 px-4 py-3.5"
+                  style={{
+                    borderColor: styleConfig.accentColor,
+                    backgroundColor: hasBackdrop
+                      ? 'transparent'
+                      : lightHeadline
+                        ? 'rgba(15, 28, 46, 0.34)'
+                        : 'rgba(255, 253, 248, 0.72)',
+                  }}
+                >
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-[3px] rounded-[8px] border opacity-55"
+                    style={{ borderColor: styleConfig.accentColor }}
+                  />
+                  <h1
+                    className={`relative z-[1] max-w-full break-words ${headlineFont.titleTrackingClass ?? ''}`}
+                    style={{
+                      fontFamily: headlineFont.titleFontFamily,
+                      fontSize: `${Math.round(computedTitlePx * 0.94)}px`,
+                      lineHeight: headlineFont.isScript ? 1.12 : 1.15,
+                      letterSpacing: `${styleConfig.letterSpacing}em`,
+                      ...getTitleEffectStyle(),
+                      ...headlineBoldStyle,
+                    }}
+                  >
+                    {titleText}
+                  </h1>
+                </div>
+
+                {/* Rounded Accent Pill for Date & Time */}
+                {design.dateTime.trim() && (
+                  <div
+                    className="mt-4 inline-flex max-w-full items-center justify-center rounded-full border px-4 py-1.5"
+                    style={{
+                      borderColor: styleConfig.accentColor,
+                      backgroundColor: hexToRgba(styleConfig.accentColor, 0.2),
+                    }}
+                  >
+                    <p
+                      className="break-words"
+                      style={{
+                        fontFamily: bodyFont.bodyFontFamily,
+                        fontSize: `${computedSubPx}px`,
+                        lineHeight: styleConfig.lineHeight,
+                        color: styleConfig.bodyColor,
+                        textShadow: bodyEffectShadow,
+                        ...bodyBoldStyle,
+                      }}
+                    >
+                      {design.dateTime}
+                    </p>
+                  </div>
+                )}
+
+                {design.location.trim() && (
+                  <p
+                    className="mt-3 w-full break-words opacity-95"
+                    style={{
+                      fontFamily: bodyFont.bodyFontFamily,
+                      fontSize: `${computedSubPx}px`,
+                      lineHeight: styleConfig.lineHeight,
+                      color: styleConfig.bodyColor,
+                      textShadow: bodyEffectShadow,
+                      ...bodyBoldStyle,
+                    }}
+                  >
+                    {design.location}
+                  </p>
+                )}
+
+                {design.details.trim() && (
+                  <p
+                    className="mt-2.5 w-full max-w-[26ch] break-words opacity-85"
+                    style={{
+                      fontFamily: bodyFont.bodyFontFamily,
+                      fontSize: `${Math.max(11, computedSubPx - 1)}px`,
+                      lineHeight: styleConfig.lineHeight,
+                      color: styleConfig.bodyColor,
+                      textShadow: bodyEffectShadow,
+                      ...bodyBoldStyle,
+                    }}
+                  >
+                    {design.details}
+                  </p>
+                )}
               </div>
             )}
           </div>
@@ -2115,6 +2577,26 @@ function getElementFinishStyle(
     style.mixBlendMode = isLightColor(color) ? 'screen' : 'multiply';
   }
   return style;
+}
+
+function extractMonogramInitials(title: string): string {
+  const cleaned = title.replace(/['’]s\b/gi, '').trim();
+  if (!cleaned) return 'IQC';
+  // Couple format: "Emma & Liam" -> "E&L"
+  const ampMatch = cleaned.match(/([A-Za-z])[A-Za-z]*\s*(?:&|and|\+)\s*([A-Za-z])/i);
+  if (ampMatch) {
+    return `${ampMatch[1].toUpperCase()}&${ampMatch[2].toUpperCase()}`;
+  }
+  const words = cleaned
+    .split(/[^A-Za-z0-9]+/)
+    .filter((w) => w.length > 0 && !/^(the|of|for|at|to|in|a|an)$/i.test(w));
+  if (words.length >= 2) {
+    return `${words[0][0]}${words[1][0]}`.toUpperCase();
+  }
+  if (words.length === 1) {
+    return words[0].slice(0, 2).toUpperCase();
+  }
+  return 'IQC';
 }
 
 function isLightColor(hex: string): boolean {
