@@ -14,6 +14,17 @@ export type ArtistToolId =
 
 export type ArtistCanvasBg = '#FFFDF8' | '#FFFFFF' | '#0F1C2E' | 'transparent';
 
+export type ArtistTextStyleId =
+  | 'solid'
+  | 'gold-foil'
+  | 'rose-gold'
+  | 'chrome-silver'
+  | 'watercolor-wash'
+  | 'neon-glow'
+  | 'embossed-3d'
+  | 'comic-pop'
+  | 'glitter-stardust';
+
 export interface ArtistTextItem {
   id: string;
   text: string;
@@ -25,6 +36,12 @@ export interface ArtistTextItem {
   color: string;
   fontFamily: string;
   fontWeight: number;
+  /** Rich artistic text finish */
+  textStyle?: ArtistTextStyleId;
+  /** Optional AI-rendered transparent PNG lettering graphic */
+  stylizedImageUrl?: string | null;
+  /** Toggle between AI-stylized graphic and editable typed text */
+  useStylizedGraphic?: boolean;
 }
 
 export interface ArtistPadState {

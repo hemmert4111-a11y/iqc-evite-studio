@@ -33,10 +33,12 @@ import type {
   ArtistCanvasBg,
   ArtistPadState,
   ArtistTextItem,
+  ArtistTextStyleId,
   ArtistToolId,
   SavedArtistDraft,
 } from '../types/artistPad';
-import { runAiArtistAssistant } from '../services/aiArtistService';
+import { runAiArtistAssistant, runAiStylizeText } from '../services/aiArtistService';
+import { ARTIST_TEXT_STYLE_OPTIONS } from '../utils/artistTextStyles';
 import { SpectrumColorPicker } from './SpectrumColorPicker';
 import { TouchSlider } from './TouchSlider';
 
@@ -146,6 +148,8 @@ export function ArtistPadPanel({
   const [aiCustomStyle, setAiCustomStyle] = useState<string>('');
   const [aiPrompt, setAiPrompt] = useState('');
   const [aiBusyMode, setAiBusyMode] = useState<'enhance' | 'sketch' | null>(null);
+  const [stylizingText, setStylizingText] = useState(false);
+  const [stylizeTextError, setStylizeTextError] = useState<string | null>(null);
   const [aiMessage, setAiMessage] = useState<string | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
   const [actionStatus, setActionStatus] = useState<string | null>(null);
@@ -167,11 +171,41 @@ export function ArtistPadPanel({
       color: padState.canvasBg === '#0F1C2E' ? '#FBF4E8' : padState.color,
       fontFamily: '"Playfair Display", Georgia, serif',
       fontWeight: 600,
+      textStyle: 'solid',
     };
     onUpdatePadState({
       textItems: [...padState.textItems, nextItem],
       selectedTextId: id,
     });
+  };
+
+  const handleStylizeSelectedText = async () => {
+    if (!selectedText || !selectedText.text.trim()) return;
+    setStylizingText(true);
+    setStylizeTextError(null);
+    try {
+      const activeStyle =
+        aiStyle === 'custom'
+          ? aiCustomStyle.trim()
+          : aiStyle === 'none'
+            ? 'Liquid Gold Foil & Fine Stationery Calligraphy'
+            : aiStyle;
+      const stylizedUrl = await runAiStylizeText({
+        text: selectedText.text,
+        style: activeStyle,
+        aspectRatio,
+      });
+      handleUpdateSelectedText({
+        stylizedImageUrl: stylizedUrl,
+        useStylizedGraphic: true,
+      });
+    } catch (err) {
+      setStylizeTextError(
+        err instanceof Error ? err.message : 'Could not stylize text. Please try again.'
+      );
+    } finally {
+      setStylizingText(false);
+    }
   };
 
   const handleUpdateSelectedText = (patch: Partial<ArtistTextItem>) => {
@@ -519,6 +553,102 @@ export function ArtistPadPanel({
                   </button>
                 </div>
 
+                {/* Artistic Text Style Selector + Swatch Preview Bar */}
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="artist-text-artistic-style"
+                    className="block text-[12px] font-medium text-[var(--iqc-text-muted)]"
+                  >
+                    Artistic Text Style
+                  </label>
+                  <select
+                    id="artist-text-artistic-style"
+                    value={selectedText.textStyle ?? 'solid'}
+                    onChange={(e) =>
+                      handleUpdateSelectedText({
+                        textStyle: e.target.value as ArtistTextStyleId,
+                        useStylizedGraphic: false,
+                      })
+                    }
+                    className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-3 py-2 text-[12.5px] font-medium text-[var(--iqc-text)] hover:border-[var(--iqc-accent)]"
+                  >
+                    {ARTIST_TEXT_STYLE_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  <div className="grid grid-cols-9 gap-1 pt-0.5">
+                    {ARTIST_TEXT_STYLE_OPTIONS.map((opt) => {
+                      const active = (selectedText.textStyle ?? 'solid') === opt.id && !selectedText.useStylizedGraphic;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          title={opt.label}
+                          aria-label={`Apply ${opt.label} text style`}
+                          onClick={() =>
+                            handleUpdateSelectedText({
+                              textStyle: opt.id,
+                              useStylizedGraphic: false,
+                            })
+                          }
+                          className={`flex h-9 w-full items-center justify-center rounded-full transition-transform hover:scale-110 active:scale-95 ${
+                            active
+                              ? 'ring-2 ring-[var(--iqc-accent)] ring-offset-1 ring-offset-[var(--iqc-surface)]'
+                              : ''
+                          }`}
+                        >
+                          <span
+                            className="h-6 w-6 rounded-full border border-white/30 shadow-xs"
+                            style={{ background: opt.swatchBg }}
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Optional AI Stylize Text Button + Toggleable Typed Text / AI Art */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={stylizingText || !selectedText.text.trim()}
+                    onClick={() => void handleStylizeSelectedText()}
+                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-[10px] border border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] px-3 text-[12px] font-semibold text-[var(--iqc-accent-text)] transition-colors hover:bg-[var(--iqc-accent)] hover:text-[var(--iqc-on-accent)] disabled:opacity-55"
+                  >
+                    {stylizingText ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5" />
+                    )}
+                    {stylizingText ? 'Stylizing Lettering...' : '✨ AI Stylize Text'}
+                  </button>
+
+                  {selectedText.stylizedImageUrl && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleUpdateSelectedText({
+                          useStylizedGraphic: !selectedText.useStylizedGraphic,
+                        })
+                      }
+                      className="inline-flex min-h-[44px] items-center justify-center rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-3 text-[11.5px] font-semibold text-[var(--iqc-text)] hover:border-[var(--iqc-accent)]"
+                    >
+                      {selectedText.useStylizedGraphic
+                        ? 'Switch to Typed Text'
+                        : 'Show AI Art'}
+                    </button>
+                  )}
+                </div>
+
+                {stylizeTextError && (
+                  <p role="alert" className="text-[11.5px] font-medium text-[var(--iqc-oxblood-text)]">
+                    {stylizeTextError}
+                  </p>
+                )}
+
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <select
                     value={selectedText.fontFamily}
@@ -557,6 +687,17 @@ export function ArtistPadPanel({
                   step={2}
                   valueLabel={`${selectedText.fontSize}px`}
                   onChange={(v) => handleUpdateSelectedText({ fontSize: v })}
+                />
+
+                <TouchSlider
+                  id="artist-text-boldness"
+                  label="Text Boldness"
+                  value={selectedText.fontWeight}
+                  min={300}
+                  max={900}
+                  step={100}
+                  valueLabel={`${selectedText.fontWeight}`}
+                  onChange={(v) => handleUpdateSelectedText({ fontWeight: v })}
                 />
               </div>
             )}

@@ -1,7 +1,60 @@
 import type { AspectRatioMode } from '../types/evite';
 import { processCustomFrameImage } from '../utils/frameTransparency';
 
-export type AiArtistMode = 'enhance' | 'sketch';
+export type AiArtistMode = 'enhance' | 'sketch' | 'stylize-text';
+
+export async function runAiStylizeText(params: {
+  text: string;
+  style: string;
+  aspectRatio: AspectRatioMode;
+}): Promise<string> {
+  const cleanText = params.text.trim();
+  if (!cleanText) {
+    throw new Error('Please type text first before stylizing.');
+  }
+
+  let response: Response;
+  try {
+    response = await fetch('/.netlify/functions/create-ai-artist', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: 'stylize-text',
+        text: cleanText,
+        prompt: params.style.trim() || 'Liquid Gold Foil & Fine Calligraphy',
+        aspectRatio: params.aspectRatio,
+      }),
+    });
+  } catch {
+    throw new Error(
+      'Could not reach the AI Stylize Text endpoint. Please run on Netlify or `netlify dev`.'
+    );
+  }
+
+  const data = (await response.json().catch(() => ({}))) as {
+    imageUrl?: string;
+    error?: string;
+  };
+
+  if (!response.ok || !data.imageUrl) {
+    throw new Error(
+      data.error || `AI Stylize Text returned an error (${response.status}).`
+    );
+  }
+
+  // Auto-knockout pure #FFFFFF background so the AI lettering graphic is 100% transparent
+  try {
+    const res = await fetch(data.imageUrl);
+    const blob = await res.blob();
+    const tempFile = new File([blob], 'ai-text-art.png', {
+      type: blob.type || 'image/png',
+    });
+    const processed = await processCustomFrameImage(tempFile, true);
+    return processed.dataUrl;
+  } catch {
+    return data.imageUrl;
+  }
+}
 
 export async function runAiArtistAssistant(params: {
   mode: AiArtistMode;

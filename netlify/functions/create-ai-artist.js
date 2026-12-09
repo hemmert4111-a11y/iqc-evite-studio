@@ -95,12 +95,29 @@ export const handler = async (event) => {
     };
   }
 
-  const mode = body.mode === 'enhance' ? 'enhance' : 'sketch';
+  const mode =
+    body.mode === 'enhance'
+      ? 'enhance'
+      : body.mode === 'stylize-text'
+        ? 'stylize-text'
+        : 'sketch';
   const prompt =
     typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 180) : '';
+  const textPhrase =
+    typeof body.text === 'string' ? body.text.trim().slice(0, 80) : '';
   const aspectRatio = body.aspectRatio === '9:16' ? '9:16' : '5:7';
 
-  if (!prompt) {
+  if (mode === 'stylize-text' && !textPhrase) {
+    return {
+      statusCode: 400,
+      headers: JSON_HEADERS,
+      body: JSON.stringify({
+        error: 'Please type a phrase to stylize into illustrated lettering.',
+      }),
+    };
+  }
+
+  if (mode !== 'stylize-text' && !prompt) {
     return {
       statusCode: 400,
       headers: JSON_HEADERS,
@@ -139,6 +156,14 @@ export const handler = async (event) => {
         { inlineData: { mimeType, data: base64Data } },
         { text: enhancePrompt },
       ];
+    } else if (mode === 'stylize-text') {
+      const activeStyle = prompt || 'Liquid Gold Foil & Fine Stationery Calligraphy';
+      const stylizePrompt = [
+        `Render the exact text phrase "${textPhrase}" as a single centered isolated artistic hand-lettering graphic in ${activeStyle} style.`,
+        `Exact spelling of "${textPhrase}" is strictly mandatory — do not misspell, duplicate, add, or omit any letters or punctuation.`,
+        'Crisp clean outer edges, centered horizontally with generous white margins on a 100% pure solid flat #FFFFFF white background, zero background texture, zero card frame, zero watermarks.',
+      ].join(' ');
+      parts = [{ text: stylizePrompt }];
     } else {
       const sketchPrompt = [
         `Clean crisp black-and-white line art coloring illustration of: ${prompt}.`,

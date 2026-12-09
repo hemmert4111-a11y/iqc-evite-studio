@@ -11,6 +11,10 @@ import type {
   ArtistPadState,
   ArtistTextItem,
 } from '../types/artistPad';
+import {
+  drawStyledArtistTextOnCanvas,
+  getArtistTextCssStyle,
+} from '../utils/artistTextStyles';
 
 interface ArtistPadCanvasProps {
   aspectRatio: AspectRatioMode;
@@ -349,27 +353,37 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
           // 1. Freehand drawing layer
           ctx.drawImage(canvas, 0, 0);
 
-          // 2. Separate crisp typed text layer (scaled cleanly from preview coordinates)
+          // 2. Separate crisp typed text layer (styled finishes or AI-stylized transparent PNG)
           const previewW = containerRef.current?.getBoundingClientRect().width || 376;
           const textScale = out.width / previewW;
           for (const item of padState.textItems) {
-            if (!item.text.trim()) continue;
-            ctx.save();
-            ctx.fillStyle = item.color;
-            ctx.font = `${item.fontWeight} ${Math.round(
-              item.fontSize * textScale
-            )}px ${item.fontFamily}`;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
             const tx = (item.x / 100) * out.width;
             const ty = (item.y / 100) * out.height;
-            const lines = item.text.split('\n');
-            const lineH = item.fontSize * textScale * 1.18;
-            lines.forEach((line, idx) => {
-              const offsetY = (idx - (lines.length - 1) / 2) * lineH;
-              ctx.fillText(line, tx, ty + offsetY);
-            });
-            ctx.restore();
+
+            if (item.useStylizedGraphic && item.stylizedImageUrl) {
+              try {
+                const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+                  const el = new Image();
+                  el.crossOrigin = 'anonymous';
+                  el.onload = () => resolve(el);
+                  el.onerror = () => reject(new Error('Stylized text image failed'));
+                  el.src = item.stylizedImageUrl!;
+                });
+                const targetW = Math.min(out.width * 0.85, Math.max(180, item.fontSize * textScale * 6.5));
+                const aspect = (img.naturalWidth || 1) / Math.max(1, img.naturalHeight || 1);
+                const drawW = targetW;
+                const drawH = drawW / aspect;
+                ctx.drawImage(img, tx - drawW / 2, ty - drawH / 2, drawW, drawH);
+              } catch {
+                if (item.text.trim()) {
+                  drawStyledArtistTextOnCanvas(ctx, item, tx, ty, item.fontSize * textScale);
+                }
+              }
+              continue;
+            }
+
+            if (!item.text.trim()) continue;
+            drawStyledArtistTextOnCanvas(ctx, item, tx, ty, item.fontSize * textScale);
           }
 
           return out.toDataURL('image/png');
@@ -749,6 +763,8 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
           <div className="pointer-events-none absolute inset-0 z-[10]">
             {padState.textItems.map((item) => {
               const isSelected = padState.selectedTextId === item.id;
+              const useGraphic = Boolean(item.useStylizedGraphic && item.stylizedImageUrl);
+              const artisticCss = getArtistTextCssStyle(item.textStyle, item.color);
               return (
                 <div
                   key={item.id}
@@ -768,14 +784,32 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
                     left: `${item.x}%`,
                     top: `${item.y}%`,
                     transform: 'translate(-50%, -50%)',
-                    color: item.color,
-                    fontFamily: item.fontFamily,
-                    fontSize: `${item.fontSize}px`,
-                    fontWeight: item.fontWeight,
-                    lineHeight: 1.18,
                   }}
                 >
-                  {item.text}
+                  {useGraphic && item.stylizedImageUrl ? (
+                    <img
+                      src={item.stylizedImageUrl}
+                      alt={item.text}
+                      draggable={false}
+                      className="pointer-events-none block h-auto max-w-[260px] select-none object-contain"
+                      style={{
+                        width: `${Math.min(260, Math.max(96, item.fontSize * 6.2))}px`,
+                      }}
+                    />
+                  ) : (
+                    <span
+                      className="block"
+                      style={{
+                        fontFamily: item.fontFamily,
+                        fontSize: `${item.fontSize}px`,
+                        fontWeight: item.fontWeight,
+                        lineHeight: 1.18,
+                        ...artisticCss,
+                      }}
+                    >
+                      {item.text}
+                    </span>
+                  )}
                 </div>
               );
             })}
