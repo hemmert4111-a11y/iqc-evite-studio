@@ -32,8 +32,11 @@ import {
 } from 'lucide-react';
 import type { AspectRatioMode } from '../types/evite';
 import type {
+  ArtistBlendMode,
   ArtistCanvasBg,
+  ArtistLayerMeta,
   ArtistPadState,
+  ArtistPadSubTab,
   ArtistTextItem,
   ArtistTextStyleId,
   ArtistToolId,
@@ -41,8 +44,14 @@ import type {
 } from '../types/artistPad';
 import { runAiArtistAssistant, runAiStylizeText } from '../services/aiArtistService';
 import { ARTIST_TEXT_STYLE_OPTIONS } from '../utils/artistTextStyles';
+import {
+  createNewLayerMeta,
+  MAX_ARTIST_LAYERS,
+} from '../utils/artistLayerEngine';
 import { SpectrumColorPicker } from './SpectrumColorPicker';
 import { TouchSlider } from './TouchSlider';
+import { ArtistPadSubTabs } from './artist-pad/ArtistPadSubTabs';
+import { LayerManagerPanel } from './artist-pad/LayerManagerPanel';
 
 interface ArtistPadPanelProps {
   isOpen: boolean;
@@ -56,6 +65,17 @@ interface ArtistPadPanelProps {
   onUndo: () => void;
   onRedo: () => void;
   onClearCanvas: () => void;
+  layerThumbnails: Record<string, string>;
+  onClearLayerPixels: (layerId: string) => void;
+  onDuplicateLayerPixels: (sourceId: string, newId: string) => void;
+  onDeleteLayerPixels: (layerId: string) => void;
+  onMergeLayerDownPixels: (
+    topLayerId: string,
+    bottomLayerId: string,
+    topOpacity: number,
+    topBlendMode: ArtistBlendMode
+  ) => void;
+  onCommitLayerSnapshot: (nextLayers: ArtistLayerMeta[], nextActiveId: string) => void;
   onGetDrawingLayerDataUrl: () => string;
   onDrawImageOntoLayer: (dataUrl: string, clearFirst?: boolean) => Promise<void>;
   onUseAsCardBackground: () => Promise<void>;
@@ -133,6 +153,12 @@ export function ArtistPadPanel({
   onUndo,
   onRedo,
   onClearCanvas,
+  layerThumbnails,
+  onClearLayerPixels,
+  onDuplicateLayerPixels,
+  onDeleteLayerPixels,
+  onMergeLayerDownPixels,
+  onCommitLayerSnapshot,
   onGetDrawingLayerDataUrl,
   onDrawImageOntoLayer,
   onUseAsCardBackground,
@@ -148,6 +174,7 @@ export function ArtistPadPanel({
   onRemoveRecentColor,
   onClearRecentColors,
 }: ArtistPadPanelProps) {
+  const [activeSubTab, setActiveSubTab] = useState<ArtistPadSubTab>('draw');
   const [aiStyle, setAiStyle] = useState<string>('none');
   const [aiCustomStyle, setAiCustomStyle] = useState<string>('');
   const [aiPrompt, setAiPrompt] = useState('');
@@ -164,6 +191,114 @@ export function ArtistPadPanel({
 
   const selectedText =
     padState.textItems.find((t) => t.id === padState.selectedTextId) ?? null;
+
+  const activeLayer =
+    padState.layers.find((l) => l.id === padState.activeLayerId) ??
+    padState.layers[0] ??
+    null;
+
+  // --- Multi-Layer Manager Handlers ---
+  const handleAddLayer = () => {
+    if (padState.layers.length >= MAX_ARTIST_LAYERS) return;
+    const newLayer = createNewLayerMeta(padState.layers);
+    const activeIdx = padState.layers.findIndex((l) => l.id === padState.activeLayerId);
+    const insertAt = activeIdx >= 0 ? activeIdx + 1 : padState.layers.length;
+    const nextLayers = [
+      ...padState.layers.slice(0, insertAt),
+      newLayer,
+      ...padState.layers.slice(insertAt),
+    ];
+    onUpdatePadState({ layers: nextLayers, activeLayerId: newLayer.id });
+    onCommitLayerSnapshot(nextLayers, newLayer.id);
+  };
+
+  const handleDuplicateLayer = (sourceId: string) => {
+    if (padState.layers.length >= MAX_ARTIST_LAYERS) return;
+    const srcIdx = padState.layers.findIndex((l) => l.id === sourceId);
+    if (srcIdx < 0) return;
+    const src = padState.layers[srcIdx];
+    const dup: ArtistLayerMeta = {
+      ...createNewLayerMeta(padState.layers, `${src.name} Copy`.slice(0, 32)),
+      visible: src.visible,
+      opacity: src.opacity,
+      blendMode: src.blendMode,
+      alphaLock: src.alphaLock,
+    };
+    onDuplicateLayerPixels(sourceId, dup.id);
+    const nextLayers = [
+      ...padState.layers.slice(0, srcIdx + 1),
+      dup,
+      ...padState.layers.slice(srcIdx + 1),
+    ];
+    onUpdatePadState({ layers: nextLayers, activeLayerId: dup.id });
+    onCommitLayerSnapshot(nextLayers, dup.id);
+  };
+
+  const handleDeleteLayer = (layerId: string) => {
+    if (padState.layers.length <= 1) return;
+    const idx = padState.layers.findIndex((l) => l.id === layerId);
+    if (idx < 0) return;
+    onDeleteLayerPixels(layerId);
+    const nextLayers = padState.layers.filter((l) => l.id !== layerId);
+    const nextActive =
+      nextLayers[Math.max(0, idx - 1)]?.id ?? nextLayers[0]?.id ?? '';
+    onUpdatePadState({ layers: nextLayers, activeLayerId: nextActive });
+    onCommitLayerSnapshot(nextLayers, nextActive);
+  };
+
+  const handleMergeDown = (topId: string) => {
+    const idx = padState.layers.findIndex((l) => l.id === topId);
+    if (idx <= 0) return;
+    const topLayer = padState.layers[idx];
+    const bottomLayer = padState.layers[idx - 1];
+    onMergeLayerDownPixels(
+      topLayer.id,
+      bottomLayer.id,
+      topLayer.opacity,
+      topLayer.blendMode
+    );
+    const nextLayers = padState.layers.filter((l) => l.id !== topId);
+    onUpdatePadState({ layers: nextLayers, activeLayerId: bottomLayer.id });
+    onCommitLayerSnapshot(nextLayers, bottomLayer.id);
+  };
+
+  const handleMoveLayer = (layerId: string, direction: 'up' | 'down') => {
+    const idx = padState.layers.findIndex((l) => l.id === layerId);
+    if (idx < 0) return;
+    const targetIdx = direction === 'up' ? idx + 1 : idx - 1;
+    if (targetIdx < 0 || targetIdx >= padState.layers.length) return;
+    const nextLayers = [...padState.layers];
+    const [moved] = nextLayers.splice(idx, 1);
+    nextLayers.splice(targetIdx, 0, moved);
+    onUpdatePadState({ layers: nextLayers });
+    onCommitLayerSnapshot(nextLayers, padState.activeLayerId);
+  };
+
+  const handleReorderLayers = (fromId: string, toId: string) => {
+    if (fromId === toId) return;
+    const fromIdx = padState.layers.findIndex((l) => l.id === fromId);
+    const toIdx = padState.layers.findIndex((l) => l.id === toId);
+    if (fromIdx < 0 || toIdx < 0) return;
+    const nextLayers = [...padState.layers];
+    const [moved] = nextLayers.splice(fromIdx, 1);
+    nextLayers.splice(toIdx, 0, moved);
+    onUpdatePadState({ layers: nextLayers });
+    onCommitLayerSnapshot(nextLayers, padState.activeLayerId);
+  };
+
+  const handleUpdateLayer = (
+    layerId: string,
+    patch: Partial<ArtistLayerMeta>,
+    commitHistory = false
+  ) => {
+    const nextLayers = padState.layers.map((l) =>
+      l.id === layerId ? { ...l, ...patch } : l
+    );
+    onUpdatePadState({ layers: nextLayers });
+    if (commitHistory) {
+      onCommitLayerSnapshot(nextLayers, padState.activeLayerId);
+    }
+  };
 
   const handleAddText = () => {
     const id = `txt-${Date.now().toString(36)}`;
@@ -405,8 +540,48 @@ export function ArtistPadPanel({
       )}
 
       {(standalone || isOpen) && (
-        <div className="space-y-4 p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:p-5">
-          {/* Quick Canvas Actions: Undo, Redo, Clear + Paper Background */}
+        <div>
+          {/* Clean 4-Tab Studio Sub-Navigation (Draw | Layers | Text | AI & Trace) */}
+          <ArtistPadSubTabs
+            activeTab={activeSubTab}
+            onChangeTab={setActiveSubTab}
+            layerCount={padState.layers.length}
+            textCount={padState.textItems.length}
+          />
+
+          <div className="space-y-4 p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:p-5">
+            {/* SUB-TAB 1: DRAW */}
+            {activeSubTab === 'draw' && (
+              <div
+                role="tabpanel"
+                id="artist-subpanel-draw"
+                aria-labelledby="artist-subtab-draw"
+                className="space-y-4"
+              >
+                {/* Active Layer Quick Indicator Pill */}
+                {activeLayer && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveSubTab('layers')}
+                    className="flex min-h-[40px] w-full items-center justify-between gap-2 rounded-[10px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)]/65 px-3 py-1.5 text-[12px] transition-colors hover:border-[var(--iqc-accent)]"
+                  >
+                    <span className="truncate font-medium text-[var(--iqc-text-muted)]">
+                      Active Layer:{' '}
+                      <strong className="font-semibold text-[var(--iqc-text)]">
+                        {activeLayer.name}
+                      </strong>
+                      {!activeLayer.visible && (
+                        <span className="ml-1.5 text-[var(--iqc-oxblood-text)]">(Hidden)</span>
+                      )}
+                    </span>
+                    <span className="shrink-0 text-[11px] font-semibold text-[var(--iqc-accent-text)]">
+                      {activeLayer.alphaLock ? '🔒 Alpha Lock • ' : ''}
+                      {padState.layers.length} {padState.layers.length === 1 ? 'Layer' : 'Layers'} →
+                    </span>
+                  </button>
+                )}
+
+                {/* Quick Canvas Actions: Undo, Redo, Clear + Paper Background */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <button
@@ -566,7 +741,41 @@ export function ArtistPadPanel({
             onClearRecent={onClearRecentColors}
             label="Brush & Shape Color"
           />
+              </div>
+            )}
 
+            {/* SUB-TAB 2: LAYERS */}
+            {activeSubTab === 'layers' && (
+              <div
+                role="tabpanel"
+                id="artist-subpanel-layers"
+                aria-labelledby="artist-subtab-layers"
+              >
+                <LayerManagerPanel
+                  layers={padState.layers}
+                  activeLayerId={padState.activeLayerId}
+                  thumbnails={layerThumbnails}
+                  onSelectLayer={(id) => onUpdatePadState({ activeLayerId: id })}
+                  onAddLayer={handleAddLayer}
+                  onDuplicateLayer={handleDuplicateLayer}
+                  onDeleteLayer={handleDeleteLayer}
+                  onClearLayer={onClearLayerPixels}
+                  onMergeDown={handleMergeDown}
+                  onMoveLayer={handleMoveLayer}
+                  onReorderLayers={handleReorderLayers}
+                  onUpdateLayer={handleUpdateLayer}
+                />
+              </div>
+            )}
+
+            {/* SUB-TAB 3: TEXT */}
+            {activeSubTab === 'text' && (
+              <div
+                role="tabpanel"
+                id="artist-subpanel-text"
+                aria-labelledby="artist-subtab-text"
+                className="space-y-3"
+              >
           {/* Separate Crisp Text Layer (Protected from AI Drawing Enhancement) */}
           <div className="space-y-2.5 rounded-[14px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)]/70 p-3">
             <div className="flex items-center justify-between gap-2">
@@ -824,7 +1033,17 @@ export function ArtistPadPanel({
               </div>
             )}
           </div>
+              </div>
+            )}
 
+            {/* SUB-TAB 4: AI & TRACE */}
+            {activeSubTab === 'ai' && (
+              <div
+                role="tabpanel"
+                id="artist-subpanel-ai"
+                aria-labelledby="artist-subtab-ai"
+                className="space-y-4"
+              >
           {/* AI Artist Assistant Bar (2 Smart Modes) */}
           <div className="space-y-2.5 rounded-[14px] border border-[var(--iqc-gold-border)]/65 bg-[var(--iqc-gold-bg)]/25 p-3">
             <div className="flex items-center justify-between gap-2">
@@ -982,6 +1201,8 @@ export function ArtistPadPanel({
               />
             )}
           </div>
+              </div>
+            )}
 
           {/* Apply to Studio, Save Draft Locally & Admin Publish */}
           <div className="space-y-2.5 border-t border-[var(--iqc-divider)] pt-3.5">
@@ -1107,6 +1328,7 @@ export function ArtistPadPanel({
                 </div>
               </div>
             )}
+          </div>
           </div>
         </div>
       )}

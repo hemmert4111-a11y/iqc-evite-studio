@@ -232,6 +232,9 @@ export default function App() {
   );
   const [artistCanUndo, setArtistCanUndo] = useState(false);
   const [artistCanRedo, setArtistCanRedo] = useState(false);
+  const [artistLayerThumbnails, setArtistLayerThumbnails] = useState<
+    Record<string, string>
+  >({});
   const [savedArtistDrafts, setSavedArtistDrafts] = useState<SavedArtistDraft[]>(() => {
     try {
       const parsed = JSON.parse(
@@ -1814,6 +1817,30 @@ export default function App() {
                 onUndo={() => artistPadRef.current?.undo()}
                 onRedo={() => artistPadRef.current?.redo()}
                 onClearCanvas={() => artistPadRef.current?.clearCanvas()}
+                layerThumbnails={artistLayerThumbnails}
+                onClearLayerPixels={(layerId) =>
+                  artistPadRef.current?.clearLayer(layerId)
+                }
+                onDuplicateLayerPixels={(sourceId, newId) =>
+                  artistPadRef.current?.duplicateLayer(sourceId, newId)
+                }
+                onDeleteLayerPixels={(layerId) =>
+                  artistPadRef.current?.deleteLayer(layerId)
+                }
+                onMergeLayerDownPixels={(topId, bottomId, topOpacity, topBlendMode) =>
+                  artistPadRef.current?.mergeLayerDown(
+                    topId,
+                    bottomId,
+                    topOpacity,
+                    topBlendMode
+                  )
+                }
+                onCommitLayerSnapshot={(nextLayers, nextActiveId) =>
+                  artistPadRef.current?.commitLayerStateSnapshot(
+                    nextLayers,
+                    nextActiveId
+                  )
+                }
                 onGetDrawingLayerDataUrl={() =>
                   artistPadRef.current?.getDrawingLayerDataUrl() ?? ''
                 }
@@ -1828,7 +1855,14 @@ export default function App() {
                 onSaveDraftLocally={handleArtistSaveDraftLocally}
                 savedDrafts={savedArtistDrafts}
                 onLoadDraft={(draft) => {
-                  void artistPadRef.current?.drawImageOntoDrawingLayer(draft.dataUrl, true);
+                  const baseLayerId =
+                    artistPadState.layers[0]?.id ?? artistPadState.activeLayerId;
+                  handleArtistUpdateState({ activeLayerId: baseLayerId });
+                  void artistPadRef.current?.drawImageOntoDrawingLayer(
+                    draft.dataUrl,
+                    true,
+                    baseLayerId
+                  );
                 }}
                 onDeleteDraft={handleArtistDeleteDraft}
                 isAdminSignedIn={isAdminSignedIn}
@@ -1950,6 +1984,13 @@ export default function App() {
                     setArtistCanUndo(u);
                     setArtistCanRedo(r);
                   }}
+                  onRestoreLayerState={(restoredLayers, restoredActiveId) => {
+                    handleArtistUpdateState({
+                      layers: restoredLayers,
+                      activeLayerId: restoredActiveId,
+                    });
+                  }}
+                  onLayerThumbnailsChange={setArtistLayerThumbnails}
                 />
               ) : (
                 <EvitePreviewCard

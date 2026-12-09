@@ -14,6 +14,26 @@ export type ArtistToolId =
 
 export type ArtistCanvasBg = '#FFFDF8' | '#FFFFFF' | '#0F1C2E' | 'transparent';
 
+export type ArtistBlendMode =
+  | 'source-over'
+  | 'multiply'
+  | 'screen'
+  | 'overlay'
+  | 'darken'
+  | 'lighten'
+  | 'soft-light';
+
+export type ArtistPadSubTab = 'draw' | 'layers' | 'text' | 'ai';
+
+export interface ArtistLayerMeta {
+  id: string;
+  name: string;
+  visible: boolean;
+  opacity: number; // 0 - 100
+  blendMode: ArtistBlendMode;
+  alphaLock: boolean;
+}
+
 export type ArtistTextStyleId =
   | 'solid'
   | 'gold-foil'
@@ -57,6 +77,9 @@ export interface ArtistPadState {
   tracingOpacity: number;
   textItems: ArtistTextItem[];
   selectedTextId: string | null;
+  /** Ordered bottom-to-top: layers[0] is the bottom layer, layers[layers.length - 1] is the top layer */
+  layers: ArtistLayerMeta[];
+  activeLayerId: string;
 }
 
 export interface SavedArtistDraft {
@@ -70,13 +93,45 @@ export interface ArtistPadCanvasHandle {
   undo: () => void;
   redo: () => void;
   clearCanvas: () => void;
-  /** Returns ONLY the freehand drawing layer PNG (excluding text & watermark) for AI Enhance */
+  /** Clears only the specified layer (or active layer if omitted) */
+  clearLayer: (layerId?: string) => void;
+  /** Copies pixel data from sourceId into newId */
+  duplicateLayer: (sourceId: string, newId: string) => void;
+  /** Removes pixel buffer for a deleted layer */
+  deleteLayer: (layerId: string) => void;
+  /** Composites topLayerId down into bottomLayerId and removes topLayerId */
+  mergeLayerDown: (
+    topLayerId: string,
+    bottomLayerId: string,
+    topOpacity: number,
+    topBlendMode: ArtistBlendMode
+  ) => void;
+  /** Records a history snapshot after metadata changes (reorder/opacity/blend/visibility) */
+  commitLayerStateSnapshot: (nextLayers: ArtistLayerMeta[], nextActiveId: string) => void;
+  /** Returns ONLY the composited freehand drawing layers PNG (excluding text & watermark) for AI Enhance */
   getDrawingLayerDataUrl: () => string;
-  /** Paints an image/dataURL onto the drawing layer and records an undo snapshot */
-  drawImageOntoDrawingLayer: (dataUrl: string, clearFirst?: boolean) => Promise<void>;
-  /** Exports high-res composite PNG (optional bg + drawing layer + crisp text layer, NO watermark/tracing) */
+  /** Paints an image/dataURL onto the active drawing layer (or targetLayerId) and records an undo snapshot */
+  drawImageOntoDrawingLayer: (
+    dataUrl: string,
+    clearFirst?: boolean,
+    targetLayerId?: string
+  ) => Promise<void>;
+  /** Exports high-res composite PNG (optional bg + visible drawing layers + crisp text layer, NO watermark/tracing) */
   exportCompositePng: (includeBackground: boolean) => Promise<string>;
 }
+
+export const DEFAULT_LAYER_ID = 'layer-1';
+
+export const DEFAULT_ARTIST_LAYERS: ArtistLayerMeta[] = [
+  {
+    id: DEFAULT_LAYER_ID,
+    name: 'Layer 1',
+    visible: true,
+    opacity: 100,
+    blendMode: 'source-over',
+    alphaLock: false,
+  },
+];
 
 export const DEFAULT_ARTIST_PAD_STATE: ArtistPadState = {
   tool: 'ink',
@@ -88,4 +143,6 @@ export const DEFAULT_ARTIST_PAD_STATE: ArtistPadState = {
   tracingOpacity: 35,
   textItems: [],
   selectedTextId: null,
+  layers: DEFAULT_ARTIST_LAYERS,
+  activeLayerId: DEFAULT_LAYER_ID,
 };

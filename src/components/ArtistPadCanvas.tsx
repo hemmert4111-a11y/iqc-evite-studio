@@ -7,6 +7,8 @@ import {
 } from 'react';
 import type { AspectRatioMode } from '../types/evite';
 import type {
+  ArtistBlendMode,
+  ArtistLayerMeta,
   ArtistPadCanvasHandle,
   ArtistPadState,
   ArtistTextItem,
@@ -15,6 +17,16 @@ import {
   drawStyledArtistTextOnCanvas,
   getArtistTextCssStyle,
 } from '../utils/artistTextStyles';
+import {
+  compositeLayersToContext,
+  createOffscreenLayerCanvas,
+  drawShapeOnContext,
+  floodFillCanvas,
+  hexToRgb,
+  mergeLayerCanvasDown,
+  renderLayerThumbnail,
+  rgbToHex,
+} from '../utils/artistLayerEngine';
 
 interface ArtistPadCanvasProps {
   aspectRatio: AspectRatioMode;
@@ -24,180 +36,18 @@ interface ArtistPadCanvasProps {
   onSelectText: (id: string | null) => void;
   onMoveText: (id: string, x: number, y: number) => void;
   onHistoryChange: (canUndo: boolean, canRedo: boolean) => void;
+  onRestoreLayerState: (layers: ArtistLayerMeta[], activeLayerId: string) => void;
+  onLayerThumbnailsChange: (thumbs: Record<string, string>) => void;
+}
+
+interface LayerHistorySnapshot {
+  layers: ArtistLayerMeta[];
+  activeLayerId: string;
+  pixels: Record<string, ImageData>;
 }
 
 const WATERMARK_ROWS = Array.from({ length: 11 }, (_, i) => i);
-const MAX_HISTORY = 25;
-
-function hexToRgb(hex: string): [number, number, number] {
-  const clean = hex.replace('#', '');
-  if (clean.length !== 6) return [15, 28, 46];
-  return [
-    parseInt(clean.slice(0, 2), 16),
-    parseInt(clean.slice(2, 4), 16),
-    parseInt(clean.slice(4, 6), 16),
-  ];
-}
-
-function rgbToHex(r: number, g: number, b: number): string {
-  const toH = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
-  return `#${toH(r)}${toH(g)}${toH(b)}`;
-}
-
-function drawStarPath(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  outerR: number,
-  innerR: number
-) {
-  ctx.beginPath();
-  for (let i = 0; i < 10; i += 1) {
-    const r = i % 2 === 0 ? outerR : innerR;
-    const angle = (i * Math.PI) / 5 - Math.PI / 2;
-    const px = cx + Math.cos(angle) * r;
-    const py = cy + Math.sin(angle) * r;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
-  ctx.closePath();
-}
-
-function drawShapeOnContext(
-  ctx: CanvasRenderingContext2D,
-  tool: 'line' | 'circle' | 'rectangle' | 'star',
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  color: string,
-  lineWidth: number,
-  alpha: number
-) {
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.strokeStyle = color;
-  ctx.lineWidth = lineWidth;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-
-  if (tool === 'line') {
-    ctx.beginPath();
-    ctx.moveTo(x0, y0);
-    ctx.lineTo(x1, y1);
-    ctx.stroke();
-  } else if (tool === 'rectangle') {
-    ctx.strokeRect(
-      Math.min(x0, x1),
-      Math.min(y0, y1),
-      Math.abs(x1 - x0),
-      Math.abs(y1 - y0)
-    );
-  } else if (tool === 'circle') {
-    const cx = (x0 + x1) / 2;
-    const cy = (y0 + y1) / 2;
-    const rx = Math.max(1, Math.abs(x1 - x0) / 2);
-    const ry = Math.max(1, Math.abs(y1 - y0) / 2);
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-    ctx.stroke();
-  } else if (tool === 'star') {
-    const cx = (x0 + x1) / 2;
-    const cy = (y0 + y1) / 2;
-    const outerR = Math.max(4, Math.hypot(x1 - x0, y1 - y0) / 2);
-    drawStarPath(ctx, cx, cy, outerR, outerR * 0.44);
-    ctx.stroke();
-  }
-
-  ctx.restore();
-}
-
-function floodFillCanvas(
-  ctx: CanvasRenderingContext2D,
-  startX: number,
-  startY: number,
-  fillHex: string,
-  fillAlphaByte: number
-) {
-  const { width, height } = ctx.canvas;
-  const sx = Math.floor(startX);
-  const sy = Math.floor(startY);
-  if (sx < 0 || sx >= width || sy < 0 || sy >= height) return;
-
-  const imgData = ctx.getImageData(0, 0, width, height);
-  const data = imgData.data;
-  const startIdx = (sy * width + sx) * 4;
-  const sr = data[startIdx];
-  const sg = data[startIdx + 1];
-  const sb = data[startIdx + 2];
-  const sa = data[startIdx + 3];
-
-  const [fr, fg, fb] = hexToRgb(fillHex);
-  const fa = fillAlphaByte;
-
-  if (
-    Math.abs(sr - fr) <= 4 &&
-    Math.abs(sg - fg) <= 4 &&
-    Math.abs(sb - fb) <= 4 &&
-    Math.abs(sa - fa) <= 4
-  ) {
-    return;
-  }
-
-  const tolerance = 32;
-  const matchesStart = (idx: number) =>
-    Math.abs(data[idx] - sr) <= tolerance &&
-    Math.abs(data[idx + 1] - sg) <= tolerance &&
-    Math.abs(data[idx + 2] - sb) <= tolerance &&
-    Math.abs(data[idx + 3] - sa) <= tolerance;
-
-  const visited = new Uint8Array(width * height);
-  const stack: number[] = [sx, sy];
-
-  while (stack.length > 0) {
-    const y = stack.pop()!;
-    const x = stack.pop()!;
-    const pos = y * width + x;
-    if (visited[pos]) continue;
-
-    let lx = x;
-    while (lx >= 0 && !visited[y * width + lx] && matchesStart((y * width + lx) * 4)) {
-      lx -= 1;
-    }
-    lx += 1;
-
-    let rx = x;
-    while (rx < width && !visited[y * width + rx] && matchesStart((y * width + rx) * 4)) {
-      rx += 1;
-    }
-    rx -= 1;
-
-    for (let cx = lx; cx <= rx; cx += 1) {
-      const cpos = y * width + cx;
-      visited[cpos] = 1;
-      const idx = cpos * 4;
-      data[idx] = fr;
-      data[idx + 1] = fg;
-      data[idx + 2] = fb;
-      data[idx + 3] = fa;
-
-      if (y > 0) {
-        const upPos = (y - 1) * width + cx;
-        if (!visited[upPos] && matchesStart(upPos * 4)) {
-          stack.push(cx, y - 1);
-        }
-      }
-      if (y < height - 1) {
-        const dnPos = (y + 1) * width + cx;
-        if (!visited[dnPos] && matchesStart(dnPos * 4)) {
-          stack.push(cx, y + 1);
-        }
-      }
-    }
-  }
-
-  ctx.putImageData(imgData, 0, 0);
-}
+const MAX_HISTORY = 20;
 
 export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvasProps>(
   function ArtistPadCanvas(
@@ -209,6 +59,8 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
       onSelectText,
       onMoveText,
       onHistoryChange,
+      onRestoreLayerState,
+      onLayerThumbnailsChange,
     },
     ref
   ) {
@@ -219,7 +71,10 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
     const drawCanvasRef = useRef<HTMLCanvasElement>(null);
     const shapePreviewRef = useRef<HTMLCanvasElement>(null);
 
-    const historyRef = useRef<ImageData[]>([]);
+    // Offscreen pixel buffers keyed by layer ID
+    const layerCanvasesRef = useRef<Map<string, HTMLCanvasElement>>(new Map());
+
+    const historyRef = useRef<LayerHistorySnapshot[]>([]);
     const historyIndexRef = useRef<number>(-1);
 
     const isDrawingRef = useRef(false);
@@ -234,8 +89,34 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
       offsetY: number;
     } | null>(null);
 
+    const padStateRef = useRef(padState);
+    padStateRef.current = padState;
+
     const onHistoryChangeRef = useRef(onHistoryChange);
     onHistoryChangeRef.current = onHistoryChange;
+
+    const onRestoreLayerStateRef = useRef(onRestoreLayerState);
+    onRestoreLayerStateRef.current = onRestoreLayerState;
+
+    const onLayerThumbnailsChangeRef = useRef(onLayerThumbnailsChange);
+    onLayerThumbnailsChangeRef.current = onLayerThumbnailsChange;
+
+    const ensureLayerCanvas = useCallback(
+      (layerId: string): HTMLCanvasElement => {
+        const existing = layerCanvasesRef.current.get(layerId);
+        if (existing && existing.width === canvasW && existing.height === canvasH) {
+          return existing;
+        }
+        const created = createOffscreenLayerCanvas(canvasW, canvasH);
+        if (existing) {
+          const ctx = created.getContext('2d');
+          ctx?.drawImage(existing, 0, 0, canvasW, canvasH);
+        }
+        layerCanvasesRef.current.set(layerId, created);
+        return created;
+      },
+      [canvasW, canvasH]
+    );
 
     const notifyHistory = useCallback(() => {
       onHistoryChangeRef.current(
@@ -244,79 +125,218 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
       );
     }, []);
 
-    const pushSnapshot = useCallback(() => {
-      const canvas = drawCanvasRef.current;
-      const ctx = canvas?.getContext('2d', { willReadFrequently: true });
-      if (!canvas || !ctx) return;
-      const snap = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      const next = historyRef.current.slice(0, historyIndexRef.current + 1);
-      next.push(snap);
-      if (next.length > MAX_HISTORY) {
-        next.shift();
+    const emitThumbnails = useCallback((layersToRender?: ArtistLayerMeta[]) => {
+      const list = layersToRender ?? padStateRef.current.layers;
+      const thumbs: Record<string, string> = {};
+      for (const layer of list) {
+        const lc = layerCanvasesRef.current.get(layer.id);
+        if (lc) {
+          thumbs[layer.id] = renderLayerThumbnail(lc, 64);
+        }
       }
-      historyRef.current = next;
-      historyIndexRef.current = next.length - 1;
-      notifyHistory();
-    }, [notifyHistory]);
+      onLayerThumbnailsChangeRef.current(thumbs);
+    }, []);
 
-    // Initialize blank canvas snapshot on mount / aspect ratio change
+    const recompositeDisplay = useCallback(
+      (overrideLayers?: ArtistLayerMeta[]) => {
+        const displayCanvas = drawCanvasRef.current;
+        const displayCtx = displayCanvas?.getContext('2d', { willReadFrequently: true });
+        if (!displayCanvas || !displayCtx) return;
+        const layers = overrideLayers ?? padStateRef.current.layers;
+        for (const layer of layers) {
+          ensureLayerCanvas(layer.id);
+        }
+        compositeLayersToContext(
+          displayCtx,
+          canvasW,
+          canvasH,
+          layers,
+          layerCanvasesRef.current,
+          { clearFirst: true }
+        );
+      },
+      [canvasW, canvasH, ensureLayerCanvas]
+    );
+
+    const pushSnapshot = useCallback(
+      (overrideLayers?: ArtistLayerMeta[], overrideActiveId?: string) => {
+        const layers = overrideLayers ?? padStateRef.current.layers;
+        const activeLayerId = overrideActiveId ?? padStateRef.current.activeLayerId;
+        const pixels: Record<string, ImageData> = {};
+
+        for (const layer of layers) {
+          const lc = ensureLayerCanvas(layer.id);
+          const lctx = lc.getContext('2d', { willReadFrequently: true });
+          if (lctx) {
+            pixels[layer.id] = lctx.getImageData(0, 0, canvasW, canvasH);
+          }
+        }
+
+        const snap: LayerHistorySnapshot = {
+          layers: layers.map((l) => ({ ...l })),
+          activeLayerId,
+          pixels,
+        };
+
+        const next = historyRef.current.slice(0, historyIndexRef.current + 1);
+        next.push(snap);
+        if (next.length > MAX_HISTORY) {
+          next.shift();
+        }
+        historyRef.current = next;
+        historyIndexRef.current = next.length - 1;
+        notifyHistory();
+        emitThumbnails(layers);
+      },
+      [canvasW, canvasH, emitThumbnails, ensureLayerCanvas, notifyHistory]
+    );
+
+    const applySnapshot = useCallback(
+      (snap: LayerHistorySnapshot) => {
+        const nextMap = new Map<string, HTMLCanvasElement>();
+        for (const layer of snap.layers) {
+          const lc = createOffscreenLayerCanvas(canvasW, canvasH);
+          const lctx = lc.getContext('2d', { willReadFrequently: true });
+          const imgData = snap.pixels[layer.id];
+          if (lctx && imgData && imgData.width === canvasW && imgData.height === canvasH) {
+            lctx.putImageData(imgData, 0, 0);
+          }
+          nextMap.set(layer.id, lc);
+        }
+        layerCanvasesRef.current = nextMap;
+        onRestoreLayerStateRef.current(
+          snap.layers.map((l) => ({ ...l })),
+          snap.activeLayerId
+        );
+        recompositeDisplay(snap.layers);
+        emitThumbnails(snap.layers);
+        notifyHistory();
+      },
+      [canvasW, canvasH, emitThumbnails, notifyHistory, recompositeDisplay]
+    );
+
+    // Initialize blank layer buffers & initial history snapshot on mount / aspect ratio change
     useEffect(() => {
-      const canvas = drawCanvasRef.current;
-      const ctx = canvas?.getContext('2d', { willReadFrequently: true });
-      if (!canvas || !ctx) return;
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      const initial = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      historyRef.current = [initial];
+      const nextMap = new Map<string, HTMLCanvasElement>();
+      const currentLayers = padStateRef.current.layers;
+      for (const layer of currentLayers) {
+        nextMap.set(layer.id, createOffscreenLayerCanvas(canvasW, canvasH));
+      }
+      layerCanvasesRef.current = nextMap;
+      recompositeDisplay(currentLayers);
+
+      const pixels: Record<string, ImageData> = {};
+      for (const layer of currentLayers) {
+        const lc = nextMap.get(layer.id);
+        const lctx = lc?.getContext('2d', { willReadFrequently: true });
+        if (lctx) {
+          pixels[layer.id] = lctx.getImageData(0, 0, canvasW, canvasH);
+        }
+      }
+      historyRef.current = [
+        {
+          layers: currentLayers.map((l) => ({ ...l })),
+          activeLayerId: padStateRef.current.activeLayerId,
+          pixels,
+        },
+      ];
       historyIndexRef.current = 0;
       notifyHistory();
-    }, [canvasW, canvasH, notifyHistory]);
+      emitThumbnails(currentLayers);
+    }, [canvasW, canvasH, emitThumbnails, notifyHistory, recompositeDisplay]);
+
+    // Recomposite display canvas whenever layer metadata (order, opacity, visibility, blendMode) changes
+    useEffect(() => {
+      for (const layer of padState.layers) {
+        ensureLayerCanvas(layer.id);
+      }
+      recompositeDisplay(padState.layers);
+      emitThumbnails(padState.layers);
+    }, [padState.layers, ensureLayerCanvas, recompositeDisplay, emitThumbnails]);
 
     useImperativeHandle(
       ref,
       () => ({
         undo: () => {
           if (historyIndexRef.current <= 0) return;
-          const canvas = drawCanvasRef.current;
-          const ctx = canvas?.getContext('2d', { willReadFrequently: true });
-          if (!canvas || !ctx) return;
           historyIndexRef.current -= 1;
-          ctx.putImageData(historyRef.current[historyIndexRef.current], 0, 0);
-          notifyHistory();
+          applySnapshot(historyRef.current[historyIndexRef.current]);
         },
         redo: () => {
           if (historyIndexRef.current >= historyRef.current.length - 1) return;
-          const canvas = drawCanvasRef.current;
-          const ctx = canvas?.getContext('2d', { willReadFrequently: true });
-          if (!canvas || !ctx) return;
           historyIndexRef.current += 1;
-          ctx.putImageData(historyRef.current[historyIndexRef.current], 0, 0);
-          notifyHistory();
+          applySnapshot(historyRef.current[historyIndexRef.current]);
         },
         clearCanvas: () => {
-          const canvas = drawCanvasRef.current;
-          const ctx = canvas?.getContext('2d', { willReadFrequently: true });
-          if (!canvas || !ctx) return;
-          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          // Clear all layers cleanly
+          for (const layer of padStateRef.current.layers) {
+            const lc = ensureLayerCanvas(layer.id);
+            lc.getContext('2d')?.clearRect(0, 0, canvasW, canvasH);
+          }
+          recompositeDisplay();
           pushSnapshot();
         },
+        clearLayer: (layerId?: string) => {
+          const targetId = layerId ?? padStateRef.current.activeLayerId;
+          const lc = ensureLayerCanvas(targetId);
+          lc.getContext('2d')?.clearRect(0, 0, canvasW, canvasH);
+          recompositeDisplay();
+          pushSnapshot();
+        },
+        duplicateLayer: (sourceId: string, newId: string) => {
+          const src = ensureLayerCanvas(sourceId);
+          const dup = createOffscreenLayerCanvas(canvasW, canvasH);
+          dup.getContext('2d')?.drawImage(src, 0, 0, canvasW, canvasH);
+          layerCanvasesRef.current.set(newId, dup);
+        },
+        deleteLayer: (layerId: string) => {
+          layerCanvasesRef.current.delete(layerId);
+        },
+        mergeLayerDown: (
+          topLayerId: string,
+          bottomLayerId: string,
+          topOpacity: number,
+          topBlendMode: ArtistBlendMode
+        ) => {
+          const topCanvas = ensureLayerCanvas(topLayerId);
+          const bottomCanvas = ensureLayerCanvas(bottomLayerId);
+          mergeLayerCanvasDown(topCanvas, bottomCanvas, topOpacity, topBlendMode);
+          layerCanvasesRef.current.delete(topLayerId);
+        },
+        commitLayerStateSnapshot: (
+          nextLayers: ArtistLayerMeta[],
+          nextActiveId: string
+        ) => {
+          recompositeDisplay(nextLayers);
+          pushSnapshot(nextLayers, nextActiveId);
+        },
         getDrawingLayerDataUrl: () => {
-          const canvas = drawCanvasRef.current;
-          if (!canvas) return '';
-          // Composite drawing layer over pure white so Gemini AI Enhance sees crisp strokes (zero text!)
+          // Composite visible drawing layers over pure #FFFFFF so Gemini AI Enhance sees crisp strokes (zero text!)
           const temp = document.createElement('canvas');
-          temp.width = canvas.width;
-          temp.height = canvas.height;
+          temp.width = canvasW;
+          temp.height = canvasH;
           const tctx = temp.getContext('2d');
-          if (!tctx) return canvas.toDataURL('image/png');
-          tctx.fillStyle = '#FFFFFF';
-          tctx.fillRect(0, 0, temp.width, temp.height);
-          tctx.drawImage(canvas, 0, 0);
+          if (!tctx) return '';
+          compositeLayersToContext(
+            tctx,
+            canvasW,
+            canvasH,
+            padStateRef.current.layers,
+            layerCanvasesRef.current,
+            { clearFirst: true, backgroundFill: '#FFFFFF' }
+          );
           return temp.toDataURL('image/png');
         },
-        drawImageOntoDrawingLayer: async (dataUrl: string, clearFirst = true) => {
-          const canvas = drawCanvasRef.current;
-          const ctx = canvas?.getContext('2d', { willReadFrequently: true });
-          if (!canvas || !ctx) return;
+        drawImageOntoDrawingLayer: async (
+          dataUrl: string,
+          clearFirst = true,
+          targetLayerId?: string
+        ) => {
+          const layerId = targetLayerId ?? padStateRef.current.activeLayerId;
+          const lc = ensureLayerCanvas(layerId);
+          const lctx = lc.getContext('2d', { willReadFrequently: true });
+          if (!lctx) return;
+
           const img = await new Promise<HTMLImageElement>((resolve, reject) => {
             const el = new Image();
             el.crossOrigin = 'anonymous';
@@ -324,39 +344,47 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
             el.onerror = () => reject(new Error('Could not load artwork onto pad.'));
             el.src = dataUrl;
           });
+
           if (clearFirst) {
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            lctx.clearRect(0, 0, canvasW, canvasH);
           }
           const scale = Math.min(
-            canvas.width / Math.max(1, img.naturalWidth),
-            canvas.height / Math.max(1, img.naturalHeight)
+            canvasW / Math.max(1, img.naturalWidth),
+            canvasH / Math.max(1, img.naturalHeight)
           );
           const dw = img.naturalWidth * scale;
           const dh = img.naturalHeight * scale;
-          ctx.drawImage(img, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+          lctx.drawImage(img, (canvasW - dw) / 2, (canvasH - dh) / 2, dw, dh);
+          recompositeDisplay();
           pushSnapshot();
         },
         exportCompositePng: async (includeBackground: boolean) => {
-          const canvas = drawCanvasRef.current;
-          if (!canvas) return '';
           const out = document.createElement('canvas');
-          out.width = canvas.width;
-          out.height = canvas.height;
+          out.width = canvasW;
+          out.height = canvasH;
           const ctx = out.getContext('2d');
           if (!ctx) return '';
 
-          if (includeBackground && padState.canvasBg !== 'transparent') {
-            ctx.fillStyle = padState.canvasBg;
-            ctx.fillRect(0, 0, out.width, out.height);
-          }
+          // 1. Optional Paper Background + all visible drawing layers (with opacity & blend modes)
+          compositeLayersToContext(
+            ctx,
+            canvasW,
+            canvasH,
+            padStateRef.current.layers,
+            layerCanvasesRef.current,
+            {
+              clearFirst: true,
+              backgroundFill:
+                includeBackground && padStateRef.current.canvasBg !== 'transparent'
+                  ? padStateRef.current.canvasBg
+                  : null,
+            }
+          );
 
-          // 1. Freehand drawing layer
-          ctx.drawImage(canvas, 0, 0);
-
-          // 2. Separate crisp typed text layer (styled finishes or AI-stylized transparent PNG)
+          // 2. Separate crisp typed text layer on top
           const previewW = containerRef.current?.getBoundingClientRect().width || 376;
           const textScale = out.width / previewW;
-          for (const item of padState.textItems) {
+          for (const item of padStateRef.current.textItems) {
             const tx = (item.x / 100) * out.width;
             const ty = (item.y / 100) * out.height;
 
@@ -369,7 +397,10 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
                   el.onerror = () => reject(new Error('Stylized text image failed'));
                   el.src = item.stylizedImageUrl!;
                 });
-                const targetW = Math.min(out.width * 0.85, Math.max(180, item.fontSize * textScale * 6.5));
+                const targetW = Math.min(
+                  out.width * 0.85,
+                  Math.max(180, item.fontSize * textScale * 6.5)
+                );
                 const aspect = (img.naturalWidth || 1) / Math.max(1, img.naturalHeight || 1);
                 const drawW = targetW;
                 const drawH = drawW / aspect;
@@ -389,8 +420,20 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
           return out.toDataURL('image/png');
         },
       }),
-      [notifyHistory, padState.canvasBg, padState.textItems, pushSnapshot]
+      [
+        applySnapshot,
+        canvasW,
+        canvasH,
+        ensureLayerCanvas,
+        pushSnapshot,
+        recompositeDisplay,
+      ]
     );
+
+    const getActiveLayerMeta = (): ArtistLayerMeta | null => {
+      const { layers, activeLayerId } = padStateRef.current;
+      return layers.find((l) => l.id === activeLayerId) ?? layers[0] ?? null;
+    };
 
     const getCanvasPoint = (e: React.PointerEvent<HTMLCanvasElement>) => {
       const canvas = drawCanvasRef.current;
@@ -407,9 +450,10 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
       p0: { x: number; y: number },
       p1: { x: number; y: number },
       mid: { x: number; y: number },
-      pressure: number
+      pressure: number,
+      alphaLock: boolean
     ) => {
-      const { tool, color, brushSize, opacity } = padState;
+      const { tool, color, brushSize, opacity } = padStateRef.current;
       const scaleFactor = canvasW / 376;
       const effectiveSize = Math.max(
         1.5,
@@ -429,90 +473,96 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
         ctx.moveTo(p0.x, p0.y);
         ctx.quadraticCurveTo(p1.x, p1.y, mid.x, mid.y);
         ctx.stroke();
-      } else if (tool === 'airbrush') {
-        const dist = Math.hypot(mid.x - p0.x, mid.y - p0.y);
-        const steps = Math.max(1, Math.ceil(dist / Math.max(2, effectiveSize * 0.25)));
-        const [r, g, b] = hexToRgb(color);
-        const rad = effectiveSize * 1.35;
-        for (let i = 0; i <= steps; i += 1) {
-          const t = i / steps;
-          const x = p0.x + (mid.x - p0.x) * t;
-          const y = p0.y + (mid.y - p0.y) * t;
-          const grad = ctx.createRadialGradient(x, y, 0, x, y, rad);
-          grad.addColorStop(0, `rgba(${r},${g},${b},${(alpha * 0.22).toFixed(3)})`);
-          grad.addColorStop(0.55, `rgba(${r},${g},${b},${(alpha * 0.09).toFixed(3)})`);
-          grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.arc(x, y, rad, 0, Math.PI * 2);
-          ctx.fill();
+      } else {
+        if (alphaLock) {
+          ctx.globalCompositeOperation = 'source-atop';
         }
-      } else if (tool === 'calligraphy') {
-        const dist = Math.hypot(mid.x - p0.x, mid.y - p0.y);
-        const steps = Math.max(1, Math.ceil(dist / 2));
-        ctx.globalAlpha = alpha;
-        ctx.strokeStyle = color;
-        ctx.lineWidth = Math.max(1.5, effectiveSize * 0.26);
-        ctx.lineCap = 'butt';
-        const nibHalf = effectiveSize * 0.65;
-        const cos45 = 0.7071;
-        for (let i = 0; i <= steps; i += 1) {
-          const t = i / steps;
-          const x = p0.x + (mid.x - p0.x) * t;
-          const y = p0.y + (mid.y - p0.y) * t;
+        if (tool === 'airbrush') {
+          const dist = Math.hypot(mid.x - p0.x, mid.y - p0.y);
+          const steps = Math.max(1, Math.ceil(dist / Math.max(2, effectiveSize * 0.25)));
+          const [r, g, b] = hexToRgb(color);
+          const rad = effectiveSize * 1.35;
+          for (let i = 0; i <= steps; i += 1) {
+            const t = i / steps;
+            const x = p0.x + (mid.x - p0.x) * t;
+            const y = p0.y + (mid.y - p0.y) * t;
+            const grad = ctx.createRadialGradient(x, y, 0, x, y, rad);
+            grad.addColorStop(0, `rgba(${r},${g},${b},${(alpha * 0.22).toFixed(3)})`);
+            grad.addColorStop(0.55, `rgba(${r},${g},${b},${(alpha * 0.09).toFixed(3)})`);
+            grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(x, y, rad, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (tool === 'calligraphy') {
+          const dist = Math.hypot(mid.x - p0.x, mid.y - p0.y);
+          const steps = Math.max(1, Math.ceil(dist / 2));
+          ctx.globalAlpha = alpha;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = Math.max(1.5, effectiveSize * 0.26);
+          ctx.lineCap = 'butt';
+          const nibHalf = effectiveSize * 0.65;
+          const cos45 = 0.7071;
+          for (let i = 0; i <= steps; i += 1) {
+            const t = i / steps;
+            const x = p0.x + (mid.x - p0.x) * t;
+            const y = p0.y + (mid.y - p0.y) * t;
+            ctx.beginPath();
+            ctx.moveTo(x - nibHalf * cos45, y + nibHalf * cos45);
+            ctx.lineTo(x + nibHalf * cos45, y - nibHalf * cos45);
+            ctx.stroke();
+          }
+        } else if (tool === 'marker') {
+          ctx.globalAlpha = alpha * 0.32;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = effectiveSize * 1.7;
+          ctx.lineCap = 'square';
+          ctx.lineJoin = 'bevel';
           ctx.beginPath();
-          ctx.moveTo(x - nibHalf * cos45, y + nibHalf * cos45);
-          ctx.lineTo(x + nibHalf * cos45, y - nibHalf * cos45);
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(mid.x, mid.y);
+          ctx.stroke();
+        } else if (tool === 'pencil') {
+          ctx.globalAlpha = alpha * 0.72;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = Math.max(1.5, effectiveSize * 0.55);
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.quadraticCurveTo(p1.x, p1.y, mid.x, mid.y);
+          ctx.stroke();
+        } else {
+          // Smooth Ink Pen
+          ctx.globalAlpha = alpha;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = effectiveSize;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.quadraticCurveTo(p1.x, p1.y, mid.x, mid.y);
           ctx.stroke();
         }
-      } else if (tool === 'marker') {
-        ctx.globalAlpha = alpha * 0.32;
-        ctx.strokeStyle = color;
-        ctx.lineWidth = effectiveSize * 1.7;
-        ctx.lineCap = 'square';
-        ctx.lineJoin = 'bevel';
-        ctx.beginPath();
-        ctx.moveTo(p0.x, p0.y);
-        ctx.lineTo(mid.x, mid.y);
-        ctx.stroke();
-      } else if (tool === 'pencil') {
-        ctx.globalAlpha = alpha * 0.72;
-        ctx.strokeStyle = color;
-        ctx.lineWidth = Math.max(1.5, effectiveSize * 0.55);
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        ctx.beginPath();
-        ctx.moveTo(p0.x, p0.y);
-        ctx.quadraticCurveTo(p1.x, p1.y, mid.x, mid.y);
-        ctx.stroke();
-      } else {
-        // Smooth Ink Pen
-        ctx.globalAlpha = alpha;
-        ctx.strokeStyle = color;
-        ctx.lineWidth = effectiveSize;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        ctx.beginPath();
-        ctx.moveTo(p0.x, p0.y);
-        ctx.quadraticCurveTo(p1.x, p1.y, mid.x, mid.y);
-        ctx.stroke();
       }
       ctx.restore();
     };
 
     const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
-      const canvas = drawCanvasRef.current;
-      const ctx = canvas?.getContext('2d', { willReadFrequently: true });
-      if (!canvas || !ctx) return;
+      const displayCanvas = drawCanvasRef.current;
+      const displayCtx = displayCanvas?.getContext('2d', { willReadFrequently: true });
+      if (!displayCanvas || !displayCtx) return;
 
       onSelectText(null);
       const pt = getCanvasPoint(e);
 
+      // Eyedropper samples the live composited view across all visible layers
       if (padState.tool === 'eyedropper') {
-        const pixel = ctx.getImageData(
-          Math.max(0, Math.min(canvas.width - 1, Math.floor(pt.x))),
-          Math.max(0, Math.min(canvas.height - 1, Math.floor(pt.y))),
+        const pixel = displayCtx.getImageData(
+          Math.max(0, Math.min(displayCanvas.width - 1, Math.floor(pt.x))),
+          Math.max(0, Math.min(displayCanvas.height - 1, Math.floor(pt.y))),
           1,
           1
         ).data;
@@ -524,14 +574,22 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
         return;
       }
 
+      const activeLayer = getActiveLayerMeta();
+      if (!activeLayer || !activeLayer.visible) return;
+      const layerCanvas = ensureLayerCanvas(activeLayer.id);
+      const layerCtx = layerCanvas.getContext('2d', { willReadFrequently: true });
+      if (!layerCtx) return;
+
       if (padState.tool === 'bucket') {
         floodFillCanvas(
-          ctx,
+          layerCtx,
           pt.x,
           pt.y,
           padState.color,
-          Math.round((padState.opacity / 100) * 255)
+          Math.round((padState.opacity / 100) * 255),
+          activeLayer.alphaLock
         );
+        recompositeDisplay();
         pushSnapshot();
         return;
       }
@@ -555,7 +613,15 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
 
       lastPtRef.current = pt;
       midPtRef.current = pt;
-      strokeSegment(ctx, pt, pt, { x: pt.x + 0.1, y: pt.y + 0.1 }, e.pressure);
+      strokeSegment(
+        layerCtx,
+        pt,
+        pt,
+        { x: pt.x + 0.1, y: pt.y + 0.1 },
+        e.pressure,
+        activeLayer.alphaLock
+      );
+      recompositeDisplay();
     };
 
     const handleCanvasPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -582,23 +648,34 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
             pt.y,
             padState.color,
             Math.max(2, padState.brushSize * (canvasW / 376)),
-            padState.opacity / 100
+            padState.opacity / 100,
+            false
           );
         }
         return;
       }
 
-      const canvas = drawCanvasRef.current;
-      const ctx = canvas?.getContext('2d', { willReadFrequently: true });
-      if (!canvas || !ctx || !lastPtRef.current || !midPtRef.current) return;
+      const activeLayer = getActiveLayerMeta();
+      if (!activeLayer || !lastPtRef.current || !midPtRef.current) return;
+      const layerCanvas = ensureLayerCanvas(activeLayer.id);
+      const layerCtx = layerCanvas.getContext('2d', { willReadFrequently: true });
+      if (!layerCtx) return;
 
       const newMid = {
         x: (lastPtRef.current.x + pt.x) / 2,
         y: (lastPtRef.current.y + pt.y) / 2,
       };
-      strokeSegment(ctx, midPtRef.current, lastPtRef.current, newMid, e.pressure);
+      strokeSegment(
+        layerCtx,
+        midPtRef.current,
+        lastPtRef.current,
+        newMid,
+        e.pressure,
+        activeLayer.alphaLock
+      );
       lastPtRef.current = pt;
       midPtRef.current = newMid;
+      recompositeDisplay();
     };
 
     const handleCanvasPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -613,6 +690,8 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
         }
       }
 
+      const activeLayer = getActiveLayerMeta();
+
       if (
         shapeStartRef.current &&
         (padState.tool === 'line' ||
@@ -621,30 +700,35 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
           padState.tool === 'star')
       ) {
         const pt = getCanvasPoint(e);
-        const canvas = drawCanvasRef.current;
-        const ctx = canvas?.getContext('2d', { willReadFrequently: true });
-        if (canvas && ctx) {
-          drawShapeOnContext(
-            ctx,
-            padState.tool,
-            shapeStartRef.current.x,
-            shapeStartRef.current.y,
-            pt.x,
-            pt.y,
-            padState.color,
-            Math.max(2, padState.brushSize * (canvasW / 376)),
-            padState.opacity / 100
-          );
+        if (activeLayer) {
+          const layerCanvas = ensureLayerCanvas(activeLayer.id);
+          const layerCtx = layerCanvas.getContext('2d', { willReadFrequently: true });
+          if (layerCtx) {
+            drawShapeOnContext(
+              layerCtx,
+              padState.tool,
+              shapeStartRef.current.x,
+              shapeStartRef.current.y,
+              pt.x,
+              pt.y,
+              padState.color,
+              Math.max(2, padState.brushSize * (canvasW / 376)),
+              padState.opacity / 100,
+              activeLayer.alphaLock
+            );
+          }
         }
         const pCanvas = shapePreviewRef.current;
         pCanvas?.getContext('2d')?.clearRect(0, 0, pCanvas.width, pCanvas.height);
         shapeStartRef.current = null;
+        recompositeDisplay();
         pushSnapshot();
         return;
       }
 
       lastPtRef.current = null;
       midPtRef.current = null;
+      recompositeDisplay();
       pushSnapshot();
     };
 
@@ -737,12 +821,12 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
             />
           )}
 
-          {/* Main Interactive Freehand Drawing Canvas (touch-action: none) */}
+          {/* Composited Multi-Layer Drawing Canvas (touch-action: none) */}
           <canvas
             ref={drawCanvasRef}
             width={canvasW}
             height={canvasH}
-            aria-label="AI Artist Pad interactive drawing canvas"
+            aria-label="AI Artist Pad interactive multi-layer drawing canvas"
             onPointerDown={handleCanvasPointerDown}
             onPointerMove={handleCanvasPointerMove}
             onPointerUp={handleCanvasPointerUp}
@@ -759,7 +843,7 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
             className="pointer-events-none absolute inset-0 z-[6] h-full w-full"
           />
 
-          {/* Separate Crisp Typed Text Layer (isolated from drawing layer so AI Enhance never warps text) */}
+          {/* Separate Crisp Typed Text Layer (always on top of drawing layers so AI Enhance protects text) */}
           <div className="pointer-events-none absolute inset-0 z-[10]">
             {padState.textItems.map((item) => {
               const isSelected = padState.selectedTextId === item.id;
