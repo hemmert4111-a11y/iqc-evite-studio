@@ -17,6 +17,7 @@ import {
   PenTool,
   Pencil,
   Pipette,
+  Plus,
   Redo2,
   Sparkles,
   Square,
@@ -150,6 +151,7 @@ export function ArtistPadPanel({
   const [aiBusyMode, setAiBusyMode] = useState<'enhance' | 'sketch' | null>(null);
   const [stylizingText, setStylizingText] = useState(false);
   const [stylizeTextError, setStylizeTextError] = useState<string | null>(null);
+  const [includeCustomTextTint, setIncludeCustomTextTint] = useState(true);
   const [aiMessage, setAiMessage] = useState<string | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
   const [actionStatus, setActionStatus] = useState<string | null>(null);
@@ -184,15 +186,32 @@ export function ArtistPadPanel({
     setStylizingText(true);
     setStylizeTextError(null);
     try {
-      const activeStyle =
-        aiStyle === 'custom'
-          ? aiCustomStyle.trim()
-          : aiStyle === 'none'
-            ? 'Liquid Gold Foil & Fine Stationery Calligraphy'
-            : aiStyle;
+      let resolvedStyle = '';
+      if (selectedText.textStyle === 'custom') {
+        const customDesc = (selectedText.customStylePrompt ?? '').trim();
+        if (!customDesc) {
+          setStylizeTextError(
+            "Describe your custom text style above (e.g., 'frosted winter ice letters' or 'ruby gemstone')."
+          );
+          setStylizingText(false);
+          return;
+        }
+        resolvedStyle = includeCustomTextTint
+          ? `${customDesc} with ${selectedText.color.toUpperCase()} color tint accents`
+          : customDesc;
+      } else {
+        resolvedStyle =
+          aiStyle === 'custom'
+            ? aiCustomStyle.trim()
+            : aiStyle === 'none'
+              ? ARTIST_TEXT_STYLE_OPTIONS.find(
+                  (o) => o.id === (selectedText.textStyle ?? 'solid')
+                )?.label || 'Liquid Gold Foil & Fine Stationery Calligraphy'
+              : aiStyle;
+      }
       const stylizedUrl = await runAiStylizeText({
         text: selectedText.text,
-        style: activeStyle,
+        style: resolvedStyle,
         aspectRatio,
       });
       handleUpdateSelectedText({
@@ -564,12 +583,13 @@ export function ArtistPadPanel({
                   <select
                     id="artist-text-artistic-style"
                     value={selectedText.textStyle ?? 'solid'}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      setStylizeTextError(null);
                       handleUpdateSelectedText({
                         textStyle: e.target.value as ArtistTextStyleId,
                         useStylizedGraphic: false,
-                      })
-                    }
+                      });
+                    }}
                     className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-3 py-2 text-[12.5px] font-medium text-[var(--iqc-text)] hover:border-[var(--iqc-accent)]"
                   >
                     {ARTIST_TEXT_STYLE_OPTIONS.map((opt) => (
@@ -577,36 +597,104 @@ export function ArtistPadPanel({
                         {opt.label}
                       </option>
                     ))}
+                    <option value="custom">Custom Style...</option>
                   </select>
 
-                  <div className="grid grid-cols-9 gap-1 pt-0.5">
+                  {selectedText.textStyle === 'custom' && (
+                    <div className="space-y-2 pt-1">
+                      <input
+                        type="text"
+                        value={selectedText.customStylePrompt ?? ''}
+                        onChange={(e) => {
+                          if (stylizeTextError) setStylizeTextError(null);
+                          handleUpdateSelectedText({
+                            customStylePrompt: e.target.value,
+                          });
+                        }}
+                        placeholder="Describe your custom text style (e.g., 'frosted winter ice letters', 'ruby gemstone', 'retro chrome 80s')..."
+                        aria-label="Custom artistic text style"
+                        className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-gold-border)] bg-[var(--iqc-surface)] px-3 py-2 text-[12.5px] text-[var(--iqc-text)] placeholder:text-[var(--iqc-text-placeholder)]"
+                      />
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="flex cursor-pointer items-center gap-2 text-[11.5px] text-[var(--iqc-text-muted)]">
+                          <input
+                            type="checkbox"
+                            checked={includeCustomTextTint}
+                            onChange={(e) => setIncludeCustomTextTint(e.target.checked)}
+                            className="h-4 w-4 rounded accent-[var(--iqc-accent)]"
+                          />
+                          <span>Pair Gradient / Texture Tint ({selectedText.color.toUpperCase()})</span>
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateSelectedText({ color: padState.color })}
+                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-2.5 text-[11px] font-semibold text-[var(--iqc-text)] hover:border-[var(--iqc-accent)]"
+                        >
+                          <span
+                            className="h-3 w-3 rounded-full border border-white/40"
+                            style={{ backgroundColor: padState.color }}
+                          />
+                          Sync Tint
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-5 gap-1 pt-0.5 sm:grid-cols-10">
                     {ARTIST_TEXT_STYLE_OPTIONS.map((opt) => {
-                      const active = (selectedText.textStyle ?? 'solid') === opt.id && !selectedText.useStylizedGraphic;
+                      const active =
+                        (selectedText.textStyle ?? 'solid') === opt.id &&
+                        !selectedText.useStylizedGraphic;
                       return (
                         <button
                           key={opt.id}
                           type="button"
                           title={opt.label}
                           aria-label={`Apply ${opt.label} text style`}
-                          onClick={() =>
+                          onClick={() => {
+                            setStylizeTextError(null);
                             handleUpdateSelectedText({
                               textStyle: opt.id,
                               useStylizedGraphic: false,
-                            })
-                          }
-                          className={`flex h-9 w-full items-center justify-center rounded-full transition-transform hover:scale-110 active:scale-95 ${
+                            });
+                          }}
+                          className={`flex h-11 w-full items-center justify-center rounded-full transition-transform hover:scale-110 active:scale-95 ${
                             active
                               ? 'ring-2 ring-[var(--iqc-accent)] ring-offset-1 ring-offset-[var(--iqc-surface)]'
                               : ''
                           }`}
                         >
                           <span
-                            className="h-6 w-6 rounded-full border border-white/30 shadow-xs"
+                            className="h-6.5 w-6.5 rounded-full border border-white/30 shadow-xs"
                             style={{ background: opt.swatchBg }}
                           />
                         </button>
                       );
                     })}
+
+                    {/* + Custom Style Circular Swatch Button (44px mobile touch target) */}
+                    <button
+                      type="button"
+                      title="Custom Style..."
+                      aria-label="Custom artistic text style"
+                      onClick={() => {
+                        setStylizeTextError(null);
+                        handleUpdateSelectedText({
+                          textStyle: 'custom',
+                          useStylizedGraphic: false,
+                        });
+                      }}
+                      className={`flex h-11 w-full items-center justify-center rounded-full transition-transform hover:scale-110 active:scale-95 ${
+                        selectedText.textStyle === 'custom' &&
+                        !selectedText.useStylizedGraphic
+                          ? 'ring-2 ring-[var(--iqc-accent)] ring-offset-1 ring-offset-[var(--iqc-surface)]'
+                          : ''
+                      }`}
+                    >
+                      <span className="flex h-6.5 w-6.5 items-center justify-center rounded-full border border-dashed border-[var(--iqc-accent)] bg-[var(--iqc-gold-bg)] text-[var(--iqc-accent-text)] shadow-xs">
+                        <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+                      </span>
+                    </button>
                   </div>
                 </div>
 

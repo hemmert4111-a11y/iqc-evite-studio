@@ -164,6 +164,19 @@ export function getArtistTextCssStyle(
         filter: 'drop-shadow(0 0 6px rgba(250,204,21,0.55)) drop-shadow(0 2px 3px rgba(0,0,0,0.35))',
       };
 
+    case 'custom':
+      return {
+        backgroundImage: `linear-gradient(135deg, #FFFFFF 0%, ${baseColor} 45%, ${hexToRgba(
+          baseColor,
+          0.75
+        )} 78%, #FDE68A 100%)`,
+        WebkitBackgroundClip: 'text',
+        backgroundClip: 'text',
+        WebkitTextFillColor: 'transparent',
+        color: baseColor,
+        filter: `drop-shadow(0 2px 6px ${hexToRgba(baseColor, 0.4)})`,
+      };
+
     case 'solid':
     default:
       return {
@@ -296,6 +309,15 @@ export function drawStyledArtistTextOnCanvas(
     grad.addColorStop(1, '#92400E');
     ctx.shadowColor = 'rgba(250, 204, 21, 0.55)';
     ctx.shadowBlur = scaledFontPx * 0.18;
+    ctx.fillStyle = grad;
+    drawLines('fill');
+  } else if (styleId === 'custom') {
+    const grad = ctx.createLinearGradient(x0, y0, x1, y1);
+    grad.addColorStop(0, '#FFFFFF');
+    grad.addColorStop(0.45, item.color);
+    grad.addColorStop(1, '#FDE68A');
+    ctx.shadowColor = hexToRgba(item.color, 0.4);
+    ctx.shadowBlur = scaledFontPx * 0.16;
     ctx.fillStyle = grad;
     drawLines('fill');
   } else {

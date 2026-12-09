@@ -23,7 +23,8 @@ export type ArtistTextStyleId =
   | 'neon-glow'
   | 'embossed-3d'
   | 'comic-pop'
-  | 'glitter-stardust';
+  | 'glitter-stardust'
+  | 'custom';
 
 export interface ArtistTextItem {
   id: string;
@@ -38,6 +39,8 @@ export interface ArtistTextItem {
   fontWeight: number;
   /** Rich artistic text finish */
   textStyle?: ArtistTextStyleId;
+  /** User-described custom artistic text style (when textStyle === 'custom') */
+  customStylePrompt?: string;
   /** Optional AI-rendered transparent PNG lettering graphic */
   stylizedImageUrl?: string | null;
   /** Toggle between AI-stylized graphic and editable typed text */
