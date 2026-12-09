@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import {
+  ArrowLeft,
   Bookmark,
   Brush,
   ChevronDown,
@@ -45,6 +46,7 @@ import { TouchSlider } from './TouchSlider';
 
 interface ArtistPadPanelProps {
   isOpen: boolean;
+  standalone?: boolean;
   onToggleOpen: () => void;
   aspectRatio: AspectRatioMode;
   padState: ArtistPadState;
@@ -121,6 +123,7 @@ const ARTISTIC_STYLE_OPTIONS: { value: string; label: string }[] = [
 
 export function ArtistPadPanel({
   isOpen,
+  standalone = false,
   onToggleOpen,
   aspectRatio,
   padState,
@@ -332,45 +335,76 @@ export function ArtistPadPanel({
   return (
     <section
       aria-label="AI Artist Pad"
-      className="mt-4 overflow-hidden rounded-[24px] border border-[var(--iqc-gold-border)]/70 bg-[var(--iqc-surface)] shadow-[var(--iqc-shadow-panel)]"
+      className={`${standalone ? '' : 'mt-4 '}overflow-hidden rounded-[24px] border border-[var(--iqc-gold-border)]/70 bg-[var(--iqc-surface)] shadow-[var(--iqc-shadow-panel)]`}
     >
-      {/* Accordion Header Toggle */}
-      <button
-        type="button"
-        onClick={onToggleOpen}
-        aria-expanded={isOpen}
-        className={`flex min-h-[60px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors sm:px-5 ${
-          isOpen
-            ? 'border-b border-[var(--iqc-divider)] bg-[var(--iqc-gold-bg)]/40'
-            : 'hover:bg-[var(--iqc-surface-elevated)]'
-        }`}
-      >
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)] shadow-xs">
-            <Palette className="h-5 w-5" />
-          </span>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="font-iqc-display text-[18px] font-semibold text-[var(--iqc-text)]">
-                AI Artist Pad
-              </span>
-              <span className="rounded-full border border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--iqc-accent-text)]">
-                {isOpen ? 'Active' : 'Draw & Letter'}
-              </span>
+      {/* Header: Standalone Workspace Bar OR Accordion Toggle */}
+      {standalone ? (
+        <div className="flex min-h-[64px] flex-wrap items-center justify-between gap-3 border-b border-[var(--iqc-divider)] bg-[var(--iqc-gold-bg)]/40 px-4 py-3.5 sm:px-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)] shadow-xs">
+              <Palette className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="font-iqc-display text-[20px] font-semibold leading-tight text-[var(--iqc-text)]">
+                  AI Artist Pad
+                </h1>
+                <span className="rounded-full border border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--iqc-accent-text)]">
+                  Standalone Studio
+                </span>
+              </div>
+              <p className="truncate text-[12px] text-[var(--iqc-text-muted)]">
+                Draw with mouse, touch, or Apple Pencil — protect text &amp; export directly
+              </p>
             </div>
-            <p className="truncate text-[12px] text-[var(--iqc-text-muted)]">
-              {isOpen
-                ? 'Live preview is in Artist Pad mode — draw with mouse, touch, or Apple Pencil'
-                : 'Open interactive drawing, calligraphy, AI sketch & lettering studio'}
-            </p>
           </div>
+          <button
+            type="button"
+            onClick={onToggleOpen}
+            className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-3 text-[12.5px] font-semibold text-[var(--iqc-text)] transition-colors hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-accent-text)]"
+          >
+            <ArrowLeft className="h-4 w-4 text-[var(--iqc-accent-text)]" />
+            Back to Studio
+          </button>
         </div>
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--iqc-border)] text-[var(--iqc-accent-text)]">
-          {isOpen ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
-        </span>
-      </button>
+      ) : (
+        <button
+          type="button"
+          onClick={onToggleOpen}
+          aria-expanded={isOpen}
+          className={`flex min-h-[60px] w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors sm:px-5 ${
+            isOpen
+              ? 'border-b border-[var(--iqc-divider)] bg-[var(--iqc-gold-bg)]/40'
+              : 'hover:bg-[var(--iqc-surface-elevated)]'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)] shadow-xs">
+              <Palette className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="font-iqc-display text-[18px] font-semibold text-[var(--iqc-text)]">
+                  AI Artist Pad
+                </span>
+                <span className="rounded-full border border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--iqc-accent-text)]">
+                  {isOpen ? 'Active' : 'Draw & Letter'}
+                </span>
+              </div>
+              <p className="truncate text-[12px] text-[var(--iqc-text-muted)]">
+                {isOpen
+                  ? 'Live preview is in Artist Pad mode — draw with mouse, touch, or Apple Pencil'
+                  : 'Open interactive drawing, calligraphy, AI sketch & lettering studio'}
+              </p>
+            </div>
+          </div>
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--iqc-border)] text-[var(--iqc-accent-text)]">
+            {isOpen ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
+          </span>
+        </button>
+      )}
 
-      {isOpen && (
+      {(standalone || isOpen) && (
         <div className="space-y-4 p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:p-5">
           {/* Quick Canvas Actions: Undo, Redo, Clear + Paper Background */}
           <div className="flex flex-wrap items-center justify-between gap-2">

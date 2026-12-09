@@ -7,6 +7,7 @@ import {
   Loader2,
   Lock,
   Moon,
+  Palette,
   Redo2,
   RotateCcw,
   ShieldCheck,
@@ -1714,6 +1715,26 @@ export default function App() {
               )}
             </div>
 
+            {/* Standalone AI Artist Pad Header Toggle */}
+            <button
+              type="button"
+              aria-pressed={isArtistPadOpen}
+              onClick={() => setIsArtistPadOpen((prev) => !prev)}
+              title={
+                isArtistPadOpen
+                  ? 'Return to E-Vite Studio'
+                  : 'Open standalone AI Artist Pad drawing & lettering studio'
+              }
+              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border px-3 text-[13px] font-semibold transition-[background-color,border-color,color] duration-150 ${
+                isArtistPadOpen
+                  ? 'border-[var(--iqc-accent)] bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)] shadow-[var(--iqc-shadow-cta)]'
+                  : 'border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] text-[var(--iqc-accent-text)] hover:border-[var(--iqc-accent)] hover:bg-[var(--iqc-accent)] hover:text-[var(--iqc-on-accent)]'
+              }`}
+            >
+              <Palette className="h-4 w-4 shrink-0" />
+              <span>AI Artist Pad</span>
+            </button>
+
             {/* Manual Reset Studio Button */}
             <button
               type="button"
@@ -1778,94 +1799,91 @@ export default function App() {
       {/* Main 5-Tab Studio Workspace */}
       <main className="mx-auto max-w-[1380px] px-4 py-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:py-5">
         <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12 lg:gap-6">
-          {/* Left Column: 6-Tab Studio Sidebar + Collapsible AI Artist Pad */}
+          {/* Left Column: Standalone AI Artist Pad OR 6-Tab Studio Sidebar */}
           <div className="lg:col-span-6">
-            <StudioSidebar
-              activeTab={activeTab}
-              onChangeTab={(nextTab) => {
-                setActiveTab(nextTab);
-                if (nextTab !== 'templates') {
-                  setIsArtistPadOpen(false);
+            {isArtistPadOpen ? (
+              <ArtistPadPanel
+                standalone
+                isOpen={true}
+                onToggleOpen={() => setIsArtistPadOpen(false)}
+                aspectRatio={design.styleConfig.aspectRatio}
+                padState={artistPadState}
+                onUpdatePadState={handleArtistUpdateState}
+                canUndo={artistCanUndo}
+                canRedo={artistCanRedo}
+                onUndo={() => artistPadRef.current?.undo()}
+                onRedo={() => artistPadRef.current?.redo()}
+                onClearCanvas={() => artistPadRef.current?.clearCanvas()}
+                onGetDrawingLayerDataUrl={() =>
+                  artistPadRef.current?.getDrawingLayerDataUrl() ?? ''
                 }
-              }}
-              design={design}
-              templates={allTemplates}
-              selectedElementUid={selectedElementUid}
-              selectedFrameUid={selectedFrameUid}
-              savedCustomFrames={allSavedCustomFrames}
-              savedCustomElements={allSavedCustomElements}
-              savedCustomParticles={allSavedCustomParticles}
-              isAdminSignedIn={isAdminSignedIn}
-              isAdminSandboxActive={isAdminSandboxActive}
-              onPublishCustomAssetToTemplates={handlePublishCustomAssetToTemplates}
-              recentColors={recentColors}
-              onRecordRecentColor={handleRecordRecentColor}
-              onRemoveRecentColor={handleRemoveRecentColor}
-              onClearRecentColors={handleClearRecentColors}
-              onUpdateField={handleUpdateField}
-              onUpdateStyle={handleUpdateStyle}
-              onSyncAllTextColors={handleSyncAllTextColors}
-              onApplyColorPreset={handleApplyColorPreset}
-              onSelectTemplate={handleSelectTemplate}
-              onUploadTemplate={handleUploadTemplate}
-              onApplyGeneratedBackground={handleApplyGeneratedBackground}
-              onRemoveCustomTemplate={handleRemoveCustomTemplate}
-              onReset={handleReset}
-              onAddElement={handleAddElement}
-              onSaveBuyerCustomElement={handleSaveBuyerCustomElement}
-              onRemoveBuyerCustomElement={handleRemoveBuyerCustomElement}
-              onSelectCustomParticle={handleSelectCustomParticle}
-              onUpdateCustomParticle={handleUpdateCustomParticle}
-              onSaveBuyerCustomParticle={handleSaveBuyerCustomParticle}
-              onSelectElement={setSelectedElementUid}
-              onUpdateElement={handleUpdateElement}
-              onMatchElementToTheme={handleMatchElementToTheme}
-              onDeleteElement={handleDeleteElement}
-              onAddPhotoFrame={handleAddPhotoFrame}
-              onSelectGalleryFrame={handleSelectGalleryFrame}
-              onSaveCustomFrame={handleSaveCustomFrame}
-              onRemoveSavedCustomFrame={handleRemoveSavedCustomFrame}
-              onSelectPhotoFrame={setSelectedFrameUid}
-              onUpdatePhotoFrame={handleUpdatePhotoFrame}
-              onDeletePhotoFrame={handleDeletePhotoFrame}
-            />
-
-            {/* Collapsible AI Artist Pad Panel directly underneath Templates & Canvas */}
-            <ArtistPadPanel
-              isOpen={isArtistPadOpen}
-              onToggleOpen={() => setIsArtistPadOpen((prev) => !prev)}
-              aspectRatio={design.styleConfig.aspectRatio}
-              padState={artistPadState}
-              onUpdatePadState={handleArtistUpdateState}
-              canUndo={artistCanUndo}
-              canRedo={artistCanRedo}
-              onUndo={() => artistPadRef.current?.undo()}
-              onRedo={() => artistPadRef.current?.redo()}
-              onClearCanvas={() => artistPadRef.current?.clearCanvas()}
-              onGetDrawingLayerDataUrl={() =>
-                artistPadRef.current?.getDrawingLayerDataUrl() ?? ''
-              }
-              onDrawImageOntoLayer={async (dataUrl, clearFirst) => {
-                await artistPadRef.current?.drawImageOntoDrawingLayer(
-                  dataUrl,
-                  clearFirst
-                );
-              }}
-              onUseAsCardBackground={handleArtistUseAsBackground}
-              onSaveAsTransparentElement={handleArtistSaveAsTransparentElement}
-              onSaveDraftLocally={handleArtistSaveDraftLocally}
-              savedDrafts={savedArtistDrafts}
-              onLoadDraft={(draft) => {
-                void artistPadRef.current?.drawImageOntoDrawingLayer(draft.dataUrl, true);
-              }}
-              onDeleteDraft={handleArtistDeleteDraft}
-              isAdminSignedIn={isAdminSignedIn}
-              onAdminPublishArtwork={handleAdminPublishArtistArtwork}
-              recentColors={recentColors}
-              onRecordRecentColor={handleRecordRecentColor}
-              onRemoveRecentColor={handleRemoveRecentColor}
-              onClearRecentColors={handleClearRecentColors}
-            />
+                onDrawImageOntoLayer={async (dataUrl, clearFirst) => {
+                  await artistPadRef.current?.drawImageOntoDrawingLayer(
+                    dataUrl,
+                    clearFirst
+                  );
+                }}
+                onUseAsCardBackground={handleArtistUseAsBackground}
+                onSaveAsTransparentElement={handleArtistSaveAsTransparentElement}
+                onSaveDraftLocally={handleArtistSaveDraftLocally}
+                savedDrafts={savedArtistDrafts}
+                onLoadDraft={(draft) => {
+                  void artistPadRef.current?.drawImageOntoDrawingLayer(draft.dataUrl, true);
+                }}
+                onDeleteDraft={handleArtistDeleteDraft}
+                isAdminSignedIn={isAdminSignedIn}
+                onAdminPublishArtwork={handleAdminPublishArtistArtwork}
+                recentColors={recentColors}
+                onRecordRecentColor={handleRecordRecentColor}
+                onRemoveRecentColor={handleRemoveRecentColor}
+                onClearRecentColors={handleClearRecentColors}
+              />
+            ) : (
+              <StudioSidebar
+                activeTab={activeTab}
+                onChangeTab={setActiveTab}
+                design={design}
+                templates={allTemplates}
+                selectedElementUid={selectedElementUid}
+                selectedFrameUid={selectedFrameUid}
+                savedCustomFrames={allSavedCustomFrames}
+                savedCustomElements={allSavedCustomElements}
+                savedCustomParticles={allSavedCustomParticles}
+                isAdminSignedIn={isAdminSignedIn}
+                isAdminSandboxActive={isAdminSandboxActive}
+                onPublishCustomAssetToTemplates={handlePublishCustomAssetToTemplates}
+                recentColors={recentColors}
+                onRecordRecentColor={handleRecordRecentColor}
+                onRemoveRecentColor={handleRemoveRecentColor}
+                onClearRecentColors={handleClearRecentColors}
+                onUpdateField={handleUpdateField}
+                onUpdateStyle={handleUpdateStyle}
+                onSyncAllTextColors={handleSyncAllTextColors}
+                onApplyColorPreset={handleApplyColorPreset}
+                onSelectTemplate={handleSelectTemplate}
+                onUploadTemplate={handleUploadTemplate}
+                onApplyGeneratedBackground={handleApplyGeneratedBackground}
+                onRemoveCustomTemplate={handleRemoveCustomTemplate}
+                onReset={handleReset}
+                onAddElement={handleAddElement}
+                onSaveBuyerCustomElement={handleSaveBuyerCustomElement}
+                onRemoveBuyerCustomElement={handleRemoveBuyerCustomElement}
+                onSelectCustomParticle={handleSelectCustomParticle}
+                onUpdateCustomParticle={handleUpdateCustomParticle}
+                onSaveBuyerCustomParticle={handleSaveBuyerCustomParticle}
+                onSelectElement={setSelectedElementUid}
+                onUpdateElement={handleUpdateElement}
+                onMatchElementToTheme={handleMatchElementToTheme}
+                onDeleteElement={handleDeleteElement}
+                onAddPhotoFrame={handleAddPhotoFrame}
+                onSelectGalleryFrame={handleSelectGalleryFrame}
+                onSaveCustomFrame={handleSaveCustomFrame}
+                onRemoveSavedCustomFrame={handleRemoveSavedCustomFrame}
+                onSelectPhotoFrame={setSelectedFrameUid}
+                onUpdatePhotoFrame={handleUpdatePhotoFrame}
+                onDeletePhotoFrame={handleDeletePhotoFrame}
+              />
+            )}
           </div>
 
           {/* Right Column: Studio Toolbar + Live Canvas + Checkout/Download */}
