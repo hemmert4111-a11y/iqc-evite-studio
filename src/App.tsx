@@ -57,9 +57,19 @@ import {
   listSavedSupabaseCustomElements,
   listSavedSupabaseCustomFrames,
   listSavedSupabaseCustomParticles,
+  publishTemplateUrl,
   saveAdminCustomElement,
 } from './services/templateService';
+import { processCustomFrameImage } from './utils/frameTransparency';
 import { supabase } from './lib/supabase';
+import { ArtistPadCanvas } from './components/ArtistPadCanvas';
+import { ArtistPadPanel } from './components/ArtistPadPanel';
+import {
+  DEFAULT_ARTIST_PAD_STATE,
+  type ArtistPadCanvasHandle,
+  type ArtistPadState,
+  type SavedArtistDraft,
+} from './types/artistPad';
 import { isElementAnimated } from './utils/elementAnimationEngine';
 import {
   EVITE_PRICE_DISPLAY,
@@ -212,6 +222,23 @@ export default function App() {
     }
   );
   const [isAdminSignedIn, setIsAdminSignedIn] = useState(false);
+  const [isArtistPadOpen, setIsArtistPadOpen] = useState(false);
+  const [artistPadState, setArtistPadState] = useState<ArtistPadState>(
+    DEFAULT_ARTIST_PAD_STATE
+  );
+  const [artistCanUndo, setArtistCanUndo] = useState(false);
+  const [artistCanRedo, setArtistCanRedo] = useState(false);
+  const [savedArtistDrafts, setSavedArtistDrafts] = useState<SavedArtistDraft[]>(() => {
+    try {
+      const parsed = JSON.parse(
+        window.localStorage.getItem('iqc_artist_pad_drafts') || '[]'
+      );
+      return Array.isArray(parsed) ? (parsed as SavedArtistDraft[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const artistPadRef = useRef<ArtistPadCanvasHandle>(null);
   const [remoteCustomParticles, setRemoteCustomParticles] = useState<
     SavedCustomParticleOverlay[]
   >([]);
@@ -1189,6 +1216,144 @@ export default function App() {
     setDesign((prev) => ({ ...prev, isPaid: !prev.isPaid }), { record: false });
   };
 
+  const handleDownloadArtworkPng = async () => {
+    if (!artistPadRef.current || !design.isPaid) return;
+    setIsDownloading(true);
+    setDownloadError(null);
+    try {
+      const dataUrl = await artistPadRef.current.exportCompositePng(true);
+      if (!dataUrl) throw new Error('Could not export artwork.');
+      const link = document.createElement('a');
+      link.download = `iqc-artist-artwork-${Date.now().toString(36)}.png`;
+      link.href = dataUrl;
+      link.click();
+      resetStudioToDefault();
+    } catch {
+      setDownloadError('Could not export the Artist Pad artwork. Please try again.');
+    } finally {
+      setIsDownloading(false);
+    }
+  };
+
+  const handleArtistUpdateState = useCallback((patch: Partial<ArtistPadState>) => {
+    setArtistPadState((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleArtistMoveText = useCallback((id: string, x: number, y: number) => {
+    setArtistPadState((prev) => ({
+      ...prev,
+      textItems: prev.textItems.map((t) => (t.id === id ? { ...t, x, y } : t)),
+    }));
+  }, []);
+
+  const handleArtistUseAsBackground = useCallback(async () => {
+    if (!artistPadRef.current) return;
+    const dataUrl = await artistPadRef.current.exportCompositePng(true);
+    if (!dataUrl) return;
+    handleApplyGeneratedBackground(dataUrl, 'Artist Pad Background');
+    setIsArtistPadOpen(false);
+  }, [handleApplyGeneratedBackground]);
+
+  const handleArtistSaveAsTransparentElement = useCallback(async () => {
+    if (!artistPadRef.current) return;
+    const rawDataUrl = await artistPadRef.current.exportCompositePng(false);
+    if (!rawDataUrl) return;
+    let finalUrl = rawDataUrl;
+    try {
+      const res = await fetch(rawDataUrl);
+      const blob = await res.blob();
+      const file = new File([blob], 'artist-element.png', { type: 'image/png' });
+      const processed = await processCustomFrameImage(file, true);
+      finalUrl = processed.dataUrl;
+    } catch {
+      // Keep raw transparent PNG
+    }
+    const name = `Artist Element ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    handleSaveBuyerCustomElement({
+      name,
+      elementUrl: finalUrl,
+      mediaType: 'image',
+      itemKind: 'element',
+      category: 'Custom',
+      subcategory: null,
+      defaultAnimation: 'none',
+      isFeatured: false,
+      fromSupabase: false,
+    });
+    handleAddElement('custom', {
+      customUrl: finalUrl,
+      customLabel: name,
+      mediaType: 'image',
+      defaultAnimation: 'none',
+    });
+    setIsArtistPadOpen(false);
+  }, [handleAddElement, handleSaveBuyerCustomElement]);
+
+  const handleArtistSaveDraftLocally = useCallback(async () => {
+    if (!artistPadRef.current) return;
+    const dataUrl = await artistPadRef.current.exportCompositePng(true);
+    if (!dataUrl) return;
+    const draft: SavedArtistDraft = {
+      id: `draft-${Date.now().toString(36)}`,
+      name: `Artwork ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
+      dataUrl,
+      savedAt: new Date().toISOString(),
+    };
+    setSavedArtistDrafts((prev) => {
+      const next = [draft, ...prev].slice(0, 8);
+      try {
+        window.localStorage.setItem('iqc_artist_pad_drafts', JSON.stringify(next));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next;
+    });
+  }, []);
+
+  const handleArtistDeleteDraft = useCallback((id: string) => {
+    setSavedArtistDrafts((prev) => {
+      const next = prev.filter((d) => d.id !== id);
+      try {
+        window.localStorage.setItem('iqc_artist_pad_drafts', JSON.stringify(next));
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
+  }, []);
+
+  const handleAdminPublishArtistArtwork = useCallback(
+    async (target: 'template' | 'element') => {
+      if (!artistPadRef.current) return;
+      const dataUrl = await artistPadRef.current.exportCompositePng(
+        target === 'template'
+      );
+      if (!dataUrl) throw new Error('Could not capture artwork.');
+      if (target === 'template') {
+        const uploaded = await publishTemplateUrl({
+          name: `Artist Pad Template ${new Date().toLocaleDateString()}`,
+          category: 'Custom',
+          imageUrl: dataUrl,
+          defaultFontStyle: design.fontStyle,
+          defaultTextColor: '#FFFDF8',
+          defaultLayout: design.styleConfig.layoutPreset,
+        });
+        setRemoteTemplates((prev) => [uploaded, ...prev]);
+      } else {
+        const saved = await saveAdminCustomElement({
+          name: `Artist Pad Element ${new Date().toLocaleDateString()}`,
+          processedDataUrl: dataUrl,
+          mediaType: 'image',
+          itemKind: 'element',
+          category: 'General / Accents',
+          defaultAnimation: 'none',
+        });
+        setRemoteCustomElements((prev) => [saved, ...prev]);
+      }
+    },
+    [design.fontStyle, design.styleConfig.aspectRatio, design.styleConfig.layoutPreset]
+  );
+
   const handleDownloadPng = async () => {
     if (!cardRef.current || !design.isPaid) return;
     setIsDownloading(true);
@@ -1544,11 +1709,16 @@ export default function App() {
       {/* Main 5-Tab Studio Workspace */}
       <main className="mx-auto max-w-[1380px] px-4 py-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:py-5">
         <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12 lg:gap-6">
-          {/* Left Column: 5-Tab Studio Sidebar */}
+          {/* Left Column: 6-Tab Studio Sidebar + Collapsible AI Artist Pad */}
           <div className="lg:col-span-6">
             <StudioSidebar
               activeTab={activeTab}
-              onChangeTab={setActiveTab}
+              onChangeTab={(nextTab) => {
+                setActiveTab(nextTab);
+                if (nextTab !== 'templates') {
+                  setIsArtistPadOpen(false);
+                }
+              }}
               design={design}
               templates={allTemplates}
               selectedElementUid={selectedElementUid}
@@ -1589,18 +1759,55 @@ export default function App() {
               onUpdatePhotoFrame={handleUpdatePhotoFrame}
               onDeletePhotoFrame={handleDeletePhotoFrame}
             />
+
+            {/* Collapsible AI Artist Pad Panel directly underneath Templates & Canvas */}
+            <ArtistPadPanel
+              isOpen={isArtistPadOpen}
+              onToggleOpen={() => setIsArtistPadOpen((prev) => !prev)}
+              aspectRatio={design.styleConfig.aspectRatio}
+              padState={artistPadState}
+              onUpdatePadState={handleArtistUpdateState}
+              canUndo={artistCanUndo}
+              canRedo={artistCanRedo}
+              onUndo={() => artistPadRef.current?.undo()}
+              onRedo={() => artistPadRef.current?.redo()}
+              onClearCanvas={() => artistPadRef.current?.clearCanvas()}
+              onGetDrawingLayerDataUrl={() =>
+                artistPadRef.current?.getDrawingLayerDataUrl() ?? ''
+              }
+              onDrawImageOntoLayer={async (dataUrl, clearFirst) => {
+                await artistPadRef.current?.drawImageOntoDrawingLayer(
+                  dataUrl,
+                  clearFirst
+                );
+              }}
+              onUseAsCardBackground={handleArtistUseAsBackground}
+              onSaveAsTransparentElement={handleArtistSaveAsTransparentElement}
+              onSaveDraftLocally={handleArtistSaveDraftLocally}
+              savedDrafts={savedArtistDrafts}
+              onLoadDraft={(draft) => {
+                void artistPadRef.current?.drawImageOntoDrawingLayer(draft.dataUrl, true);
+              }}
+              onDeleteDraft={handleArtistDeleteDraft}
+              isAdminSignedIn={isAdminSignedIn}
+              onAdminPublishArtwork={handleAdminPublishArtistArtwork}
+              recentColors={recentColors}
+              onRecordRecentColor={handleRecordRecentColor}
+              onRemoveRecentColor={handleRemoveRecentColor}
+              onClearRecentColors={handleClearRecentColors}
+            />
           </div>
 
           {/* Right Column: Studio Toolbar + Live Canvas + Checkout/Download */}
           <div className="lg:sticky lg:top-20 lg:col-span-6">
             <div className="iqc-stage-bg flex flex-col items-center rounded-[24px] border border-[var(--iqc-border)] px-4 py-4 sm:px-6 sm:py-5">
-              {/* Studio Toolbar above Canvas: Undo / Redo + Ratio Indicator */}
+              {/* Studio Toolbar above Canvas: Undo / Redo + Mode / Ratio Indicator */}
               <div className="mb-4 flex w-full max-w-[420px] items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={undo}
-                    disabled={!canUndo}
+                    onClick={isArtistPadOpen ? () => artistPadRef.current?.undo() : undo}
+                    disabled={isArtistPadOpen ? !artistCanUndo : !canUndo}
                     aria-label="Undo last change"
                     title="Undo (Ctrl+Z)"
                     className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-[var(--iqc-border)] bg-[var(--iqc-surface)] px-3 text-[13px] font-medium text-[var(--iqc-text)] transition-[border-color,opacity] duration-150 hover:border-[var(--iqc-accent)] disabled:cursor-not-allowed disabled:opacity-45"
@@ -1610,8 +1817,8 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={redo}
-                    disabled={!canRedo}
+                    onClick={isArtistPadOpen ? () => artistPadRef.current?.redo() : redo}
+                    disabled={isArtistPadOpen ? !artistCanRedo : !canRedo}
                     aria-label="Redo last change"
                     title="Redo (Ctrl+Y)"
                     className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-[var(--iqc-border)] bg-[var(--iqc-surface)] px-3 text-[13px] font-medium text-[var(--iqc-text)] transition-[border-color,opacity] duration-150 hover:border-[var(--iqc-accent)] disabled:cursor-not-allowed disabled:opacity-45"
@@ -1621,31 +1828,60 @@ export default function App() {
                   </button>
                 </div>
 
-                <span className="rounded-[10px] border border-[var(--iqc-divider)] bg-[var(--iqc-surface)]/80 px-3 py-2 text-[12px] font-medium text-[var(--iqc-text-muted)]">
-                  {design.styleConfig.aspectRatio === '9:16'
-                    ? '9:16 Story'
-                    : '5:7 Invite'}
-                </span>
+                {isArtistPadOpen ? (
+                  <button
+                    type="button"
+                    onClick={() => setIsArtistPadOpen(false)}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] px-3 text-[12px] font-semibold text-[var(--iqc-accent-text)] transition-colors hover:bg-[var(--iqc-accent)] hover:text-[var(--iqc-on-accent)]"
+                  >
+                    Exit Artist Pad
+                  </button>
+                ) : (
+                  <span className="rounded-[10px] border border-[var(--iqc-divider)] bg-[var(--iqc-surface)]/80 px-3 py-2 text-[12px] font-medium text-[var(--iqc-text-muted)]">
+                    {design.styleConfig.aspectRatio === '9:16'
+                      ? '9:16 Story'
+                      : '5:7 Invite'}
+                  </span>
+                )}
               </div>
 
-              {/* Live E-Vite Canvas */}
-              <EvitePreviewCard
-                ref={cardRef}
-                design={design}
-                template={activeTemplate}
-                selectedElementUid={selectedElementUid}
-                selectedFrameUid={selectedFrameUid}
-                isExporting={isDownloading || isExportingVideo}
-                hideBackgroundForOverlayCapture={isCapturingOverlay}
-                hideAnimatedElementsForVideoCapture={isCapturingAnimatedElements}
-                motionReplayKey={motionReplayKey}
-                onSelectElement={handleSelectElementFromCanvas}
-                onMoveElement={handleMoveElement}
-                onSelectPhotoFrame={handleSelectPhotoFrameFromCanvas}
-                onMovePhotoFrame={handleMovePhotoFrame}
-                onUpdatePhotoFrame={handleUpdatePhotoFrame}
-                onUploadPhotoIntoFrame={handleUploadPhotoIntoFrame}
-              />
+              {/* Live Canvas: Interactive AI Artist Pad OR E-Vite Preview Card */}
+              {isArtistPadOpen ? (
+                <ArtistPadCanvas
+                  ref={artistPadRef}
+                  aspectRatio={design.styleConfig.aspectRatio}
+                  padState={artistPadState}
+                  isPaid={design.isPaid}
+                  onPickColor={(hex) => {
+                    handleArtistUpdateState({ color: hex });
+                    handleRecordRecentColor(hex);
+                  }}
+                  onSelectText={(id) => handleArtistUpdateState({ selectedTextId: id })}
+                  onMoveText={handleArtistMoveText}
+                  onHistoryChange={(u, r) => {
+                    setArtistCanUndo(u);
+                    setArtistCanRedo(r);
+                  }}
+                />
+              ) : (
+                <EvitePreviewCard
+                  ref={cardRef}
+                  design={design}
+                  template={activeTemplate}
+                  selectedElementUid={selectedElementUid}
+                  selectedFrameUid={selectedFrameUid}
+                  isExporting={isDownloading || isExportingVideo}
+                  hideBackgroundForOverlayCapture={isCapturingOverlay}
+                  hideAnimatedElementsForVideoCapture={isCapturingAnimatedElements}
+                  motionReplayKey={motionReplayKey}
+                  onSelectElement={handleSelectElementFromCanvas}
+                  onMoveElement={handleMoveElement}
+                  onSelectPhotoFrame={handleSelectPhotoFrameFromCanvas}
+                  onMovePhotoFrame={handleMovePhotoFrame}
+                  onUpdatePhotoFrame={handleUpdatePhotoFrame}
+                  onUploadPhotoIntoFrame={handleUploadPhotoIntoFrame}
+                />
+              )}
 
               {/* Replay Animation Bar below Live Canvas (shown when a Motion Effect is active) */}
               {hasMotionEffect && (
@@ -1715,7 +1951,23 @@ export default function App() {
                   </>
                 ) : (
                   <>
-                    {hasAnimatedBg ? (
+                    {isArtistPadOpen ? (
+                      <button
+                        type="button"
+                        onClick={handleDownloadArtworkPng}
+                        disabled={isDownloading}
+                        className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[10px] bg-[var(--iqc-accent)] px-4 py-3 text-[15px] font-semibold text-[var(--iqc-on-accent)] shadow-[var(--iqc-shadow-cta)] transition-[background-color,transform] duration-200 hover:bg-[var(--iqc-accent-hover)] active:scale-[0.99] disabled:opacity-70"
+                      >
+                        {isDownloading ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Download className="h-4 w-4" />
+                        )}
+                        {isDownloading
+                          ? 'Exporting Artwork...'
+                          : 'Download Artwork (High-Res PNG)'}
+                      </button>
+                    ) : hasAnimatedBg ? (
                       <button
                         type="button"
                         onClick={handleDownloadAnimated}
