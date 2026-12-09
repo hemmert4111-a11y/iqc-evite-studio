@@ -222,6 +222,9 @@ export default function App() {
     }
   );
   const [isAdminSignedIn, setIsAdminSignedIn] = useState(false);
+  const [isAdminSandboxEnabled, setIsAdminSandboxEnabled] = useState(true);
+  const isAdminSandboxActive = isAdminSignedIn && isAdminSandboxEnabled;
+  const isUnlockedForDownload = design.isPaid || isAdminSandboxActive;
   const [isArtistPadOpen, setIsArtistPadOpen] = useState(false);
   const [artistPadState, setArtistPadState] = useState<ArtistPadState>(
     DEFAULT_ARTIST_PAD_STATE
@@ -1217,7 +1220,7 @@ export default function App() {
   };
 
   const handleDownloadArtworkPng = async () => {
-    if (!artistPadRef.current || !design.isPaid) return;
+    if (!artistPadRef.current || !isUnlockedForDownload) return;
     setIsDownloading(true);
     setDownloadError(null);
     try {
@@ -1227,9 +1230,32 @@ export default function App() {
       link.download = `iqc-artist-artwork-${Date.now().toString(36)}.png`;
       link.href = dataUrl;
       link.click();
-      resetStudioToDefault();
+      if (!isAdminSandboxActive) {
+        resetStudioToDefault();
+      }
     } catch {
       setDownloadError('Could not export the Artist Pad artwork. Please try again.');
+    } finally {
+      setIsDownloading(false);
+    }
+  };
+
+  const handleDownloadTransparentArtworkPng = async () => {
+    if (!artistPadRef.current || !isUnlockedForDownload) return;
+    setIsDownloading(true);
+    setDownloadError(null);
+    try {
+      const dataUrl = await artistPadRef.current.exportCompositePng(false);
+      if (!dataUrl) throw new Error('Could not export transparent artwork.');
+      const link = document.createElement('a');
+      link.download = `iqc-artist-transparent-${Date.now().toString(36)}.png`;
+      link.href = dataUrl;
+      link.click();
+      if (!isAdminSandboxActive) {
+        resetStudioToDefault();
+      }
+    } catch {
+      setDownloadError('Could not export the transparent Artist Pad PNG. Please try again.');
     } finally {
       setIsDownloading(false);
     }
@@ -1355,7 +1381,7 @@ export default function App() {
   );
 
   const handleDownloadPng = async () => {
-    if (!cardRef.current || !design.isPaid) return;
+    if (!cardRef.current || !isUnlockedForDownload) return;
     setIsDownloading(true);
     setDownloadError(null);
     setSelectedElementUid(null);
@@ -1429,8 +1455,10 @@ export default function App() {
       link.href = dataUrl;
       link.click();
 
-      // Wipe checkout draft, clean URL, and reset studio back to DEFAULT_STUDIO_STATE
-      resetStudioToDefault();
+      // Wipe checkout draft, clean URL, and reset studio back to DEFAULT_STUDIO_STATE (skipped in Admin Sandbox Mode)
+      if (!isAdminSandboxActive) {
+        resetStudioToDefault();
+      }
     } catch {
       setDownloadError(
         'Could not export the image. Please verify the background image allows CORS and try again.'
@@ -1443,7 +1471,7 @@ export default function App() {
   const handleDownloadAnimated = async () => {
     if (
       !cardRef.current ||
-      !design.isPaid ||
+      !isUnlockedForDownload ||
       (!hasMotionEffect && !hasAnimatedBg && !hasAnimatedElements)
     ) {
       return;
@@ -1501,8 +1529,10 @@ export default function App() {
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 10000);
 
-      // Wipe checkout draft, clean URL, and reset studio back to DEFAULT_STUDIO_STATE
-      resetStudioToDefault();
+      // Wipe checkout draft, clean URL, and reset studio back to DEFAULT_STUDIO_STATE (skipped in Admin Sandbox Mode)
+      if (!isAdminSandboxActive) {
+        resetStudioToDefault();
+      }
     } catch (err) {
       setDownloadError(
         err instanceof Error
@@ -1614,12 +1644,49 @@ export default function App() {
             </span>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {/* Authenticated Admin Sandbox Mode Pill / Toggle (strictly hidden when logged out) */}
+            {isAdminSignedIn && (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isAdminSandboxActive}
+                onClick={() => setIsAdminSandboxEnabled((prev) => !prev)}
+                title="Toggle Admin Sandbox Mode: removes watermarks, unlocks unlimited AI, and enables direct downloads without Stripe"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-[10px] border px-3 text-[12.5px] font-semibold transition-colors duration-150"
+                style={
+                  isAdminSandboxActive
+                    ? {
+                        backgroundColor: 'var(--iqc-teal-bg)',
+                        borderColor: 'var(--iqc-teal-border)',
+                        color: 'var(--iqc-teal-text)',
+                      }
+                    : {
+                        backgroundColor: 'var(--iqc-surface)',
+                        borderColor: 'var(--iqc-border-strong)',
+                        color: 'var(--iqc-text-muted)',
+                      }
+                }
+              >
+                <FlaskConical className="h-3.5 w-3.5 shrink-0" />
+                <span>Admin Sandbox Mode</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] ${
+                    isAdminSandboxActive
+                      ? 'bg-[var(--iqc-teal-text)] text-[#0A1320]'
+                      : 'bg-[var(--iqc-input-bg)] text-[var(--iqc-text-muted)]'
+                  }`}
+                >
+                  {isAdminSandboxActive ? 'ON' : 'OFF'}
+                </span>
+              </button>
+            )}
+
             {/* Written Status Indicator */}
             <div
               className="hidden items-center gap-1.5 rounded-[10px] border px-3 py-1.5 text-[13px] font-medium md:inline-flex"
               style={
-                design.isPaid
+                isUnlockedForDownload
                   ? {
                       backgroundColor: 'var(--iqc-teal-bg)',
                       borderColor: 'var(--iqc-teal-border)',
@@ -1632,10 +1699,12 @@ export default function App() {
                     }
               }
             >
-              {design.isPaid ? (
+              {isUnlockedForDownload ? (
                 <>
                   <Unlock className="h-3.5 w-3.5" />
-                  Unlocked for download
+                  {isAdminSandboxActive && !design.isPaid
+                    ? 'Admin Sandbox Unlocked'
+                    : 'Unlocked for download'}
                 </>
               ) : (
                 <>
@@ -1727,6 +1796,7 @@ export default function App() {
               savedCustomElements={allSavedCustomElements}
               savedCustomParticles={allSavedCustomParticles}
               isAdminSignedIn={isAdminSignedIn}
+              isAdminSandboxActive={isAdminSandboxActive}
               onPublishCustomAssetToTemplates={handlePublishCustomAssetToTemplates}
               recentColors={recentColors}
               onRecordRecentColor={handleRecordRecentColor}
@@ -1851,7 +1921,7 @@ export default function App() {
                   ref={artistPadRef}
                   aspectRatio={design.styleConfig.aspectRatio}
                   padState={artistPadState}
-                  isPaid={design.isPaid}
+                  isPaid={isUnlockedForDownload}
                   onPickColor={(hex) => {
                     handleArtistUpdateState({ color: hex });
                     handleRecordRecentColor(hex);
@@ -1870,6 +1940,7 @@ export default function App() {
                   template={activeTemplate}
                   selectedElementUid={selectedElementUid}
                   selectedFrameUid={selectedFrameUid}
+                  isUnlocked={isUnlockedForDownload}
                   isExporting={isDownloading || isExportingVideo}
                   hideBackgroundForOverlayCapture={isCapturingOverlay}
                   hideAnimatedElementsForVideoCapture={isCapturingAnimatedElements}
@@ -1914,7 +1985,7 @@ export default function App() {
                     <Loader2 className="h-4.5 w-4.5 animate-spin text-[var(--iqc-accent-text)]" />
                     Verifying payment...
                   </div>
-                ) : !design.isPaid ? (
+                ) : !isUnlockedForDownload ? (
                   <>
                     <button
                       type="button"
@@ -1952,39 +2023,71 @@ export default function App() {
                 ) : (
                   <>
                     {isArtistPadOpen ? (
-                      <button
-                        type="button"
-                        onClick={handleDownloadArtworkPng}
-                        disabled={isDownloading}
-                        className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[10px] bg-[var(--iqc-accent)] px-4 py-3 text-[15px] font-semibold text-[var(--iqc-on-accent)] shadow-[var(--iqc-shadow-cta)] transition-[background-color,transform] duration-200 hover:bg-[var(--iqc-accent-hover)] active:scale-[0.99] disabled:opacity-70"
-                      >
-                        {isDownloading ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Download className="h-4 w-4" />
-                        )}
-                        {isDownloading
-                          ? 'Exporting Artwork...'
-                          : 'Download Artwork (High-Res PNG)'}
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={handleDownloadArtworkPng}
+                          disabled={isDownloading}
+                          className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[10px] bg-[var(--iqc-accent)] px-4 py-3 text-[15px] font-semibold text-[var(--iqc-on-accent)] shadow-[var(--iqc-shadow-cta)] transition-[background-color,transform] duration-200 hover:bg-[var(--iqc-accent-hover)] active:scale-[0.99] disabled:opacity-70"
+                        >
+                          {isDownloading ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Download className="h-4 w-4" />
+                          )}
+                          {isDownloading
+                            ? 'Exporting Artwork...'
+                            : 'Download Artwork (High-Res PNG)'}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={handleDownloadTransparentArtworkPng}
+                          disabled={isDownloading}
+                          className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[10px] border border-[var(--iqc-accent)] bg-[var(--iqc-gold-bg)] px-4 py-3 text-[14px] font-semibold text-[var(--iqc-text)] transition-[background-color,color,transform] duration-200 hover:bg-[var(--iqc-accent)] hover:text-[var(--iqc-on-accent)] active:scale-[0.99] disabled:opacity-70"
+                        >
+                          {isDownloading ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Download className="h-4 w-4" />
+                          )}
+                          Download Transparent PNG
+                        </button>
+                      </>
                     ) : hasAnimatedBg ? (
-                      <button
-                        type="button"
-                        onClick={handleDownloadAnimated}
-                        disabled={isDownloading || isExportingVideo}
-                        className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[10px] bg-[var(--iqc-accent)] px-4 py-3 text-[15px] font-semibold text-[var(--iqc-on-accent)] shadow-[var(--iqc-shadow-cta)] transition-[background-color,transform] duration-200 hover:bg-[var(--iqc-accent-hover)] active:scale-[0.99] disabled:opacity-70"
-                      >
-                        {isExportingVideo ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Film className="h-4 w-4" />
-                        )}
-                        <span className="tabular-nums">
-                          {isExportingVideo
-                            ? `Rendering Animated Invite... ${videoExportProgress}%`
-                            : `Download Animated Invite (.${preferredVideoFormat?.extension ?? 'mp4'})`}
-                        </span>
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={handleDownloadAnimated}
+                          disabled={isDownloading || isExportingVideo}
+                          className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[10px] bg-[var(--iqc-accent)] px-4 py-3 text-[15px] font-semibold text-[var(--iqc-on-accent)] shadow-[var(--iqc-shadow-cta)] transition-[background-color,transform] duration-200 hover:bg-[var(--iqc-accent-hover)] active:scale-[0.99] disabled:opacity-70"
+                        >
+                          {isExportingVideo ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Film className="h-4 w-4" />
+                          )}
+                          <span className="tabular-nums">
+                            {isExportingVideo
+                              ? `Rendering Animated Invite... ${videoExportProgress}%`
+                              : `Download Animated Invite (.${preferredVideoFormat?.extension ?? 'mp4'})`}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={handleDownloadPng}
+                          disabled={isDownloading || isExportingVideo}
+                          className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[10px] border border-[var(--iqc-accent)] bg-[var(--iqc-gold-bg)] px-4 py-3 text-[14px] font-semibold text-[var(--iqc-text)] transition-[background-color,color,transform] duration-200 hover:bg-[var(--iqc-accent)] hover:text-[var(--iqc-on-accent)] active:scale-[0.99] disabled:opacity-70"
+                        >
+                          {isDownloading ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Download className="h-4 w-4" />
+                          )}
+                          {isDownloading ? 'Exporting 3x PNG...' : 'Download High-Res PNG'}
+                        </button>
+                      </>
                     ) : (
                       <>
                         <button

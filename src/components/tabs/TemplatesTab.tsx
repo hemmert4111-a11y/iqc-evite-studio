@@ -65,6 +65,7 @@ interface TemplatesTabProps {
   templates: EviteTemplate[];
   savedCustomFrames: SavedCustomFrame[];
   selectedFrameUid: string | null;
+  isAdminSandboxActive?: boolean;
   onSelectTemplate: (templateId: string) => void;
   onUploadTemplate: (file: File) => void;
   onApplyGeneratedBackground: (imageUrl: string, suggestedName: string) => void;
@@ -101,6 +102,7 @@ export function TemplatesTab({
   templates,
   savedCustomFrames,
   selectedFrameUid,
+  isAdminSandboxActive = false,
   onSelectTemplate,
   onUploadTemplate,
   onApplyGeneratedBackground,
@@ -852,6 +854,7 @@ export function TemplatesTab({
           <div className="mt-3">
             <AiBackgroundGenerator
               mode="customer"
+              unlimited={isAdminSandboxActive}
               aspectRatio={design.styleConfig.aspectRatio}
               onGenerated={onApplyGeneratedBackground}
             />

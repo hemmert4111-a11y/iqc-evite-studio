@@ -42,6 +42,7 @@ interface StudioSidebarProps {
   savedCustomElements: SavedCustomElement[];
   savedCustomParticles: SavedCustomParticleOverlay[];
   isAdminSignedIn: boolean;
+  isAdminSandboxActive?: boolean;
   onPublishCustomAssetToTemplates?: (input: {
     name: string;
     elementUrl: string;
@@ -149,6 +150,7 @@ export function StudioSidebar({
   savedCustomElements,
   savedCustomParticles,
   isAdminSignedIn,
+  isAdminSandboxActive = false,
   onPublishCustomAssetToTemplates,
   recentColors,
   onRecordRecentColor,
@@ -236,6 +238,7 @@ export function StudioSidebar({
             templates={templates}
             savedCustomFrames={savedCustomFrames}
             selectedFrameUid={selectedFrameUid}
+            isAdminSandboxActive={isAdminSandboxActive}
             onSelectTemplate={onSelectTemplate}
             onUploadTemplate={onUploadTemplate}
             onApplyGeneratedBackground={onApplyGeneratedBackground}

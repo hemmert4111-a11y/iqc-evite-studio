@@ -15,12 +15,14 @@ import {
 
 interface AiBackgroundGeneratorProps {
   mode: 'customer' | 'admin';
+  unlimited?: boolean;
   aspectRatio: AspectRatioMode;
   onGenerated: (imageUrl: string, suggestedName: string) => void;
 }
 
 export function AiBackgroundGenerator({
   mode,
+  unlimited = false,
   aspectRatio,
   onGenerated,
 }: AiBackgroundGeneratorProps) {
@@ -34,7 +36,8 @@ export function AiBackgroundGenerator({
     getRemainingCustomerGenerations()
   );
 
-  const isLimitReached = mode === 'customer' && remainingFree <= 0;
+  const isUnlimited = mode === 'admin' || unlimited;
+  const isLimitReached = !isUnlimited && remainingFree <= 0;
 
   const handleGenerate = async () => {
     if (isLimitReached || isGenerating) return;
@@ -48,10 +51,10 @@ export function AiBackgroundGenerator({
         colorMood,
         composition,
         aspectRatio,
-        mode: mode === 'admin' ? 'admin' : 'buyer',
+        mode: isUnlimited ? 'admin' : 'buyer',
       });
 
-      if (mode === 'customer') {
+      if (!isUnlimited) {
         const nextRemaining = recordCustomerGenerationUsed();
         setRemainingFree(nextRemaining);
       }
@@ -85,8 +88,25 @@ export function AiBackgroundGenerator({
         </div>
 
         {mode === 'customer' && (
-          <span className="tabular-nums rounded-[8px] border border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] px-2 py-0.5 text-[12px] font-medium text-[var(--iqc-accent-text)]">
-            {remainingFree} / {MAX_FREE_AI_GENERATIONS} free left
+          <span
+            className="tabular-nums rounded-[8px] border px-2 py-0.5 text-[12px] font-medium"
+            style={
+              isUnlimited
+                ? {
+                    backgroundColor: 'var(--iqc-teal-bg)',
+                    borderColor: 'var(--iqc-teal-border)',
+                    color: 'var(--iqc-teal-text)',
+                  }
+                : {
+                    backgroundColor: 'var(--iqc-gold-bg)',
+                    borderColor: 'var(--iqc-gold-border)',
+                    color: 'var(--iqc-accent-text)',
+                  }
+            }
+          >
+            {isUnlimited
+              ? 'Unlimited (Admin)'
+              : `${remainingFree} / ${MAX_FREE_AI_GENERATIONS} free left`}
           </span>
         )}
       </div>

@@ -41,6 +41,7 @@ interface EvitePreviewCardProps {
   template: EviteTemplate;
   selectedElementUid: string | null;
   selectedFrameUid?: string | null;
+  isUnlocked?: boolean;
   isExporting?: boolean;
   hideBackgroundForOverlayCapture?: boolean;
   hideAnimatedElementsForVideoCapture?: boolean;
@@ -74,6 +75,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
       template,
       selectedElementUid,
       selectedFrameUid = null,
+      isUnlocked,
       isExporting = false,
       hideBackgroundForOverlayCapture = false,
       hideAnimatedElementsForVideoCapture = false,
@@ -88,6 +90,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
     ref
   ) {
     const { styleConfig } = design;
+    const isEffectivePaid = isUnlocked ?? design.isPaid;
     const headlineFont = getFontStyleOption(design.fontStyle);
     const bodyFont = getFontStyleOption(styleConfig.bodyFontStyle);
     const bgVideoRef = useRef<HTMLVideoElement>(null);
@@ -867,12 +870,12 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
             setControlsVisibleOnTap((prev) => !prev);
           }
         }}
-        onContextMenu={!design.isPaid ? (e) => e.preventDefault() : undefined}
+        onContextMenu={!isEffectivePaid ? (e) => e.preventDefault() : undefined}
         className={`group/card relative w-full overflow-hidden transition-[max-width] duration-200 ${aspectClass} ${
           hideBackgroundForOverlayCapture
             ? 'rounded-none bg-transparent shadow-none ring-0'
             : 'rounded-2xl bg-[#1F2937] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.45)] ring-1 ring-black/15'
-        } ${!design.isPaid ? 'select-none' : ''}`}
+        } ${!isEffectivePaid ? 'select-none' : ''}`}
       >
         {/* Background Template Media: strictly ONE active <video> OR <img> branch */}
         {!hideBackgroundForOverlayCapture &&
@@ -2182,7 +2185,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
         />
 
         {/* Locked State: Repeating Diagonal Watermark Overlay */}
-        {!design.isPaid && (
+        {!isEffectivePaid && (
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 z-20 select-none overflow-hidden"
