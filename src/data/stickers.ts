@@ -1,8 +1,32 @@
 import type {
+  CustomItemKind,
   ElementArtStyle,
   ElementFinish,
   StickerCategory,
 } from '../types/evite';
+
+export function inferBuiltInItemKind(s: Pick<StickerDefinition, 'id' | 'label' | 'category' | 'editableText'>): CustomItemKind {
+  const hay = `${s.id} ${s.label}`.toLowerCase();
+  // Expressive party icons, speech bubbles, celebratory motifs, holiday icons -> 'sticker'
+  if (
+    s.editableText ||
+    /bubble|daisy|lightning|confetti|champagne|cake|balloon|heart|rose|holly|pine|snow|pumpkin|starburst|cupid|cloud|moon|sun|butterfly|rainbow|cocktail|ring|gift|crown|tiara|disco/.test(
+      hay
+    )
+  ) {
+    return 'sticker';
+  }
+  // Dividers, corners, filigree, geometric accents, flourishes, crests, laurels -> 'element'
+  if (
+    s.category === 'Dividers' ||
+    /divider|wave|zigzag|corner|bracket|flourish|arch|diamond|chevron|halftone|laurel|frame|crest|line|wreath/.test(
+      hay
+    )
+  ) {
+    return 'element';
+  }
+  return s.category === 'Badges & Stamps' ? 'element' : 'sticker';
+}
 
 export interface StickerDefinition {
   id: string;

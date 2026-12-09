@@ -63,6 +63,7 @@ import {
 import type {
   AspectRatioMode,
   CustomFramePhotoShape,
+  CustomItemKind,
   CustomParticleMotionPattern,
   ElementAnimationPreset,
   ElementMainCategory,
@@ -161,6 +162,7 @@ export function AdminUploaderModal({
   const [loadingElements, setLoadingElements] = useState(false);
   const [elementFile, setElementFile] = useState<File | null>(null);
   const [elementName, setElementName] = useState('');
+  const [elementItemKind, setElementItemKind] = useState<CustomItemKind>('element');
   const [elementCategory, setElementCategory] =
     useState<Exclude<ElementMainCategory, 'Custom'>>('Holidays');
   const [elementSubcategory, setElementSubcategory] = useState<
@@ -473,10 +475,11 @@ export function AdminUploaderModal({
         name:
           elementName.trim() ||
           elementFile.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() ||
-          'Custom Element',
+          (elementItemKind === 'sticker' ? 'Custom Sticker' : 'Custom Element'),
         file: elementFile,
         processedDataUrl,
         mediaType,
+        itemKind: elementItemKind,
         category: elementCategory,
         subcategory:
           elementCategory === 'Holidays' && elementSubcategory
@@ -2119,13 +2122,47 @@ export function AdminUploaderModal({
                 </label>
               )}
 
+              {/* Elements vs. Stickers Target Tab Toggle */}
+              <div
+                role="radiogroup"
+                aria-label="Destination tab for uploaded item"
+                className="grid grid-cols-2 gap-1.5 rounded-[12px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] p-1"
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={elementItemKind === 'element'}
+                  onClick={() => setElementItemKind('element')}
+                  className={`min-h-[44px] rounded-[8px] px-3 text-[13px] font-semibold transition-colors ${
+                    elementItemKind === 'element'
+                      ? 'bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                      : 'text-[var(--iqc-text-muted)] hover:text-[var(--iqc-text)]'
+                  }`}
+                >
+                  Element (Dividers / Flourishes)
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={elementItemKind === 'sticker'}
+                  onClick={() => setElementItemKind('sticker')}
+                  className={`min-h-[44px] rounded-[8px] px-3 text-[13px] font-semibold transition-colors ${
+                    elementItemKind === 'sticker'
+                      ? 'bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                      : 'text-[var(--iqc-text-muted)] hover:text-[var(--iqc-text)]'
+                  }`}
+                >
+                  Sticker (Icons / Party Graphics)
+                </button>
+              </div>
+
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label
                     htmlFor="admin-el-name"
                     className="mb-1 block text-[12px] font-medium text-[var(--iqc-text)]"
                   >
-                    Element name
+                    {elementItemKind === 'sticker' ? 'Sticker name' : 'Element name'}
                   </label>
                   <input
                     id="admin-el-name"
@@ -2313,6 +2350,9 @@ export function AdminUploaderModal({
                               : el.category}
                           </div>
                           <div className="flex flex-wrap items-center gap-1 text-[10px] text-[var(--iqc-text-muted)]">
+                            <span className="rounded-full border border-[var(--iqc-teal-border)]/70 bg-[var(--iqc-teal-bg)] px-1.5 py-0.5 font-semibold uppercase text-[var(--iqc-teal-text)]">
+                              {el.itemKind === 'sticker' ? 'Sticker' : 'Element'}
+                            </span>
                             <span className="rounded-full border border-[var(--iqc-border)] px-1.5 py-0.5 uppercase">
                               {el.mediaType}
                             </span>
@@ -2335,7 +2375,8 @@ export function AdminUploaderModal({
                                 await toggleCustomElementFeatured(
                                   el.id,
                                   el.category,
-                                  !el.isFeatured
+                                  !el.isFeatured,
+                                  el.itemKind
                                 );
                                 await loadSavedElementsList();
                                 setDeleteToast(

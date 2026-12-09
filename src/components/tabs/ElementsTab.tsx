@@ -1,6 +1,21 @@
 import { useMemo, useRef, useState } from 'react';
-import { Move, Sparkles, Trash2, Type, Upload, Wand2, X } from 'lucide-react';
+import {
+  Bookmark,
+  Check,
+  CloudUpload,
+  Download,
+  Loader2,
+  Move,
+  Sparkles,
+  Star,
+  Trash2,
+  Type,
+  Upload,
+  Wand2,
+  X,
+} from 'lucide-react';
 import type {
+  CustomItemKind,
   CustomParticleConfig,
   CustomParticleMotionPattern,
   ElementAnimationPreset,
@@ -14,6 +29,7 @@ import type {
   SavedCustomParticleOverlay,
 } from '../../types/evite';
 import {
+  ELEMENT_ADMIN_CATEGORIES,
   ELEMENT_SPOTLIGHT_CATEGORIES,
   inferHolidaySubcategory,
   MAJOR_HOLIDAY_SUBCATEGORIES,
@@ -22,6 +38,7 @@ import {
 } from '../../data/categories';
 import {
   getStickerById,
+  inferBuiltInItemKind,
   renderStickerSvgMarkup,
   STICKER_LIBRARY,
   type StickerDefinition,
@@ -35,6 +52,10 @@ import {
   CUSTOM_PARTICLE_MOTION_OPTIONS,
   getCustomParticleMotionLabel,
 } from '../../utils/motionEngine';
+import {
+  AiAssetScopeError,
+  generateCategoryLockedAiAsset,
+} from '../../services/aiAssetService';
 import { processCustomFrameImage } from '../../utils/frameTransparency';
 import { SpectrumColorPicker } from '../SpectrumColorPicker';
 import { TouchSlider } from '../TouchSlider';
@@ -42,7 +63,7 @@ import { TouchSlider } from '../TouchSlider';
 type ElementCategoryFilter = 'featured' | 'animated-effects' | ElementMainCategory;
 
 interface AnimatedOverlayTile {
-  id: Exclude<MotionEffectPreset, 'none' | 'champagne-bokeh' | 'foil-shimmer'>;
+  id: Exclude<MotionEffectPreset, 'none' | 'champagne-bokeh' | 'foil-shimmer' | 'custom-sprite'>;
   name: string;
   shortName: string;
   category: ElementMainCategory;
@@ -146,7 +167,16 @@ interface UnifiedElementItem {
   customElement?: SavedCustomElement;
 }
 
+interface PendingCustomDraft {
+  name: string;
+  elementUrl: string;
+  mediaType: SavedCustomElement['mediaType'];
+  savedLocally: boolean;
+}
+
 interface ElementsTabProps {
+  /** 'element' for Elements tab (dividers, flourishes, particles) or 'sticker' for Stickers tab */
+  itemKind: CustomItemKind;
   elements: PlacedElement[];
   selectedElementUid: string | null;
   savedCustomElements: SavedCustomElement[];
@@ -154,11 +184,22 @@ interface ElementsTabProps {
   activeMotionEffect: MotionEffectPreset;
   motionDensity: MotionEffectDensity;
   activeCustomParticle: CustomParticleConfig | null;
+  isAdminSignedIn: boolean;
   onSelectMotionEffect: (preset: MotionEffectPreset) => void;
   onChangeMotionDensity: (density: MotionEffectDensity) => void;
   onSelectCustomParticle: (config: CustomParticleConfig | null) => void;
   onUpdateCustomParticle: (patch: Partial<CustomParticleConfig>) => void;
   onSaveBuyerCustomParticle: (overlay: Omit<SavedCustomParticleOverlay, 'id'>) => void;
+  onSwitchTab: (tab: 'elements' | 'stickers') => void;
+  onPublishToTemplates?: (input: {
+    name: string;
+    elementUrl: string;
+    mediaType: SavedCustomElement['mediaType'];
+    itemKind: CustomItemKind;
+    category: ElementMainCategory;
+    subcategory?: HolidaySubcategory | null;
+    isFeatured: boolean;
+  }) => Promise<void>;
   recentColors: string[];
   onRecordRecentColor: (hex: string) => void;
   onRemoveRecentColor: (hex: string) => void;
@@ -195,13 +236,40 @@ const ELEMENT_FINISH_OPTIONS: { id: ElementFinish; label: string }[] = [
 ];
 
 function mapBuiltinStickerCategory(s: StickerDefinition): ElementMainCategory {
-  if (/laurel|wreath|crest|seal|starburst|ribbon/.test(`${s.id} ${s.label}`.toLowerCase()) && s.category === 'Badges & Stamps') {
+  if (
+    /laurel|wreath|crest|seal|starburst|ribbon/.test(
+      `${s.id} ${s.label}`.toLowerCase()
+    ) &&
+    s.category === 'Badges & Stamps'
+  ) {
     return 'Graduation';
   }
   return normalizeElementCategory(s.category);
 }
 
+function triggerAssetDownload(url: string, name: string, mediaType: SavedCustomElement['mediaType']) {
+  const slug =
+    name
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'custom-asset';
+  const ext =
+    mediaType === 'svg'
+      ? 'svg'
+      : mediaType === 'gif'
+        ? 'gif'
+        : mediaType === 'video'
+          ? 'webm'
+          : 'png';
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${slug}.${ext}`;
+  link.click();
+}
+
 export function ElementsTab({
+  itemKind,
   elements,
   selectedElementUid,
   savedCustomElements,
@@ -209,11 +277,14 @@ export function ElementsTab({
   activeMotionEffect,
   motionDensity,
   activeCustomParticle,
+  isAdminSignedIn,
   onSelectMotionEffect,
   onChangeMotionDensity,
   onSelectCustomParticle,
   onUpdateCustomParticle,
   onSaveBuyerCustomParticle,
+  onSwitchTab,
+  onPublishToTemplates,
   recentColors,
   onRecordRecentColor,
   onRemoveRecentColor,
@@ -226,6 +297,10 @@ export function ElementsTab({
   onMatchElementToTheme,
   onDeleteElement,
 }: ElementsTabProps) {
+  const isStickerTab = itemKind === 'sticker';
+  const singularLabel = isStickerTab ? 'Sticker' : 'Element';
+  const pluralLabel = isStickerTab ? 'Stickers' : 'Elements';
+
   const [selectedCategory, setSelectedCategory] =
     useState<ElementCategoryFilter>('featured');
   const [selectedHoliday, setSelectedHoliday] = useState<'all' | HolidaySubcategory>('all');
@@ -234,12 +309,37 @@ export function ElementsTab({
   const [particleAutoRemoveBg, setParticleAutoRemoveBg] = useState(true);
   const [uploadingParticleSprite, setUploadingParticleSprite] = useState(false);
   const [showParticleBuilder, setShowParticleBuilder] = useState(false);
+
+  // Category-Locked AI Generator state
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [aiGenerating, setAiGenerating] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiRedirectTab, setAiRedirectTab] = useState<'elements' | 'stickers' | null>(null);
+  const [pendingDraft, setPendingDraft] = useState<PendingCustomDraft | null>(null);
+
+  // Admin quick-publish state ("Add to Templates")
+  const [publishOpen, setPublishOpen] = useState(false);
+  const [publishCategory, setPublishCategory] =
+    useState<Exclude<ElementMainCategory, 'Custom'>>('Holidays');
+  const [publishSubcategory, setPublishSubcategory] = useState<
+    HolidaySubcategory | ''
+  >('Christmas');
+  const [publishFeatured, setPublishFeatured] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [publishNotice, setPublishNotice] = useState<string | null>(null);
+
   const buyerUploadInputRef = useRef<HTMLInputElement>(null);
   const buyerParticleInputRef = useRef<HTMLInputElement>(null);
 
-  // Merge Supabase/buyer custom elements (newest first) + built-in SVG stickers
+  // Filter saved custom items strictly to this tab's itemKind ('element' vs 'sticker')
+  const scopedCustomElements = useMemo(
+    () => savedCustomElements.filter((ce) => (ce.itemKind ?? 'element') === itemKind),
+    [savedCustomElements, itemKind]
+  );
+
+  // Merge Supabase/buyer custom items (newest first) + built-in SVG library scoped to itemKind
   const allUnifiedItems = useMemo<UnifiedElementItem[]>(() => {
-    const customItems: UnifiedElementItem[] = savedCustomElements.map((ce) => ({
+    const customItems: UnifiedElementItem[] = scopedCustomElements.map((ce) => ({
       key: `custom-${ce.id}`,
       kind: 'custom',
       name: ce.name,
@@ -250,7 +350,9 @@ export function ElementsTab({
       customElement: ce,
     }));
 
-    const builtinItems: UnifiedElementItem[] = STICKER_LIBRARY.map((s) => {
+    const builtinItems: UnifiedElementItem[] = STICKER_LIBRARY.filter(
+      (s) => inferBuiltInItemKind(s) === itemKind
+    ).map((s) => {
       const cat = mapBuiltinStickerCategory(s);
       return {
         key: `builtin-${s.id}`,
@@ -266,7 +368,7 @@ export function ElementsTab({
     });
 
     return [...customItems, ...builtinItems];
-  }, [savedCustomElements]);
+  }, [scopedCustomElements, itemKind]);
 
   // Featured Spotlight: 1 item per curated category (preferring isFeatured, falling back to newest)
   const spotlightItems = useMemo<UnifiedElementItem[]>(() => {
@@ -316,10 +418,11 @@ export function ElementsTab({
     if (!file) return;
     e.target.value = '';
     setUploadingCustom(true);
+    setPublishNotice(null);
 
     const cleanName =
       file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() ||
-      'Custom Sticker';
+      `Custom ${singularLabel}`;
     const mediaType = detectElementMediaType(file);
 
     try {
@@ -339,10 +442,18 @@ export function ElementsTab({
         });
       }
 
+      setPendingDraft({
+        name: cleanName,
+        elementUrl,
+        mediaType,
+        savedLocally: true,
+      });
+
       onSaveBuyerCustomElement({
         name: cleanName,
         elementUrl,
         mediaType,
+        itemKind,
         category: 'Custom',
         subcategory: null,
         defaultAnimation: 'none',
@@ -360,6 +471,86 @@ export function ElementsTab({
       // Ignore failed local read
     } finally {
       setUploadingCustom(false);
+    }
+  };
+
+  const handleGenerateAiAsset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAiError(null);
+    setAiRedirectTab(null);
+    setPublishNotice(null);
+    setAiGenerating(true);
+    try {
+      const result = await generateCategoryLockedAiAsset(itemKind, aiPrompt);
+      setPendingDraft({
+        name: result.name,
+        elementUrl: result.transparentDataUrl,
+        mediaType: 'image',
+        savedLocally: false,
+      });
+    } catch (err) {
+      if (err instanceof AiAssetScopeError) {
+        setAiError(err.message);
+        setAiRedirectTab(err.redirectTarget ?? null);
+      } else {
+        setAiError(
+          err instanceof Error
+            ? err.message
+            : `Could not generate ${singularLabel.toLowerCase()}. Please try again.`
+        );
+      }
+    } finally {
+      setAiGenerating(false);
+    }
+  };
+
+  const handleSavePendingLocally = () => {
+    if (!pendingDraft || pendingDraft.savedLocally) return;
+    onSaveBuyerCustomElement({
+      name: pendingDraft.name,
+      elementUrl: pendingDraft.elementUrl,
+      mediaType: pendingDraft.mediaType,
+      itemKind,
+      category: 'Custom',
+      subcategory: null,
+      defaultAnimation: 'none',
+      isFeatured: false,
+      fromSupabase: false,
+    });
+    setPendingDraft({ ...pendingDraft, savedLocally: true });
+  };
+
+  const handleAdminPublishDraft = async () => {
+    if (!pendingDraft || !onPublishToTemplates) return;
+    setPublishing(true);
+    setPublishNotice(null);
+    try {
+      await onPublishToTemplates({
+        name: pendingDraft.name,
+        elementUrl: pendingDraft.elementUrl,
+        mediaType: pendingDraft.mediaType,
+        itemKind,
+        category: publishCategory,
+        subcategory:
+          publishCategory === 'Holidays' && publishSubcategory
+            ? publishSubcategory
+            : null,
+        isFeatured: publishFeatured,
+      });
+      setPublishNotice(
+        `Published "${pendingDraft.name}" to ${pluralLabel} → ${
+          publishCategory === 'Holidays' && publishSubcategory
+            ? `${publishCategory} • ${publishSubcategory}`
+            : publishCategory
+        }!`
+      );
+      setPublishOpen(false);
+    } catch (err) {
+      setPublishNotice(
+        err instanceof Error ? err.message : 'Failed to publish to templates.'
+      );
+    } finally {
+      setPublishing(false);
     }
   };
 
@@ -419,9 +610,10 @@ export function ElementsTab({
     }
   };
 
+  // Particle overlays live inside the Elements tab only
   const matchingCustomParticles = useMemo<SavedCustomParticleOverlay[]>(() => {
+    if (isStickerTab) return [];
     if (selectedCategory === 'featured') {
-      // Include featured or newest Supabase custom particle overlays
       return savedCustomParticles.filter((p) => p.fromSupabase).slice(0, 4);
     }
     if (selectedCategory === 'animated-effects') {
@@ -438,9 +630,10 @@ export function ElementsTab({
       });
     }
     return savedCustomParticles.filter((p) => p.category === selectedCategory);
-  }, [savedCustomParticles, selectedCategory, selectedHoliday]);
+  }, [isStickerTab, savedCustomParticles, selectedCategory, selectedHoliday]);
 
   const matchingAnimatedOverlays = useMemo<AnimatedOverlayTile[]>(() => {
+    if (isStickerTab) return [];
     if (selectedCategory === 'featured' || selectedCategory === 'animated-effects') {
       return BUILTIN_ANIMATED_OVERLAYS;
     }
@@ -455,7 +648,7 @@ export function ElementsTab({
     return BUILTIN_ANIMATED_OVERLAYS.filter((ov) =>
       ov.categories.includes(selectedCategory)
     );
-  }, [selectedCategory, selectedHoliday]);
+  }, [isStickerTab, selectedCategory, selectedHoliday]);
 
   const activeOverlayTile = BUILTIN_ANIMATED_OVERLAYS.find(
     (ov) => ov.id === activeMotionEffect
@@ -477,24 +670,29 @@ export function ElementsTab({
       <div className="space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <label
-            htmlFor="element-category-dropdown"
+            htmlFor={`${itemKind}-category-dropdown`}
             className="text-[13px] font-semibold text-[var(--iqc-text)]"
           >
-            Element &amp; sticker category
+            {isStickerTab ? 'Sticker category' : 'Element category'}
           </label>
           <span className="text-[12px] text-[var(--iqc-text-muted)]">
             {selectedCategory === 'featured'
               ? 'Featured spotlight'
               : selectedCategory === 'animated-effects'
-                ? `${matchingAnimatedOverlays.length} effects`
-                : `${displayedItems.length + matchingAnimatedOverlays.length} item${
-                    displayedItems.length + matchingAnimatedOverlays.length === 1 ? '' : 's'
+                ? `${matchingAnimatedOverlays.length + matchingCustomParticles.length} effects`
+                : `${displayedItems.length + matchingAnimatedOverlays.length + matchingCustomParticles.length} item${
+                    displayedItems.length +
+                      matchingAnimatedOverlays.length +
+                      matchingCustomParticles.length ===
+                    1
+                      ? ''
+                      : 's'
                   }`}
           </span>
         </div>
 
         <select
-          id="element-category-dropdown"
+          id={`${itemKind}-category-dropdown`}
           value={selectedCategory}
           onChange={(e) => {
             const next = e.target.value as ElementCategoryFilter;
@@ -504,28 +702,30 @@ export function ElementsTab({
           className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3 py-2 text-[13px] font-semibold text-[var(--iqc-text)] transition-[border-color] duration-150 hover:border-[var(--iqc-accent)]"
         >
           <option value="featured">★ Featured Spotlight</option>
-          <option value="animated-effects">
-            ✨ Animated Falling Effects ({BUILTIN_ANIMATED_OVERLAYS.length + savedCustomParticles.length})
-          </option>
+          {!isStickerTab && (
+            <option value="animated-effects">
+              ✨ Animated Falling Effects ({BUILTIN_ANIMATED_OVERLAYS.length + savedCustomParticles.length})
+            </option>
+          )}
           <option value="Holidays">Holidays ▾</option>
           <option value="Weddings">Weddings</option>
           <option value="Birthdays">Birthdays</option>
           <option value="Baby Shower">Baby Shower</option>
           <option value="Graduation">Graduation</option>
           <option value="General / Accents">General / Accents</option>
-          <option value="Custom">Custom (Upload Your Own)</option>
+          <option value="Custom">Custom (Upload &amp; AI)</option>
         </select>
 
         {selectedCategory === 'Holidays' && (
           <div>
             <label
-              htmlFor="element-holiday-subcategory"
+              htmlFor={`${itemKind}-holiday-subcategory`}
               className="mb-1 block text-[12px] font-medium text-[var(--iqc-text-muted)]"
             >
               Holiday sub-category
             </label>
             <select
-              id="element-holiday-subcategory"
+              id={`${itemKind}-holiday-subcategory`}
               value={selectedHoliday}
               onChange={(e) =>
                 setSelectedHoliday(e.target.value as 'all' | HolidaySubcategory)
@@ -552,63 +752,318 @@ export function ElementsTab({
         )}
       </div>
 
-      {/* Buyer Custom Sticker & Custom Particle Overlay Builders (under Custom category) */}
-      {selectedCategory === 'Custom' && (
-        <div className="space-y-3">
-          {/* Create Custom Animated Particle Overlay Builder */}
-          <div className="space-y-2.5 rounded-[12px] border border-[var(--iqc-gold-border)]/60 bg-[var(--iqc-gold-bg)]/30 p-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[var(--iqc-accent-text)]">
-                <Sparkles className="h-3.5 w-3.5" />
-                Custom Animated Particle Overlay
-              </span>
+      {/* Category-Locked AI Generator (Elements AI in Elements tab; Stickers AI in Stickers tab) */}
+      <div className="space-y-2.5 rounded-[14px] border border-[var(--iqc-gold-border)]/60 bg-[var(--iqc-gold-bg)]/25 p-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[var(--iqc-accent-text)]">
+            <Wand2 className="h-3.5 w-3.5" />
+            {isStickerTab ? 'Stickers AI Generator' : 'Elements AI Generator'}
+          </span>
+          <span className="text-[10px] font-medium text-[var(--iqc-text-muted)]">
+            {isStickerTab ? 'Die-cut stickers only' : 'Decorative elements only'}
+          </span>
+        </div>
+
+        <form onSubmit={(e) => void handleGenerateAiAsset(e)} className="flex flex-col gap-2 sm:flex-row">
+          <input
+            type="text"
+            value={aiPrompt}
+            onChange={(e) => {
+              setAiPrompt(e.target.value);
+              if (aiError) {
+                setAiError(null);
+                setAiRedirectTab(null);
+              }
+            }}
+            placeholder={
+              isStickerTab
+                ? 'e.g. clinking champagne flutes, birthday cake...'
+                : 'e.g. gold foil laurel wreath, art deco divider...'
+            }
+            aria-label={
+              isStickerTab ? 'Stickers AI prompt' : 'Elements AI prompt'
+            }
+            className="min-h-[44px] min-w-0 flex-1 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-3 py-2 text-[13px] text-[var(--iqc-text)] placeholder:text-[var(--iqc-text-placeholder)]"
+          />
+          <button
+            type="submit"
+            disabled={aiGenerating}
+            className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-[10px] bg-[var(--iqc-accent)] px-3.5 py-2 text-[12.5px] font-semibold text-[var(--iqc-on-accent)] transition-colors hover:bg-[var(--iqc-accent-hover)] active:scale-95 disabled:opacity-60"
+          >
+            {aiGenerating ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Sparkles className="h-3.5 w-3.5" />
+            )}
+            {aiGenerating ? 'Generating...' : `Generate ${singularLabel}`}
+          </button>
+        </form>
+
+        {aiError && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[var(--iqc-oxblood-border)] bg-[var(--iqc-oxblood-bg)] px-3 py-2 text-[12px] text-[var(--iqc-oxblood-text)]"
+          >
+            <span>{aiError}</span>
+            {aiRedirectTab && (
               <button
                 type="button"
-                onClick={() => setShowParticleBuilder((prev) => !prev)}
-                className="inline-flex min-h-[36px] items-center rounded-full border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-2.5 text-[11px] font-semibold text-[var(--iqc-text)] transition-colors hover:border-[var(--iqc-accent)]"
+                onClick={() => onSwitchTab(aiRedirectTab)}
+                className="inline-flex min-h-[36px] shrink-0 items-center rounded-[8px] border border-[var(--iqc-accent)] bg-[var(--iqc-accent)] px-2.5 text-[11px] font-semibold text-[var(--iqc-on-accent)]"
               >
-                {showParticleBuilder ? 'Hide Builder' : 'Create Custom Animated Particle Overlay'}
+                Switch to {aiRedirectTab === 'stickers' ? 'Stickers' : 'Elements'} Tab
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Generated / Uploaded Custom Asset Action Card (Add, Save, Add to Templates, Download) */}
+        {pendingDraft && (
+          <div className="space-y-2.5 rounded-[12px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] p-3">
+            <div className="flex items-center gap-3">
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-transparent p-1">
+                {pendingDraft.mediaType === 'video' ? (
+                  <video
+                    src={pendingDraft.elementUrl}
+                    autoPlay
+                    loop
+                    muted
+                    playsInline
+                    className="max-h-full max-w-full object-contain"
+                  />
+                ) : (
+                  <img
+                    src={pendingDraft.elementUrl}
+                    alt={pendingDraft.name}
+                    className="max-h-full max-w-full object-contain"
+                  />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[13px] font-semibold text-[var(--iqc-text)]">
+                  {pendingDraft.name}
+                </div>
+                <div className="text-[11px] text-[var(--iqc-text-muted)]">
+                  Transparent borderless {singularLabel.toLowerCase()} ready
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Dismiss preview"
+                onClick={() => {
+                  setPendingDraft(null);
+                  setPublishOpen(false);
+                }}
+                className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--iqc-text-muted)] hover:bg-[var(--iqc-surface-elevated)] hover:text-[var(--iqc-text)]"
+              >
+                <X className="h-4 w-4" />
               </button>
             </div>
 
-            {(showParticleBuilder ||
-              (activeMotionEffect === 'custom-sprite' && Boolean(activeCustomParticle))) && (
-              <div className="space-y-3 pt-1">
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() =>
+                  onAddElement('custom', {
+                    customUrl: pendingDraft.elementUrl,
+                    customLabel: pendingDraft.name,
+                    mediaType: pendingDraft.mediaType,
+                    defaultAnimation: 'none',
+                  })
+                }
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[10px] bg-[var(--iqc-accent)] px-2.5 text-[12px] font-semibold text-[var(--iqc-on-accent)] transition-colors hover:bg-[var(--iqc-accent-hover)]"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Add to Canvas
+              </button>
+
+              <button
+                type="button"
+                onClick={handleSavePendingLocally}
+                disabled={pendingDraft.savedLocally}
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-2.5 text-[12px] font-semibold text-[var(--iqc-text)] transition-colors hover:border-[var(--iqc-accent)] disabled:opacity-65"
+              >
+                {pendingDraft.savedLocally ? (
+                  <Check className="h-3.5 w-3.5 text-[var(--iqc-teal-text)]" />
+                ) : (
+                  <Bookmark className="h-3.5 w-3.5 text-[var(--iqc-accent-text)]" />
+                )}
+                {pendingDraft.savedLocally ? 'Saved Locally' : 'Save Locally'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  triggerAssetDownload(
+                    pendingDraft.elementUrl,
+                    pendingDraft.name,
+                    pendingDraft.mediaType
+                  )
+                }
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-2.5 text-[12px] font-semibold text-[var(--iqc-text)] transition-colors hover:border-[var(--iqc-accent)]"
+              >
+                <Download className="h-3.5 w-3.5 text-[var(--iqc-accent-text)]" />
+                Download Custom {singularLabel}
+              </button>
+
+              {isAdminSignedIn && onPublishToTemplates && (
                 <button
                   type="button"
-                  disabled={uploadingParticleSprite}
-                  onClick={() => buyerParticleInputRef.current?.click()}
-                  className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[10px] bg-[var(--iqc-accent)] px-3.5 py-2 text-[13px] font-semibold text-[var(--iqc-on-accent)] transition-colors hover:bg-[var(--iqc-accent-hover)] disabled:opacity-60"
+                  onClick={() => setPublishOpen((prev) => !prev)}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[10px] border border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] px-2.5 text-[12px] font-semibold text-[var(--iqc-accent-text)] transition-colors hover:bg-[var(--iqc-accent)] hover:text-[var(--iqc-on-accent)]"
                 >
-                  <Upload className="h-4 w-4" />
-                  {uploadingParticleSprite
-                    ? 'Processing Particle Sprite...'
-                    : activeCustomParticle
-                      ? `Change Sprite (${activeCustomParticle.name})`
-                      : 'Upload Particle Sprite (.png, .svg, .webp)'}
+                  <CloudUpload className="h-3.5 w-3.5" />
+                  Add to Templates
                 </button>
-                <input
-                  ref={buyerParticleInputRef}
-                  type="file"
-                  accept=".png,.svg,.webp,.jpg,.jpeg,image/png,image/svg+xml,image/webp,image/jpeg"
-                  onChange={(e) => void handleBuyerUploadParticleSprite(e)}
-                  className="sr-only"
-                  aria-label="Upload custom animated particle sprite"
-                />
+              )}
+            </div>
 
-                <label className="flex cursor-pointer items-center gap-2 text-[12px] text-[var(--iqc-text-muted)]">
-                  <input
-                    type="checkbox"
-                    checked={particleAutoRemoveBg}
-                    onChange={(e) => setParticleAutoRemoveBg(e.target.checked)}
-                    className="h-4 w-4 rounded accent-[var(--iqc-accent)]"
-                  />
-                  <span>Auto-remove solid background on PNG/JPG sprites</span>
-                </label>
+            {isAdminSignedIn && publishOpen && onPublishToTemplates && (
+              <div className="space-y-2 rounded-[10px] border border-[var(--iqc-gold-border)]/60 bg-[var(--iqc-input-bg)] p-2.5">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <select
+                    value={publishCategory}
+                    onChange={(e) => {
+                      const next = e.target.value as Exclude<ElementMainCategory, 'Custom'>;
+                      setPublishCategory(next);
+                      if (next !== 'Holidays') setPublishSubcategory('');
+                      else if (!publishSubcategory) setPublishSubcategory('Christmas');
+                    }}
+                    aria-label="Publish category"
+                    className="min-h-[44px] w-full rounded-[8px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-2.5 text-[12px] text-[var(--iqc-text)]"
+                  >
+                    {ELEMENT_ADMIN_CATEGORIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+
+                  {publishCategory === 'Holidays' && (
+                    <select
+                      value={publishSubcategory}
+                      onChange={(e) =>
+                        setPublishSubcategory(e.target.value as HolidaySubcategory | '')
+                      }
+                      aria-label="Publish holiday sub-category"
+                      className="min-h-[44px] w-full rounded-[8px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-2.5 text-[12px] text-[var(--iqc-text)]"
+                    >
+                      <optgroup label="Major Holidays">
+                        {MAJOR_HOLIDAY_SUBCATEGORIES.map((s) => (
+                          <option key={s} value={s}>
+                            {s}
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="Minor & Seasonal">
+                        {MINOR_HOLIDAY_SUBCATEGORIES.map((s) => (
+                          <option key={s} value={s}>
+                            {s}
+                          </option>
+                        ))}
+                      </optgroup>
+                    </select>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="flex cursor-pointer items-center gap-1.5 text-[12px] font-medium text-[var(--iqc-text)]">
+                    <input
+                      type="checkbox"
+                      checked={publishFeatured}
+                      onChange={(e) => setPublishFeatured(e.target.checked)}
+                      className="h-4 w-4 rounded accent-[var(--iqc-accent)]"
+                    />
+                    <Star className="h-3.5 w-3.5 text-[var(--iqc-accent-text)]" />
+                    <span>Feature in Category</span>
+                  </label>
+
+                  <button
+                    type="button"
+                    disabled={publishing}
+                    onClick={() => void handleAdminPublishDraft()}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[8px] bg-[var(--iqc-accent)] px-3 text-[12px] font-semibold text-[var(--iqc-on-accent)] disabled:opacity-60"
+                  >
+                    {publishing ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <CloudUpload className="h-3.5 w-3.5" />
+                    )}
+                    {publishing ? 'Publishing...' : 'Publish to Supabase'}
+                  </button>
+                </div>
               </div>
             )}
-          </div>
 
+            {publishNotice && (
+              <p className="text-[11.5px] font-medium text-[var(--iqc-teal-text)]">
+                {publishNotice}
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Buyer Custom Upload & Custom Particle Overlay Builders (under Custom category) */}
+      {selectedCategory === 'Custom' && (
+        <div className="space-y-3">
+          {/* Create Custom Animated Particle Overlay Builder (Elements tab only) */}
+          {!isStickerTab && (
+            <div className="space-y-2.5 rounded-[12px] border border-[var(--iqc-gold-border)]/60 bg-[var(--iqc-gold-bg)]/30 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[var(--iqc-accent-text)]">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Custom Animated Particle Overlay
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowParticleBuilder((prev) => !prev)}
+                  className="inline-flex min-h-[36px] items-center rounded-full border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-2.5 text-[11px] font-semibold text-[var(--iqc-text)] transition-colors hover:border-[var(--iqc-accent)]"
+                >
+                  {showParticleBuilder ? 'Hide Builder' : 'Create Custom Animated Particle Overlay'}
+                </button>
+              </div>
+
+              {(showParticleBuilder ||
+                (activeMotionEffect === 'custom-sprite' && Boolean(activeCustomParticle))) && (
+                <div className="space-y-3 pt-1">
+                  <button
+                    type="button"
+                    disabled={uploadingParticleSprite}
+                    onClick={() => buyerParticleInputRef.current?.click()}
+                    className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[10px] bg-[var(--iqc-accent)] px-3.5 py-2 text-[13px] font-semibold text-[var(--iqc-on-accent)] transition-colors hover:bg-[var(--iqc-accent-hover)] disabled:opacity-60"
+                  >
+                    <Upload className="h-4 w-4" />
+                    {uploadingParticleSprite
+                      ? 'Processing Particle Sprite...'
+                      : activeCustomParticle
+                        ? `Change Sprite (${activeCustomParticle.name})`
+                        : 'Upload Particle Sprite (.png, .svg, .webp)'}
+                  </button>
+                  <input
+                    ref={buyerParticleInputRef}
+                    type="file"
+                    accept=".png,.svg,.webp,.jpg,.jpeg,image/png,image/svg+xml,image/webp,image/jpeg"
+                    onChange={(e) => void handleBuyerUploadParticleSprite(e)}
+                    className="sr-only"
+                    aria-label="Upload custom animated particle sprite"
+                  />
+
+                  <label className="flex cursor-pointer items-center gap-2 text-[12px] text-[var(--iqc-text-muted)]">
+                    <input
+                      type="checkbox"
+                      checked={particleAutoRemoveBg}
+                      onChange={(e) => setParticleAutoRemoveBg(e.target.checked)}
+                      className="h-4 w-4 rounded accent-[var(--iqc-accent)]"
+                    />
+                    <span>Auto-remove solid background on PNG/JPG sprites</span>
+                  </label>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Upload Custom Element / Sticker */}
           <div className="space-y-2.5 rounded-[12px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)]/60 p-3">
             <button
               type="button"
@@ -618,8 +1073,8 @@ export function ElementsTab({
             >
               <Upload className="h-4 w-4" />
               {uploadingCustom
-                ? 'Processing Sticker...'
-                : '+ Upload Your Own Custom Sticker'}
+                ? `Processing ${singularLabel}...`
+                : `+ Upload Custom ${singularLabel}`}
             </button>
             <input
               ref={buyerUploadInputRef}
@@ -627,7 +1082,7 @@ export function ElementsTab({
               accept=".svg,.png,.webp,.gif,.webm,.mp4,.jpg,.jpeg,image/svg+xml,image/png,image/webp,image/gif,image/jpeg,video/webm,video/mp4"
               onChange={(e) => void handleBuyerUploadSticker(e)}
               className="sr-only"
-              aria-label="Upload custom sticker or animated element"
+              aria-label={`Upload custom ${singularLabel.toLowerCase()}`}
             />
             <label className="flex cursor-pointer items-center gap-2 text-[12px] text-[var(--iqc-text-muted)]">
               <input
@@ -639,248 +1094,253 @@ export function ElementsTab({
               <span>Auto-remove solid background on PNG/JPG uploads</span>
             </label>
             <p className="text-[11px] text-[var(--iqc-text-muted)]">
-              Supports borderless .svg, .png, .webp, animated .gif, and looping .webm/.mp4 stickers.
+              Supports borderless .svg, .png, .webp, animated .gif, and looping .webm/.mp4. Saved to My Saved {pluralLabel}.
             </p>
           </div>
         </div>
       )}
 
-      {/* Built-In + Published Custom Animated Falling & Particle Overlays (Borderless Preview Tiles) */}
-      {(matchingAnimatedOverlays.length > 0 || matchingCustomParticles.length > 0) && (
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--iqc-accent-text)]">
-              <Sparkles className="h-3.5 w-3.5" />
-              Animated Falling Overlays
-            </span>
-            {activeMotionEffect !== 'none' && (
-              <button
-                type="button"
-                onClick={() => onSelectMotionEffect('none')}
-                className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-2.5 text-[11px] font-semibold text-[var(--iqc-text-muted)] transition-colors hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)] active:scale-95"
-              >
-                <X className="h-3 w-3" />
-                Turn Off
-              </button>
+      {/* Built-In + Published Custom Animated Falling & Particle Overlays (Elements tab only) */}
+      {!isStickerTab &&
+        (matchingAnimatedOverlays.length > 0 || matchingCustomParticles.length > 0) && (
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--iqc-accent-text)]">
+                <Sparkles className="h-3.5 w-3.5" />
+                Animated Falling Overlays
+              </span>
+              {activeMotionEffect !== 'none' && (
+                <button
+                  type="button"
+                  onClick={() => onSelectMotionEffect('none')}
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-2.5 text-[11px] font-semibold text-[var(--iqc-text-muted)] transition-colors hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)] active:scale-95"
+                >
+                  <X className="h-3 w-3" />
+                  Turn Off
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {matchingAnimatedOverlays.map((ov) => {
+                const isActive = activeMotionEffect === ov.id;
+                return (
+                  <button
+                    key={ov.id}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => onSelectMotionEffect(isActive ? 'none' : ov.id)}
+                    className={`flex min-h-[90px] flex-col items-center justify-center gap-1 rounded-[12px] border-0 bg-transparent p-2 text-center shadow-none outline-none transition-all duration-150 hover:scale-105 hover:bg-[var(--iqc-gold-bg)]/35 active:scale-95 ${
+                      isActive
+                        ? 'bg-[var(--iqc-gold-bg)]/45 ring-2 ring-[var(--iqc-accent)]'
+                        : ''
+                    }`}
+                  >
+                    <svg
+                      viewBox="0 0 84 64"
+                      className="h-12 w-16 overflow-visible"
+                      dangerouslySetInnerHTML={{ __html: ov.svgPreview }}
+                    />
+                    <span className="w-full truncate text-[11.5px] font-semibold text-[var(--iqc-text)]">
+                      {ov.shortName}
+                    </span>
+                    <span className="text-[10px] text-[var(--iqc-accent-text)]">
+                      {isActive ? 'Active • Tap to turn off' : ov.category}
+                    </span>
+                  </button>
+                );
+              })}
+
+              {matchingCustomParticles.map((cp) => {
+                const isActive =
+                  activeMotionEffect === 'custom-sprite' &&
+                  activeCustomParticle?.spriteUrl === cp.spriteUrl;
+                return (
+                  <button
+                    key={`cp-${cp.id}`}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => {
+                      if (isActive) {
+                        onSelectMotionEffect('none');
+                      } else {
+                        onSelectCustomParticle({
+                          id: cp.id,
+                          name: cp.name,
+                          spriteUrl: cp.spriteUrl,
+                          motionPattern: cp.motionPattern,
+                          includeSparkles: cp.includeSparkles,
+                          particleSize: cp.particleSize,
+                          particleDensity: cp.particleDensity,
+                          particleSpeed: cp.particleSpeed,
+                        });
+                      }
+                    }}
+                    className={`flex min-h-[90px] flex-col items-center justify-center gap-1 rounded-[12px] border-0 bg-transparent p-2 text-center shadow-none outline-none transition-all duration-150 hover:scale-105 hover:bg-[var(--iqc-gold-bg)]/35 active:scale-95 ${
+                      isActive
+                        ? 'bg-[var(--iqc-gold-bg)]/45 ring-2 ring-[var(--iqc-accent)]'
+                        : ''
+                    }`}
+                  >
+                    <div className="flex h-12 w-16 items-center justify-center">
+                      <img
+                        src={cp.spriteUrl}
+                        alt={cp.name}
+                        crossOrigin="anonymous"
+                        draggable={false}
+                        className="max-h-11 max-w-14 object-contain"
+                      />
+                    </div>
+                    <span className="w-full truncate text-[11.5px] font-semibold text-[var(--iqc-text)]">
+                      {cp.name}
+                    </span>
+                    <span className="w-full truncate text-[10px] text-[var(--iqc-accent-text)]">
+                      {isActive
+                        ? 'Active • Tap to turn off'
+                        : getCustomParticleMotionLabel(cp.motionPattern)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Compact Density / Intensity Selector for Built-In Overlays */}
+            {activeOverlayTile && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[var(--iqc-gold-border)]/50 bg-[var(--iqc-gold-bg)]/35 px-3 py-2">
+                <span className="text-[12px] font-semibold text-[var(--iqc-text)]">
+                  Density
+                </span>
+                <div
+                  role="radiogroup"
+                  aria-label="Animated overlay density"
+                  className="inline-flex rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] p-0.5"
+                >
+                  {DENSITY_OPTIONS.map((opt) => {
+                    const selected = motionDensity === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        onClick={() => onChangeMotionDensity(opt.id)}
+                        className={`min-h-[36px] rounded-[8px] px-2.5 text-[11.5px] font-semibold transition-colors active:scale-95 ${
+                          selected
+                            ? 'bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                            : 'text-[var(--iqc-text-muted)] hover:text-[var(--iqc-text)]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Live Tuning Controls for Active Custom Sprite Particle Overlay */}
+            {activeMotionEffect === 'custom-sprite' && activeCustomParticle && (
+              <div className="space-y-3 rounded-[12px] border border-[var(--iqc-gold-border)]/60 bg-[var(--iqc-gold-bg)]/35 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[12px] font-semibold text-[var(--iqc-text)]">
+                    Tuning: {activeCustomParticle.name}
+                  </span>
+                  <label className="flex cursor-pointer items-center gap-2 text-[12px] font-medium text-[var(--iqc-text)]">
+                    <input
+                      type="checkbox"
+                      checked={activeCustomParticle.includeSparkles}
+                      onChange={(e) =>
+                        onUpdateCustomParticle({ includeSparkles: e.target.checked })
+                      }
+                      className="h-4 w-4 rounded accent-[var(--iqc-accent)]"
+                    />
+                    <span>Add Twinkling Sparkles</span>
+                  </label>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="buyer-particle-motion"
+                    className="mb-1 block text-[12px] font-medium text-[var(--iqc-text-muted)]"
+                  >
+                    Motion Pattern
+                  </label>
+                  <select
+                    id="buyer-particle-motion"
+                    value={activeCustomParticle.motionPattern}
+                    onChange={(e) =>
+                      onUpdateCustomParticle({
+                        motionPattern: e.target.value as CustomParticleMotionPattern,
+                      })
+                    }
+                    className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-3 py-2 text-[13px] font-medium text-[var(--iqc-text)]"
+                  >
+                    {CUSTOM_PARTICLE_MOTION_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <TouchSlider
+                  id="buyer-particle-size"
+                  label="Particle Size"
+                  value={activeCustomParticle.particleSize}
+                  min={12}
+                  max={56}
+                  step={2}
+                  valueLabel={`${activeCustomParticle.particleSize}px`}
+                  onChange={(v) => onUpdateCustomParticle({ particleSize: v })}
+                />
+
+                <TouchSlider
+                  id="buyer-particle-density"
+                  label="Density / Amount"
+                  value={activeCustomParticle.particleDensity}
+                  min={10}
+                  max={65}
+                  step={1}
+                  buttonStep={5}
+                  valueLabel={`${activeCustomParticle.particleDensity}`}
+                  onChange={(v) => onUpdateCustomParticle({ particleDensity: v })}
+                />
+
+                <TouchSlider
+                  id="buyer-particle-speed"
+                  label="Speed"
+                  value={activeCustomParticle.particleSpeed}
+                  min={0.5}
+                  max={2}
+                  step={0.1}
+                  buttonStep={0.2}
+                  valueLabel={`${activeCustomParticle.particleSpeed.toFixed(1)}x`}
+                  onChange={(v) => onUpdateCustomParticle({ particleSpeed: v })}
+                />
+              </div>
             )}
           </div>
+        )}
 
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {matchingAnimatedOverlays.map((ov) => {
-              const isActive = activeMotionEffect === ov.id;
-              return (
-                <button
-                  key={ov.id}
-                  type="button"
-                  aria-pressed={isActive}
-                  onClick={() =>
-                    onSelectMotionEffect(isActive ? 'none' : ov.id)
-                  }
-                  className={`flex min-h-[90px] flex-col items-center justify-center gap-1 rounded-[12px] border-0 bg-transparent p-2 text-center shadow-none outline-none transition-all duration-150 hover:scale-105 hover:bg-[var(--iqc-gold-bg)]/35 active:scale-95 ${
-                    isActive
-                      ? 'bg-[var(--iqc-gold-bg)]/45 ring-2 ring-[var(--iqc-accent)]'
-                      : ''
-                  }`}
-                >
-                  <svg
-                    viewBox="0 0 84 64"
-                    className="h-12 w-16 overflow-visible"
-                    dangerouslySetInnerHTML={{ __html: ov.svgPreview }}
-                  />
-                  <span className="w-full truncate text-[11.5px] font-semibold text-[var(--iqc-text)]">
-                    {ov.shortName}
-                  </span>
-                  <span className="text-[10px] text-[var(--iqc-accent-text)]">
-                    {isActive ? 'Active • Tap to turn off' : ov.category}
-                  </span>
-                </button>
-              );
-            })}
-
-            {matchingCustomParticles.map((cp) => {
-              const isActive =
-                activeMotionEffect === 'custom-sprite' &&
-                activeCustomParticle?.spriteUrl === cp.spriteUrl;
-              return (
-                <button
-                  key={`cp-${cp.id}`}
-                  type="button"
-                  aria-pressed={isActive}
-                  onClick={() => {
-                    if (isActive) {
-                      onSelectMotionEffect('none');
-                    } else {
-                      onSelectCustomParticle({
-                        id: cp.id,
-                        name: cp.name,
-                        spriteUrl: cp.spriteUrl,
-                        motionPattern: cp.motionPattern,
-                        includeSparkles: cp.includeSparkles,
-                        particleSize: cp.particleSize,
-                        particleDensity: cp.particleDensity,
-                        particleSpeed: cp.particleSpeed,
-                      });
-                    }
-                  }}
-                  className={`flex min-h-[90px] flex-col items-center justify-center gap-1 rounded-[12px] border-0 bg-transparent p-2 text-center shadow-none outline-none transition-all duration-150 hover:scale-105 hover:bg-[var(--iqc-gold-bg)]/35 active:scale-95 ${
-                    isActive
-                      ? 'bg-[var(--iqc-gold-bg)]/45 ring-2 ring-[var(--iqc-accent)]'
-                      : ''
-                  }`}
-                >
-                  <div className="flex h-12 w-16 items-center justify-center">
-                    <img
-                      src={cp.spriteUrl}
-                      alt={cp.name}
-                      crossOrigin="anonymous"
-                      draggable={false}
-                      className="max-h-11 max-w-14 object-contain"
-                    />
-                  </div>
-                  <span className="w-full truncate text-[11.5px] font-semibold text-[var(--iqc-text)]">
-                    {cp.name}
-                  </span>
-                  <span className="w-full truncate text-[10px] text-[var(--iqc-accent-text)]">
-                    {isActive
-                      ? 'Active • Tap to turn off'
-                      : getCustomParticleMotionLabel(cp.motionPattern)}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Compact Density / Intensity Selector for Built-In Overlays */}
-          {activeOverlayTile && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[var(--iqc-gold-border)]/50 bg-[var(--iqc-gold-bg)]/35 px-3 py-2">
-              <span className="text-[12px] font-semibold text-[var(--iqc-text)]">
-                Density
-              </span>
-              <div
-                role="radiogroup"
-                aria-label="Animated overlay density"
-                className="inline-flex rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] p-0.5"
-              >
-                {DENSITY_OPTIONS.map((opt) => {
-                  const selected = motionDensity === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      onClick={() => onChangeMotionDensity(opt.id)}
-                      className={`min-h-[36px] rounded-[8px] px-2.5 text-[11.5px] font-semibold transition-colors active:scale-95 ${
-                        selected
-                          ? 'bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
-                          : 'text-[var(--iqc-text-muted)] hover:text-[var(--iqc-text)]'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Live Tuning Controls for Active Custom Sprite Particle Overlay */}
-          {activeMotionEffect === 'custom-sprite' && activeCustomParticle && (
-            <div className="space-y-3 rounded-[12px] border border-[var(--iqc-gold-border)]/60 bg-[var(--iqc-gold-bg)]/35 p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[12px] font-semibold text-[var(--iqc-text)]">
-                  Tuning: {activeCustomParticle.name}
-                </span>
-                <label className="flex cursor-pointer items-center gap-2 text-[12px] font-medium text-[var(--iqc-text)]">
-                  <input
-                    type="checkbox"
-                    checked={activeCustomParticle.includeSparkles}
-                    onChange={(e) =>
-                      onUpdateCustomParticle({ includeSparkles: e.target.checked })
-                    }
-                    className="h-4 w-4 rounded accent-[var(--iqc-accent)]"
-                  />
-                  <span>Add Twinkling Sparkles</span>
-                </label>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="buyer-particle-motion"
-                  className="mb-1 block text-[12px] font-medium text-[var(--iqc-text-muted)]"
-                >
-                  Motion Pattern
-                </label>
-                <select
-                  id="buyer-particle-motion"
-                  value={activeCustomParticle.motionPattern}
-                  onChange={(e) =>
-                    onUpdateCustomParticle({
-                      motionPattern: e.target.value as CustomParticleMotionPattern,
-                    })
-                  }
-                  className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-3 py-2 text-[13px] font-medium text-[var(--iqc-text)]"
-                >
-                  {CUSTOM_PARTICLE_MOTION_OPTIONS.map((opt) => (
-                    <option key={opt.id} value={opt.id}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <TouchSlider
-                id="buyer-particle-size"
-                label="Particle Size"
-                value={activeCustomParticle.particleSize}
-                min={12}
-                max={56}
-                step={2}
-                valueLabel={`${activeCustomParticle.particleSize}px`}
-                onChange={(v) => onUpdateCustomParticle({ particleSize: v })}
-              />
-
-              <TouchSlider
-                id="buyer-particle-density"
-                label="Density / Amount"
-                value={activeCustomParticle.particleDensity}
-                min={10}
-                max={65}
-                step={1}
-                buttonStep={5}
-                valueLabel={`${activeCustomParticle.particleDensity}`}
-                onChange={(v) => onUpdateCustomParticle({ particleDensity: v })}
-              />
-
-              <TouchSlider
-                id="buyer-particle-speed"
-                label="Speed"
-                value={activeCustomParticle.particleSpeed}
-                min={0.5}
-                max={2}
-                step={0.1}
-                buttonStep={0.2}
-                valueLabel={`${activeCustomParticle.particleSpeed.toFixed(1)}x`}
-                onChange={(v) => onUpdateCustomParticle({ particleSpeed: v })}
-              />
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* 100% Borderless Element & Sticker Display Grid */}
+      {/* 100% Borderless Element / Sticker Display Grid */}
       {selectedCategory === 'animated-effects' ? null : displayedItems.length === 0 ? (
         <div className="rounded-[12px] border border-dashed border-[var(--iqc-border)] bg-[var(--iqc-input-bg)]/40 px-4 py-6 text-center text-[13px] text-[var(--iqc-text-muted)]">
           {selectedCategory === 'Custom'
-            ? 'Upload your own custom sticker above to place it on your invitation.'
-            : 'No elements in this category yet. Choose another category or upload your own under Custom.'}
+            ? `No items in My Saved ${pluralLabel} yet. Upload or generate a custom ${singularLabel.toLowerCase()} above.`
+            : `No ${pluralLabel.toLowerCase()} in this category yet. Choose another category or generate one above.`}
         </div>
       ) : (
         <div>
           {selectedCategory === 'featured' && (
             <div className="mb-1.5 flex items-center justify-between text-[11px] text-[var(--iqc-text-muted)]">
-              <span>Featured spotlight — 1 element per category</span>
+              <span>Featured spotlight — 1 {singularLabel.toLowerCase()} per category</span>
               <span>Select a category above to browse all</span>
+            </div>
+          )}
+
+          {selectedCategory === 'Custom' && (
+            <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--iqc-accent-text)]">
+              My Saved {pluralLabel} ({displayedItems.length})
             </div>
           )}
 
@@ -908,7 +1368,7 @@ export function ElementsTab({
                           className="h-11 max-w-[125px] text-[var(--iqc-accent-text)]"
                           dangerouslySetInnerHTML={{
                             __html: renderStickerSvgMarkup(item.sticker, {
-                              uid: `picker-${item.sticker.id}`,
+                              uid: `picker-${itemKind}-${item.sticker.id}`,
                             }),
                           }}
                         />
@@ -946,17 +1406,36 @@ export function ElementsTab({
                   </button>
 
                   {isBuyerLocal && item.customElement && (
-                    <button
-                      type="button"
-                      aria-label={`Remove saved custom sticker ${item.name}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onRemoveBuyerCustomElement(item.customElement!.id);
-                      }}
-                      className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-[var(--iqc-navy)]/85 text-[var(--iqc-cream)] opacity-85 transition-colors hover:bg-[var(--iqc-oxblood)] hover:opacity-100"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
+                    <div className="absolute right-1 top-1 flex items-center gap-1">
+                      <button
+                        type="button"
+                        aria-label={`Download custom ${singularLabel.toLowerCase()} ${item.name}`}
+                        title={`Download ${item.name}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          triggerAssetDownload(
+                            item.customElement!.elementUrl,
+                            item.name,
+                            item.customElement!.mediaType
+                          );
+                        }}
+                        className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--iqc-navy)]/85 text-[var(--iqc-accent-text)] opacity-90 transition-colors hover:bg-[var(--iqc-accent)] hover:text-[var(--iqc-on-accent)]"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Remove saved ${singularLabel.toLowerCase()} ${item.name}`}
+                        title="Remove"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onRemoveBuyerCustomElement(item.customElement!.id);
+                        }}
+                        className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--iqc-navy)]/85 text-[var(--iqc-cream)] opacity-90 transition-colors hover:bg-[var(--iqc-oxblood)]"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   )}
                 </div>
               );
@@ -965,11 +1444,11 @@ export function ElementsTab({
         </div>
       )}
 
-      {/* Placed Elements Inspector */}
+      {/* Placed Elements & Stickers Inspector */}
       <div className="border-t border-[var(--iqc-divider)] pt-4">
         <div className="mb-2 flex items-center justify-between">
           <span className="text-[14px] font-semibold text-[var(--iqc-text)]">
-            Selected element ({elements.length} on canvas)
+            Selected {singularLabel.toLowerCase()} ({elements.length} on canvas)
           </span>
           {elements.length > 0 && (
             <span className="inline-flex items-center gap-1 text-[12px] text-[var(--iqc-text-muted)]">
@@ -981,12 +1460,12 @@ export function ElementsTab({
 
         {elements.length === 0 ? (
           <p className="rounded-[12px] border border-dashed border-[var(--iqc-border)] bg-[var(--iqc-input-bg)]/50 px-3.5 py-4 text-center text-[13px] text-[var(--iqc-text-muted)]">
-            Click any element above to place it—then animate, resize, or drag it anywhere on your invite.
+            Click any {singularLabel.toLowerCase()} above to place it—then animate, resize, or drag it anywhere on your invite.
           </p>
         ) : !selectedElement ? (
           <div className="space-y-2">
             <p className="text-[12px] text-[var(--iqc-text-muted)]">
-              Click an element on the canvas or choose one below to edit:
+              Click an item on the canvas or choose one below to edit:
             </p>
             <div className="flex flex-wrap gap-1.5">
               {elements.map((el, idx) => {
@@ -998,7 +1477,7 @@ export function ElementsTab({
                     onClick={() => onSelectElement(el.uid)}
                     className="min-h-[44px] rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3 py-1.5 text-[12px] font-medium text-[var(--iqc-text)] hover:border-[var(--iqc-accent)]"
                   >
-                    {el.customLabel || def?.label || `Element ${idx + 1}`}
+                    {el.customLabel || def?.label || `Item ${idx + 1}`}
                   </button>
                 );
               })}
@@ -1008,9 +1487,25 @@ export function ElementsTab({
           <div className="space-y-3.5 rounded-[14px] border border-[var(--iqc-accent)]/70 bg-[var(--iqc-input-bg)]/80 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[13px] font-semibold text-[var(--iqc-text)]">
-                {selectedElement.customLabel || selectedDef?.label || 'Sticker'}
+                {selectedElement.customLabel || selectedDef?.label || singularLabel}
               </span>
               <div className="flex items-center gap-1.5">
+                {isSelectedCustomMedia && selectedElement.customUrl && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      triggerAssetDownload(
+                        selectedElement.customUrl!,
+                        selectedElement.customLabel || `custom-${itemKind}`,
+                        selectedElement.mediaType ?? 'image'
+                      )
+                    }
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-2.5 py-1.5 text-[12px] font-semibold text-[var(--iqc-text)] transition-colors hover:border-[var(--iqc-accent)]"
+                  >
+                    <Download className="h-3.5 w-3.5 text-[var(--iqc-accent-text)]" />
+                    Download
+                  </button>
+                )}
                 {!isSelectedCustomMedia && (
                   <button
                     type="button"
@@ -1036,14 +1531,14 @@ export function ElementsTab({
             <div className="space-y-3 rounded-[12px] border border-[var(--iqc-gold-border)]/45 bg-[var(--iqc-gold-bg)]/35 p-3">
               <div>
                 <label
-                  htmlFor="el-animation-preset"
+                  htmlFor={`${itemKind}-animation-preset`}
                   className="mb-1 flex items-center gap-1.5 text-[12px] font-semibold text-[var(--iqc-accent-text)]"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   Animation effect
                 </label>
                 <select
-                  id="el-animation-preset"
+                  id={`${itemKind}-animation-preset`}
                   value={activeAnimation}
                   onChange={(e) =>
                     onUpdateElement(selectedElement.uid, {
@@ -1063,7 +1558,7 @@ export function ElementsTab({
               {activeAnimation !== 'none' && (
                 <div className="space-y-2.5">
                   <TouchSlider
-                    id="el-animation-speed"
+                    id={`${itemKind}-animation-speed`}
                     label="Animation speed"
                     value={selectedElement.animationSpeed ?? 1}
                     min={0.5}
@@ -1081,7 +1576,7 @@ export function ElementsTab({
                   />
 
                   <TouchSlider
-                    id="el-animation-intensity"
+                    id={`${itemKind}-animation-intensity`}
                     label="Animation intensity"
                     value={selectedElement.animationIntensity ?? 100}
                     min={25}
@@ -1105,14 +1600,14 @@ export function ElementsTab({
             {selectedDef?.editableText && (
               <div>
                 <label
-                  htmlFor="el-custom-text-input"
+                  htmlFor={`${itemKind}-custom-text-input`}
                   className="mb-1 flex items-center gap-1.5 text-[12px] font-semibold text-[var(--iqc-accent-text)]"
                 >
                   <Type className="h-3.5 w-3.5" />
                   Badge / Bubble Text
                 </label>
                 <input
-                  id="el-custom-text-input"
+                  id={`${itemKind}-custom-text-input`}
                   type="text"
                   maxLength={24}
                   value={selectedElement.customText ?? selectedDef.defaultLabel ?? ''}
@@ -1133,13 +1628,13 @@ export function ElementsTab({
             {!isSelectedCustomMedia && (
               <div>
                 <label
-                  htmlFor="el-finish-select"
+                  htmlFor={`${itemKind}-finish-select`}
                   className="mb-1 block text-[12px] font-medium text-[var(--iqc-text-muted)]"
                 >
-                  Element finish &amp; texture
+                  Finish &amp; texture
                 </label>
                 <select
-                  id="el-finish-select"
+                  id={`${itemKind}-finish-select`}
                   value={selectedElement.finish ?? 'solid'}
                   onChange={(e) =>
                     onUpdateElement(selectedElement.uid, {
@@ -1159,7 +1654,7 @@ export function ElementsTab({
 
             <div className="space-y-3">
               <TouchSlider
-                id="el-scale-slider"
+                id={`${itemKind}-scale-slider`}
                 label="Size"
                 value={selectedElement.scale}
                 min={0.4}
@@ -1173,7 +1668,7 @@ export function ElementsTab({
               />
 
               <TouchSlider
-                id="el-rotation-slider"
+                id={`${itemKind}-rotation-slider`}
                 label="Rotate"
                 value={selectedElement.rotation}
                 min={-180}
@@ -1187,7 +1682,7 @@ export function ElementsTab({
               />
 
               <TouchSlider
-                id="el-opacity-slider"
+                id={`${itemKind}-opacity-slider`}
                 label="Opacity"
                 value={selectedElement.opacity}
                 min={0.1}
@@ -1201,7 +1696,7 @@ export function ElementsTab({
               />
             </div>
 
-            {/* Full-Spectrum Element Color Picker (built-in SVG elements) */}
+            {/* Full-Spectrum Color Picker (built-in SVG elements) */}
             {!isSelectedCustomMedia && (
               <SpectrumColorPicker
                 compact
@@ -1213,7 +1708,7 @@ export function ElementsTab({
                 onRecordRecent={onRecordRecentColor}
                 onRemoveRecent={onRemoveRecentColor}
                 onClearRecent={onClearRecentColors}
-                label="Element Color"
+                label={`${singularLabel} Color`}
               />
             )}
           </div>

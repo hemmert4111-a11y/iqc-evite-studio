@@ -18,11 +18,14 @@ import {
 import type {
   ColorThemePreset,
   CustomFramePhotoShape,
+  CustomItemKind,
   CustomParticleConfig,
   ElementAnimationPreset,
   ElementFinish,
+  ElementMainCategory,
   EviteDesign,
   EviteTemplate,
+  HolidaySubcategory,
   PictureFramePresetId,
   PlacedElement,
   PlacedPhotoFrame,
@@ -54,7 +57,9 @@ import {
   listSavedSupabaseCustomElements,
   listSavedSupabaseCustomFrames,
   listSavedSupabaseCustomParticles,
+  saveAdminCustomElement,
 } from './services/templateService';
+import { supabase } from './lib/supabase';
 import { isElementAnimated } from './utils/elementAnimationEngine';
 import {
   EVITE_PRICE_DISPLAY,
@@ -189,8 +194,24 @@ export default function App() {
     []
   );
   const [savedCustomElements, setSavedCustomElements] = useState<SavedCustomElement[]>(
-    []
+    () => {
+      try {
+        const els = JSON.parse(
+          window.localStorage.getItem('iqc_saved_elements') || '[]'
+        ) as SavedCustomElement[];
+        const stks = JSON.parse(
+          window.localStorage.getItem('iqc_saved_stickers') || '[]'
+        ) as SavedCustomElement[];
+        return [
+          ...(Array.isArray(els) ? els.map((i) => ({ ...i, itemKind: 'element' as const })) : []),
+          ...(Array.isArray(stks) ? stks.map((i) => ({ ...i, itemKind: 'sticker' as const })) : []),
+        ];
+      } catch {
+        return [];
+      }
+    }
   );
+  const [isAdminSignedIn, setIsAdminSignedIn] = useState(false);
   const [remoteCustomParticles, setRemoteCustomParticles] = useState<
     SavedCustomParticleOverlay[]
   >([]);
@@ -242,10 +263,38 @@ export default function App() {
     void listSavedSupabaseCustomParticles().then((particles) => {
       if (active) setRemoteCustomParticles(particles);
     });
+    if (supabase) {
+      void supabase.auth.getSession().then(({ data }) => {
+        if (active) setIsAdminSignedIn(Boolean(data.session?.user));
+      });
+      const { data: authSub } = supabase.auth.onAuthStateChange((_ev, session) => {
+        if (active) setIsAdminSignedIn(Boolean(session?.user));
+      });
+      return () => {
+        active = false;
+        authSub.subscription.unsubscribe();
+      };
+    }
     return () => {
       active = false;
     };
   }, []);
+
+  // Persist buyer's My Saved Elements & My Saved Stickers collections to localStorage
+  useEffect(() => {
+    try {
+      const localEls = savedCustomElements.filter(
+        (i) => !i.fromSupabase && (i.itemKind ?? 'element') === 'element'
+      );
+      const localStks = savedCustomElements.filter(
+        (i) => !i.fromSupabase && i.itemKind === 'sticker'
+      );
+      window.localStorage.setItem('iqc_saved_elements', JSON.stringify(localEls));
+      window.localStorage.setItem('iqc_saved_stickers', JSON.stringify(localStks));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [savedCustomElements]);
 
   const allSavedCustomParticles = useMemo(() => {
     const merged: SavedCustomParticleOverlay[] = [...savedCustomParticles];
@@ -733,6 +782,34 @@ export default function App() {
   const handleRemoveBuyerCustomElement = useCallback((id: string) => {
     setSavedCustomElements((prev) => prev.filter((item) => item.id !== id));
   }, []);
+
+  const handlePublishCustomAssetToTemplates = useCallback(
+    async (input: {
+      name: string;
+      elementUrl: string;
+      mediaType: SavedCustomElement['mediaType'];
+      itemKind: CustomItemKind;
+      category: ElementMainCategory;
+      subcategory?: HolidaySubcategory | null;
+      isFeatured: boolean;
+    }) => {
+      const saved = await saveAdminCustomElement({
+        name: input.name,
+        processedDataUrl: input.elementUrl,
+        mediaType: input.mediaType,
+        itemKind: input.itemKind,
+        category: input.category,
+        subcategory: input.subcategory ?? null,
+        defaultAnimation: 'none',
+        isFeatured: input.isFeatured,
+      });
+      setRemoteCustomElements((prev) => [
+        saved,
+        ...prev.filter((item) => item.id !== saved.id),
+      ]);
+    },
+    []
+  );
 
   const handleSelectCustomParticle = useCallback(
     (config: CustomParticleConfig | null) => {
@@ -1479,6 +1556,8 @@ export default function App() {
               savedCustomFrames={allSavedCustomFrames}
               savedCustomElements={allSavedCustomElements}
               savedCustomParticles={allSavedCustomParticles}
+              isAdminSignedIn={isAdminSignedIn}
+              onPublishCustomAssetToTemplates={handlePublishCustomAssetToTemplates}
               recentColors={recentColors}
               onRecordRecentColor={handleRecordRecentColor}
               onRemoveRecentColor={handleRemoveRecentColor}

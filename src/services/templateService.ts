@@ -14,6 +14,7 @@ import { normalizeCustomParticleMotionPattern } from '../utils/motionEngine';
 import { detectMediaTypeFromUrl } from '../utils/mediaUtils';
 import type {
   CustomFramePhotoShape,
+  CustomItemKind,
   CustomParticleMotionPattern,
   ElementAnimationPreset,
   ElementMainCategory,
@@ -881,6 +882,7 @@ interface CustomElementRow {
   name: string;
   element_url: string;
   media_type?: string | null;
+  item_kind?: string | null;
   category?: string | null;
   subcategory?: string | null;
   default_animation?: string | null;
@@ -893,6 +895,8 @@ function mapCustomElementRow(row: CustomElementRow): SavedCustomElement {
   const subcategory =
     normalizeHolidaySubcategory(row.subcategory) ??
     (category === 'Holidays' ? inferHolidaySubcategory(row.name, row.id) : null);
+  const itemKind: CustomItemKind =
+    row.item_kind === 'sticker' ? 'sticker' : 'element';
 
   return {
     id: row.id,
@@ -902,6 +906,7 @@ function mapCustomElementRow(row: CustomElementRow): SavedCustomElement {
       row.element_url,
       (row.media_type as ElementMediaType | undefined) || undefined
     ),
+    itemKind,
     category,
     subcategory,
     defaultAnimation: normalizeElementAnimationPreset(row.default_animation),
@@ -912,15 +917,23 @@ function mapCustomElementRow(row: CustomElementRow): SavedCustomElement {
 
 /**
  * Fetches reusable admin-published custom elements & stickers from `public.custom_elements`
- * (newest first). Gracefully returns [] if Supabase isn't configured or table not yet migrated.
+ * (newest first). Optionally filters by `item_kind` (`'element' | 'sticker'`).
  */
-export async function listSavedSupabaseCustomElements(): Promise<SavedCustomElement[]> {
+export async function listSavedSupabaseCustomElements(
+  itemKind?: CustomItemKind
+): Promise<SavedCustomElement[]> {
   if (!supabase) return [];
 
-  const { data, error } = await supabase
+  let query = supabase
     .from('custom_elements')
     .select('*')
     .order('created_at', { ascending: false });
+
+  if (itemKind) {
+    query = query.eq('item_kind', itemKind);
+  }
+
+  const { data, error } = await query;
 
   if (error) {
     console.warn('[templateService] custom_elements query skipped:', error.message);
@@ -936,6 +949,7 @@ export interface SaveAdminCustomElementInput {
   /** Optional processed data URL (e.g. PNG after automatic background knockout) */
   processedDataUrl?: string;
   mediaType: ElementMediaType;
+  itemKind?: CustomItemKind;
   category: ElementMainCategory;
   subcategory?: HolidaySubcategory | null;
   defaultAnimation: ElementAnimationPreset;
@@ -1005,6 +1019,8 @@ export async function saveAdminCustomElement(
     .getPublicUrl(filePath);
   const publicUrl = urlData.publicUrl;
 
+  const itemKind: CustomItemKind =
+    input.itemKind === 'sticker' ? 'sticker' : 'element';
   const normalizedCategory = normalizeElementCategory(input.category);
   const normalizedSubcategory =
     normalizedCategory === 'Holidays'
@@ -1016,15 +1032,17 @@ export async function saveAdminCustomElement(
       .from('custom_elements')
       .update({ is_featured: false })
       .eq('category', normalizedCategory)
+      .eq('item_kind', itemKind)
       .eq('is_featured', true);
   }
 
   const { data, error } = await supabase
     .from('custom_elements')
     .insert({
-      name: input.name.trim() || 'Custom Element',
+      name: input.name.trim() || (itemKind === 'sticker' ? 'Custom Sticker' : 'Custom Element'),
       element_url: publicUrl,
       media_type: input.mediaType,
+      item_kind: itemKind,
       category: normalizedCategory,
       subcategory: normalizedSubcategory,
       default_animation: input.defaultAnimation,
@@ -1049,7 +1067,8 @@ export async function saveAdminCustomElement(
 export async function toggleCustomElementFeatured(
   id: string,
   category: ElementMainCategory,
-  nextFeatured: boolean
+  nextFeatured: boolean,
+  itemKind: CustomItemKind = 'element'
 ): Promise<void> {
   if (!supabase) return;
   const normalizedCategory = normalizeElementCategory(category);
@@ -1059,6 +1078,7 @@ export async function toggleCustomElementFeatured(
       .from('custom_elements')
       .update({ is_featured: false })
       .eq('category', normalizedCategory)
+      .eq('item_kind', itemKind)
       .eq('is_featured', true);
     if (clearErr) {
       throw new Error(formatSupabaseError('Failed to clear previous featured element', clearErr));

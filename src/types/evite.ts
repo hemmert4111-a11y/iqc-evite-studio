@@ -237,11 +237,14 @@ export type ElementAnimationPreset =
 
 export type ElementMediaType = 'svg' | 'image' | 'gif' | 'video';
 
+export type CustomItemKind = 'element' | 'sticker';
+
 export interface SavedCustomElement {
   id: string;
   name: string;
   elementUrl: string;
   mediaType: ElementMediaType;
+  itemKind: CustomItemKind;
   category: ElementMainCategory;
   subcategory?: HolidaySubcategory | null;
   defaultAnimation: ElementAnimationPreset;

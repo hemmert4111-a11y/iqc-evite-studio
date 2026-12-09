@@ -1,11 +1,14 @@
-import { FileText, Image, Palette, Sparkles, Type } from 'lucide-react';
+import { FileText, Image, Palette, Sparkles, Sticker, Type } from 'lucide-react';
 import type {
   ColorThemePreset,
   CustomFramePhotoShape,
+  CustomItemKind,
   CustomParticleConfig,
   ElementAnimationPreset,
+  ElementMainCategory,
   EviteDesign,
   EviteTemplate,
+  HolidaySubcategory,
   PictureFramePresetId,
   PlacedElement,
   PlacedPhotoFrame,
@@ -25,7 +28,8 @@ export type StudioTabId =
   | 'details'
   | 'typography'
   | 'colors'
-  | 'elements';
+  | 'elements'
+  | 'stickers';
 
 interface StudioSidebarProps {
   activeTab: StudioTabId;
@@ -37,6 +41,16 @@ interface StudioSidebarProps {
   savedCustomFrames: SavedCustomFrame[];
   savedCustomElements: SavedCustomElement[];
   savedCustomParticles: SavedCustomParticleOverlay[];
+  isAdminSignedIn: boolean;
+  onPublishCustomAssetToTemplates?: (input: {
+    name: string;
+    elementUrl: string;
+    mediaType: SavedCustomElement['mediaType'];
+    itemKind: CustomItemKind;
+    category: ElementMainCategory;
+    subcategory?: HolidaySubcategory | null;
+    isFeatured: boolean;
+  }) => Promise<void>;
   recentColors: string[];
   onRecordRecentColor: (hex: string) => void;
   onRemoveRecentColor: (hex: string) => void;
@@ -120,7 +134,8 @@ const STUDIO_TABS: {
   { id: 'details', shortLabel: 'Details', fullLabel: 'Event Details & Layouts', icon: FileText },
   { id: 'typography', shortLabel: 'Type', fullLabel: 'Typography', icon: Type },
   { id: 'colors', shortLabel: 'Frames', fullLabel: 'Colors, Photos & Frames', icon: Palette },
-  { id: 'elements', shortLabel: 'Elements', fullLabel: 'Elements & Stickers', icon: Sparkles },
+  { id: 'elements', shortLabel: 'Elements', fullLabel: 'Elements', icon: Sparkles },
+  { id: 'stickers', shortLabel: 'Stickers', fullLabel: 'Stickers', icon: Sticker },
 ];
 
 export function StudioSidebar({
@@ -133,6 +148,8 @@ export function StudioSidebar({
   savedCustomFrames,
   savedCustomElements,
   savedCustomParticles,
+  isAdminSignedIn,
+  onPublishCustomAssetToTemplates,
   recentColors,
   onRecordRecentColor,
   onRemoveRecentColor,
@@ -169,11 +186,11 @@ export function StudioSidebar({
 
   return (
     <div className="flex flex-col rounded-[24px] border border-[var(--iqc-border)] bg-[var(--iqc-surface)] shadow-[var(--iqc-shadow-panel)]">
-      {/* 5-Tab Bar */}
+      {/* 6-Tab Bar (3x2 on compact phones, 6x1 on sm+ screens) */}
       <div
         role="tablist"
         aria-label="Design studio sections"
-        className="grid grid-cols-5 gap-1 border-b border-[var(--iqc-divider)] p-2"
+        className="grid grid-cols-3 gap-1 border-b border-[var(--iqc-divider)] p-2 sm:grid-cols-6"
       >
         {STUDIO_TABS.map((tab) => {
           const Icon = tab.icon;
@@ -274,6 +291,8 @@ export function StudioSidebar({
 
         {activeTab === 'elements' && (
           <ElementsTab
+            key="elements-tab"
+            itemKind="element"
             elements={design.styleConfig.elements}
             selectedElementUid={selectedElementUid}
             savedCustomElements={savedCustomElements}
@@ -281,11 +300,47 @@ export function StudioSidebar({
             activeMotionEffect={design.styleConfig.motionEffect}
             motionDensity={design.styleConfig.motionDensity ?? 'medium'}
             activeCustomParticle={design.styleConfig.customParticle ?? null}
+            isAdminSignedIn={isAdminSignedIn}
             onSelectMotionEffect={(preset) => onUpdateStyle('motionEffect', preset)}
             onChangeMotionDensity={(density) => onUpdateStyle('motionDensity', density)}
             onSelectCustomParticle={onSelectCustomParticle}
             onUpdateCustomParticle={onUpdateCustomParticle}
             onSaveBuyerCustomParticle={onSaveBuyerCustomParticle}
+            onSwitchTab={(tab) => onChangeTab(tab)}
+            onPublishToTemplates={onPublishCustomAssetToTemplates}
+            recentColors={recentColors}
+            onRecordRecentColor={onRecordRecentColor}
+            onRemoveRecentColor={onRemoveRecentColor}
+            onClearRecentColors={onClearRecentColors}
+            onAddElement={onAddElement}
+            onSaveBuyerCustomElement={onSaveBuyerCustomElement}
+            onRemoveBuyerCustomElement={onRemoveBuyerCustomElement}
+            onSelectElement={onSelectElement}
+            onUpdateElement={onUpdateElement}
+            onMatchElementToTheme={onMatchElementToTheme}
+            onDeleteElement={onDeleteElement}
+          />
+        )}
+
+        {activeTab === 'stickers' && (
+          <ElementsTab
+            key="stickers-tab"
+            itemKind="sticker"
+            elements={design.styleConfig.elements}
+            selectedElementUid={selectedElementUid}
+            savedCustomElements={savedCustomElements}
+            savedCustomParticles={savedCustomParticles}
+            activeMotionEffect={design.styleConfig.motionEffect}
+            motionDensity={design.styleConfig.motionDensity ?? 'medium'}
+            activeCustomParticle={design.styleConfig.customParticle ?? null}
+            isAdminSignedIn={isAdminSignedIn}
+            onSelectMotionEffect={(preset) => onUpdateStyle('motionEffect', preset)}
+            onChangeMotionDensity={(density) => onUpdateStyle('motionDensity', density)}
+            onSelectCustomParticle={onSelectCustomParticle}
+            onUpdateCustomParticle={onUpdateCustomParticle}
+            onSaveBuyerCustomParticle={onSaveBuyerCustomParticle}
+            onSwitchTab={(tab) => onChangeTab(tab)}
+            onPublishToTemplates={onPublishCustomAssetToTemplates}
             recentColors={recentColors}
             onRecordRecentColor={onRecordRecentColor}
             onRemoveRecentColor={onRemoveRecentColor}

@@ -162,12 +162,16 @@ create table if not exists public.custom_elements (
   name text not null,
   element_url text not null,
   media_type text not null default 'image',
+  item_kind text not null default 'element',
   category text not null default 'General / Accents',
   subcategory text,
   default_animation text not null default 'none',
   is_featured boolean not null default false,
   created_at timestamptz not null default now()
 );
+
+alter table public.custom_elements
+  add column if not exists item_kind text not null default 'element';
 
 alter table public.custom_elements enable row level security;
 
