@@ -505,14 +505,24 @@ export default function App() {
       options?: { coalesce?: boolean }
     ) => {
       setDesign(
-        (prev) => ({
-          ...prev,
-          ...(key === 'headlineColor' ? { textColor: value as string } : {}),
-          styleConfig: {
-            ...prev.styleConfig,
-            [key]: value,
-          },
-        }),
+        (prev) => {
+          const isFoilEffect =
+            prev.styleConfig.textEffect === 'gold' ||
+            prev.styleConfig.textEffect === 'rose-gold' ||
+            prev.styleConfig.textEffect === 'silver';
+          const shouldClearFoil =
+            isFoilEffect && (key === 'headlineColor' || key === 'accentColor');
+
+          return {
+            ...prev,
+            ...(key === 'headlineColor' ? { textColor: value as string } : {}),
+            styleConfig: {
+              ...prev.styleConfig,
+              [key]: value,
+              ...(shouldClearFoil ? { textEffect: 'none' as TextEffectMode } : {}),
+            },
+          };
+        },
         options
       );
       if (key === 'motionEffect') {
@@ -542,32 +552,46 @@ export default function App() {
 
   const handleSyncAllTextColors = useCallback(
     (hex: string) => {
-      setDesign((prev) => ({
-        ...prev,
-        textColor: hex,
-        styleConfig: {
-          ...prev.styleConfig,
-          headlineColor: hex,
-          bodyColor: hex,
-        },
-      }));
+      setDesign((prev) => {
+        const isFoilEffect =
+          prev.styleConfig.textEffect === 'gold' ||
+          prev.styleConfig.textEffect === 'rose-gold' ||
+          prev.styleConfig.textEffect === 'silver';
+        return {
+          ...prev,
+          textColor: hex,
+          styleConfig: {
+            ...prev.styleConfig,
+            headlineColor: hex,
+            bodyColor: hex,
+            ...(isFoilEffect ? { textEffect: 'none' as TextEffectMode } : {}),
+          },
+        };
+      });
     },
     [setDesign]
   );
 
   const handleApplyColorPreset = useCallback(
     (preset: ColorThemePreset) => {
-      setDesign((prev) => ({
-        ...prev,
-        textColor: preset.headlineColor,
-        styleConfig: {
-          ...prev.styleConfig,
-          headlineColor: preset.headlineColor,
-          bodyColor: preset.bodyColor,
-          accentColor: preset.accentColor,
-          frameColor: preset.accentColor,
-        },
-      }));
+      setDesign((prev) => {
+        const isFoilEffect =
+          prev.styleConfig.textEffect === 'gold' ||
+          prev.styleConfig.textEffect === 'rose-gold' ||
+          prev.styleConfig.textEffect === 'silver';
+        return {
+          ...prev,
+          textColor: preset.headlineColor,
+          styleConfig: {
+            ...prev.styleConfig,
+            headlineColor: preset.headlineColor,
+            accentColor: preset.accentColor,
+            bodyColor: preset.bodyColor,
+            frameColor: preset.frameColor,
+            ...(isFoilEffect ? { textEffect: 'none' as TextEffectMode } : {}),
+          },
+        };
+      });
       handleRecordRecentColor(preset.headlineColor);
     },
     [handleRecordRecentColor, setDesign]

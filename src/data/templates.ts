@@ -8,6 +8,7 @@ import type {
   TemplateCategory,
 } from '../types/evite';
 import { STARTER_TEMPLATES } from './starterTemplates';
+import { STUDIO_COLOR_PALETTES } from '../utils/colorPalettes';
 import {
   inferHolidaySubcategory,
   normalizeStudioCategory,
@@ -244,50 +245,7 @@ export const TEXT_COLOR_SWATCHES: ColorSwatch[] = [
   { label: 'Navy', value: '#0F1C2E' },
 ];
 
-export const COLOR_THEME_PRESETS: ColorThemePreset[] = [
-  {
-    id: 'forest-heirloom',
-    label: 'Forest & Gold',
-    headlineColor: '#1B3B2B',
-    bodyColor: '#2B4236',
-    accentColor: '#9E7B2F',
-  },
-  {
-    id: 'midnight-gold',
-    label: 'Midnight Gold',
-    headlineColor: '#F3D89B',
-    bodyColor: '#FBF4E8',
-    accentColor: '#C8A23A',
-  },
-  {
-    id: 'ivory-noir',
-    label: 'Noir Editorial',
-    headlineColor: '#18181B',
-    bodyColor: '#3F3F46',
-    accentColor: '#71717A',
-  },
-  {
-    id: 'oxblood-velvet',
-    label: 'Oxblood Velvet',
-    headlineColor: '#782230',
-    bodyColor: '#3B2327',
-    accentColor: '#B5893D',
-  },
-  {
-    id: 'champagne-light',
-    label: 'Ivory & Pearl',
-    headlineColor: '#FFFDF8',
-    bodyColor: '#F5EFE4',
-    accentColor: '#E5C567',
-  },
-  {
-    id: 'coastal-navy',
-    label: 'Deep Ink Navy',
-    headlineColor: '#0F1C2E',
-    bodyColor: '#334155',
-    accentColor: '#3F706D',
-  },
-];
+export const COLOR_THEME_PRESETS: ColorThemePreset[] = STUDIO_COLOR_PALETTES;
 
 export function getTemplateById(
   templateId: string,

@@ -407,6 +407,7 @@ export interface ColorThemePreset {
   id: string;
   label: string;
   headlineColor: string;
-  bodyColor: string;
   accentColor: string;
+  bodyColor: string;
+  frameColor: string;
 }

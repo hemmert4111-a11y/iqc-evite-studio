@@ -18,7 +18,7 @@ import type {
   SavedCustomFrame,
   StudioStyleConfig,
 } from '../../types/evite';
-import { COLOR_THEME_PRESETS } from '../../data/templates';
+import { STUDIO_COLOR_PALETTES } from '../../utils/colorPalettes';
 import {
   CLASSIC_PICTURE_FRAMES,
   CUSTOM_FRAME_SHAPES,
@@ -267,30 +267,52 @@ export function ColorFrameTab({
         label={`${activeTargetLabel} Color`}
       />
 
-      {/* One-Click Theme Palettes */}
+      {/* One-Click 4-Color Complementary Palettes */}
       <div className="border-t border-[var(--iqc-divider)] pt-4">
-        <span className="mb-2 block text-[14px] font-semibold text-[var(--iqc-text)]">
-          One-click color palettes
-        </span>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <span className="text-[14px] font-semibold text-[var(--iqc-text)]">
+            One-click color palettes
+          </span>
+          <span className="text-[11px] text-[var(--iqc-text-muted)]">
+            Headline • Accent • Body • Frame
+          </span>
+        </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {COLOR_THEME_PRESETS.map((preset) => (
+          {STUDIO_COLOR_PALETTES.map((preset) => (
             <button
               key={preset.id}
               type="button"
               onClick={() => onApplyColorPreset(preset)}
-              className="flex min-h-[44px] items-center gap-2 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-2.5 py-2 text-left transition-[border-color,background-color] duration-150 hover:border-[var(--iqc-accent)] hover:bg-[var(--iqc-surface-elevated)]"
+              title={`${preset.label} — Headline ${preset.headlineColor}, Accent ${preset.accentColor}, Body ${preset.bodyColor}, Frame ${preset.frameColor}`}
+              className="flex min-h-[54px] flex-col justify-center gap-1.5 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-2.5 py-2 text-left transition-[border-color,background-color] duration-150 hover:border-[var(--iqc-accent)] hover:bg-[var(--iqc-surface-elevated)]"
             >
-              <span className="flex shrink-0 -space-x-1">
+              <span className="flex items-center gap-1">
                 <span
-                  className="h-4 w-4 rounded-full border border-black/20"
+                  title={`Headline: ${preset.headlineColor}`}
+                  aria-label={`Headline ${preset.headlineColor}`}
+                  className="h-4 w-4 rounded-full border border-black/25 shadow-2xs"
                   style={{ backgroundColor: preset.headlineColor }}
                 />
                 <span
-                  className="h-4 w-4 rounded-full border border-black/20"
+                  title={`Accent: ${preset.accentColor}`}
+                  aria-label={`Accent ${preset.accentColor}`}
+                  className="h-4 w-4 rounded-full border border-black/25 shadow-2xs"
                   style={{ backgroundColor: preset.accentColor }}
                 />
+                <span
+                  title={`Body: ${preset.bodyColor}`}
+                  aria-label={`Body ${preset.bodyColor}`}
+                  className="h-4 w-4 rounded-full border border-black/25 shadow-2xs"
+                  style={{ backgroundColor: preset.bodyColor }}
+                />
+                <span
+                  title={`Frame: ${preset.frameColor}`}
+                  aria-label={`Frame ${preset.frameColor}`}
+                  className="h-4 w-4 rounded-full border border-black/25 shadow-2xs"
+                  style={{ backgroundColor: preset.frameColor }}
+                />
               </span>
-              <span className="truncate text-[12px] font-medium text-[var(--iqc-text)]">
+              <span className="w-full truncate text-[12px] font-medium text-[var(--iqc-text)]">
                 {preset.label}
               </span>
             </button>

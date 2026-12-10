@@ -74,9 +74,9 @@ export function TypographyTab({
   onUpdateStyle,
 }: TypographyTabProps) {
   const { styleConfig } = design;
-  const [colorTarget, setColorTarget] = useState<'headlineColor' | 'bodyColor'>(
-    'headlineColor'
-  );
+  const [colorTarget, setColorTarget] = useState<
+    'headlineColor' | 'accentColor' | 'bodyColor'
+  >('headlineColor');
   const headlineWeight = styleConfig.headlineWeight ?? 500;
   const bodyWeight = styleConfig.bodyWeight ?? 500;
 
@@ -118,17 +118,18 @@ export function TypographyTab({
         </div>
       </div>
 
-      {/* Live Headline & Body Color Spectrum Picker */}
+      {/* Live Headline, Accent & Body Color Spectrum Picker */}
       <div className="space-y-2.5 border-t border-[var(--iqc-divider)] pt-4">
         <div
           role="radiogroup"
           aria-label="Typography color target"
-          className="grid grid-cols-2 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] p-1"
+          className="grid grid-cols-3 gap-1 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] p-1"
         >
           {(
             [
-              { id: 'headlineColor', label: 'Headline Color' },
-              { id: 'bodyColor', label: 'Body Text Color' },
+              { id: 'headlineColor', label: 'Headline' },
+              { id: 'accentColor', label: 'Accent' },
+              { id: 'bodyColor', label: 'Body' },
             ] as const
           ).map((target) => {
             const active = colorTarget === target.id;
@@ -139,7 +140,7 @@ export function TypographyTab({
                 role="radio"
                 aria-checked={active}
                 onClick={() => setColorTarget(target.id)}
-                className={`flex min-h-[44px] items-center justify-center gap-2 rounded-[8px] px-2 text-[13px] font-medium transition-[background-color,color] duration-150 ${
+                className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-[8px] px-2 text-[12.5px] font-medium transition-[background-color,color] duration-150 ${
                   active
                     ? 'bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
                     : 'text-[var(--iqc-text-muted)] hover:text-[var(--iqc-text)]'
@@ -163,7 +164,13 @@ export function TypographyTab({
           onRecordRecent={onRecordRecentColor}
           onRemoveRecent={onRemoveRecentColor}
           onClearRecent={onClearRecentColors}
-          label={colorTarget === 'headlineColor' ? 'Headline Color' : 'Body Text Color'}
+          label={
+            colorTarget === 'headlineColor'
+              ? 'Headline Color'
+              : colorTarget === 'accentColor'
+                ? 'Accent / Divider Color'
+                : 'Body Text Color'
+          }
         />
       </div>
 

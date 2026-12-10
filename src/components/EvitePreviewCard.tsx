@@ -641,6 +641,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
         const alpha = (0.2 + intensity * 0.55).toFixed(2);
         return {
           color: styleConfig.headlineColor,
+          WebkitTextFillColor: styleConfig.headlineColor,
           textShadow: `0 ${yOff}px ${blur}px rgba(0,0,0,${alpha}), 0 1px 2px rgba(0,0,0,${(
             0.15 +
             intensity * 0.3
@@ -653,6 +654,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
         const lightAlpha = (0.25 + intensity * 0.5).toFixed(2);
         return {
           color: styleConfig.headlineColor,
+          WebkitTextFillColor: styleConfig.headlineColor,
           textShadow: `0 -1px 0 rgba(0,0,0,${darkAlpha}), 0 1px 1px rgba(255,255,255,${lightAlpha})`,
         };
       }
@@ -662,6 +664,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
         const blur2 = Math.round(10 + intensity * 24);
         return {
           color: styleConfig.headlineColor,
+          WebkitTextFillColor: styleConfig.headlineColor,
           textShadow: `0 0 ${blur1}px ${hexToRgba(
             styleConfig.headlineColor,
             0.35 + intensity * 0.5
@@ -683,6 +686,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
 
       return {
         color: styleConfig.headlineColor,
+        WebkitTextFillColor: styleConfig.headlineColor,
         textShadow: hasBackdrop
           ? 'none'
           : lightHeadline
@@ -702,7 +706,10 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
           color: 'transparent',
         };
       }
-      return { color: styleConfig.accentColor };
+      return {
+        color: styleConfig.accentColor,
+        WebkitTextFillColor: styleConfig.accentColor,
+      };
     };
 
     const getDividerBackground = (): React.CSSProperties => {
