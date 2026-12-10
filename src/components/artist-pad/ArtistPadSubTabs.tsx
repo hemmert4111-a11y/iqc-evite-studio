@@ -1,4 +1,4 @@
-import { Brush, Compass, Layers, Sparkles, Type } from 'lucide-react';
+import { Brush, Compass, Layers, Sliders, Sparkles, Type } from 'lucide-react';
 import type { ArtistPadSubTab } from '../../types/artistPad';
 
 interface ArtistPadSubTabsProps {
@@ -7,6 +7,7 @@ interface ArtistPadSubTabsProps {
   layerCount: number;
   textCount: number;
   hasActiveGuides?: boolean;
+  hasActiveFx?: boolean;
 }
 
 const SUB_TABS: {
@@ -17,6 +18,7 @@ const SUB_TABS: {
   { id: 'draw', label: 'Draw', icon: Brush },
   { id: 'layers', label: 'Layers', icon: Layers },
   { id: 'guides', label: 'Guides', icon: Compass },
+  { id: 'fx', label: 'FX', icon: Sliders },
   { id: 'text', label: 'Text', icon: Type },
   { id: 'ai', label: 'AI & Trace', icon: Sparkles },
 ];
@@ -27,12 +29,13 @@ export function ArtistPadSubTabs({
   layerCount,
   textCount,
   hasActiveGuides = false,
+  hasActiveFx = false,
 }: ArtistPadSubTabsProps) {
   return (
     <div
       role="tablist"
       aria-label="AI Artist Pad studio sections"
-      className="grid grid-cols-5 gap-1 border-b border-[var(--iqc-divider)] bg-[var(--iqc-input-bg)]/45 p-1.5"
+      className="grid grid-cols-3 gap-1 border-b border-[var(--iqc-divider)] bg-[var(--iqc-input-bg)]/45 p-1.5 sm:grid-cols-6"
     >
       {SUB_TABS.map((tab) => {
         const Icon = tab.icon;
@@ -43,6 +46,9 @@ export function ArtistPadSubTabs({
             : tab.id === 'text' && textCount > 0
               ? textCount
               : null;
+        const showDot =
+          (tab.id === 'guides' && hasActiveGuides) ||
+          (tab.id === 'fx' && hasActiveFx);
 
         return (
           <button
@@ -72,7 +78,7 @@ export function ArtistPadSubTabs({
                   {badge}
                 </span>
               )}
-              {tab.id === 'guides' && hasActiveGuides && (
+              {showDot && (
                 <span
                   aria-hidden="true"
                   className={`h-2 w-2 rounded-full ${

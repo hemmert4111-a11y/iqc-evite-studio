@@ -1841,6 +1841,9 @@ export default function App() {
                     nextActiveId
                   )
                 }
+                onApplyColorAdjustment={(layerId, adj) =>
+                  artistPadRef.current?.applyColorAdjustment(layerId, adj)
+                }
                 onGetDrawingLayerDataUrl={() =>
                   artistPadRef.current?.getDrawingLayerDataUrl() ?? ''
                 }

@@ -10,6 +10,8 @@ export type ArtistToolId =
   | 'eraser'
   | 'bucket'
   | 'eyedropper'
+  | 'select-box'
+  | 'select-lasso'
   | 'line'
   | 'circle'
   | 'rectangle'
@@ -37,7 +39,34 @@ export type ArtistBlendMode =
   | 'lighten'
   | 'soft-light';
 
-export type ArtistPadSubTab = 'draw' | 'layers' | 'guides' | 'text' | 'ai';
+export type ArtistPadSubTab = 'draw' | 'layers' | 'guides' | 'fx' | 'text' | 'ai';
+
+export interface ArtistLayerFx {
+  stickerOutline: {
+    enabled: boolean;
+    thickness: number; // 2 - 44
+    color: string;
+  };
+  dropShadow: {
+    enabled: boolean;
+    blur: number; // 0 - 40
+    opacity: number; // 0 - 100
+    distance: number; // 0 - 40
+    color: string;
+  };
+  outerGlow: {
+    enabled: boolean;
+    size: number; // 2 - 48
+    intensity: number; // 10 - 100
+    color: string;
+  };
+}
+
+export interface ArtistColorAdjustment {
+  hue: number; // -180 to 180
+  saturation: number; // -100 to 100
+  brightness: number; // -100 to 100
+}
 
 export interface ArtistLayerMeta {
   id: string;
@@ -46,6 +75,7 @@ export interface ArtistLayerMeta {
   opacity: number; // 0 - 100
   blendMode: ArtistBlendMode;
   alphaLock: boolean;
+  fx?: ArtistLayerFx;
 }
 
 export type ArtistTextStyleId =
@@ -107,6 +137,11 @@ export interface ArtistPadState {
   showGrid: boolean;
   gridSize: ArtistGridSize;
   showSafeMargin: boolean;
+  /** Transient live color adjustment preview on the active layer (before Apply/Reset) */
+  liveColorPreview?: {
+    layerId: string;
+    adjustment: ArtistColorAdjustment;
+  } | null;
 }
 
 export interface SavedArtistDraft {
@@ -135,6 +170,8 @@ export interface ArtistPadCanvasHandle {
   ) => void;
   /** Records a history snapshot after metadata changes (reorder/opacity/blend/visibility) */
   commitLayerStateSnapshot: (nextLayers: ArtistLayerMeta[], nextActiveId: string) => void;
+  /** Permanently applies Hue/Saturation/Brightness to a layer and records 1 Undo step */
+  applyColorAdjustment: (layerId: string, adjustment: ArtistColorAdjustment) => void;
   /** Returns ONLY the composited freehand drawing layers PNG (excluding text & watermark) for AI Enhance */
   getDrawingLayerDataUrl: () => string;
   /** Paints an image/dataURL onto the active drawing layer (or targetLayerId) and records an undo snapshot */

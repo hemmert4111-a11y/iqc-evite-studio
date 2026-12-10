@@ -13,6 +13,7 @@ import {
   Feather,
   Highlighter,
   ImagePlus,
+  Lasso,
   Loader2,
   Minus,
   PaintBucket,
@@ -24,6 +25,7 @@ import {
   Redo2,
   Sparkles,
   Square,
+  SquareDashed,
   Star,
   Trash2,
   Type,
@@ -37,6 +39,7 @@ import type { AspectRatioMode } from '../types/evite';
 import type {
   ArtistBlendMode,
   ArtistCanvasBg,
+  ArtistColorAdjustment,
   ArtistLayerMeta,
   ArtistPadState,
   ArtistPadSubTab,
@@ -51,11 +54,13 @@ import {
   createNewLayerMeta,
   MAX_ARTIST_LAYERS,
 } from '../utils/artistLayerEngine';
+import { hasActiveLayerFx } from '../utils/artistEffects';
 import { SpectrumColorPicker } from './SpectrumColorPicker';
 import { TouchSlider } from './TouchSlider';
 import { ArtistPadSubTabs } from './artist-pad/ArtistPadSubTabs';
 import { LayerManagerPanel } from './artist-pad/LayerManagerPanel';
 import { ArtistGuidesPanel } from './artist-pad/ArtistGuidesPanel';
+import { ArtistFxPanel } from './artist-pad/ArtistFxPanel';
 
 interface ArtistPadPanelProps {
   isOpen: boolean;
@@ -80,6 +85,7 @@ interface ArtistPadPanelProps {
     topBlendMode: ArtistBlendMode
   ) => void;
   onCommitLayerSnapshot: (nextLayers: ArtistLayerMeta[], nextActiveId: string) => void;
+  onApplyColorAdjustment: (layerId: string, adj: ArtistColorAdjustment) => void;
   onGetDrawingLayerDataUrl: () => string;
   onDrawImageOntoLayer: (dataUrl: string, clearFirst?: boolean) => Promise<void>;
   onUseAsCardBackground: () => Promise<void>;
@@ -108,9 +114,11 @@ const BRUSH_TOOLS: { id: ArtistToolId; label: string; icon: typeof Pencil }[] = 
 ];
 
 const UTILITY_TOOLS: { id: ArtistToolId; label: string; icon: typeof Eraser }[] = [
+  { id: 'select-box', label: 'Box Sel', icon: SquareDashed },
+  { id: 'select-lasso', label: 'Lasso', icon: Lasso },
   { id: 'eraser', label: 'Eraser', icon: Eraser },
   { id: 'bucket', label: 'Fill', icon: PaintBucket },
-  { id: 'eyedropper', label: 'Eyedropper', icon: Pipette },
+  { id: 'eyedropper', label: 'Pick', icon: Pipette },
   { id: 'line', label: 'Line', icon: Minus },
   { id: 'circle', label: 'Circle', icon: Circle },
   { id: 'rectangle', label: 'Rect', icon: Square },
@@ -166,6 +174,7 @@ export function ArtistPadPanel({
   onDeleteLayerPixels,
   onMergeLayerDownPixels,
   onCommitLayerSnapshot,
+  onApplyColorAdjustment,
   onGetDrawingLayerDataUrl,
   onDrawImageOntoLayer,
   onUseAsCardBackground,
@@ -548,7 +557,7 @@ export function ArtistPadPanel({
 
       {(standalone || isOpen) && (
         <div>
-          {/* Clean 5-Tab Studio Sub-Navigation (Draw | Layers | Guides | Text | AI & Trace) */}
+          {/* Clean 6-Tab Studio Sub-Navigation (Draw | Layers | Guides | FX | Text | AI & Trace) */}
           <ArtistPadSubTabs
             activeTab={activeSubTab}
             onChangeTab={setActiveSubTab}
@@ -559,6 +568,9 @@ export function ArtistPadPanel({
               padState.showGrid ||
               padState.showSafeMargin
             }
+            hasActiveFx={Boolean(
+              hasActiveLayerFx(activeLayer?.fx) || padState.liveColorPreview
+            )}
           />
 
           <div className="space-y-4 p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:p-5">
@@ -697,15 +709,15 @@ export function ArtistPadPanel({
             </div>
           </div>
 
-          {/* Utilities & Basic Shapes (44px touch targets) */}
+          {/* Utilities, Selection & Basic Shapes (44px touch targets) */}
           <div className="space-y-2">
             <span className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--iqc-text-muted)]">
-              Utilities &amp; Shapes
+              Select, Utilities &amp; Shapes
             </span>
             <div
               role="radiogroup"
               aria-label="Artist Pad utilities and shapes"
-              className="grid grid-cols-4 gap-1.5 sm:grid-cols-7"
+              className="grid grid-cols-3 gap-1.5 sm:grid-cols-5"
             >
               {UTILITY_TOOLS.map((t) => {
                 const Icon = t.icon;
@@ -871,6 +883,33 @@ export function ArtistPadPanel({
                     onUpdatePadState({
                       showSafeMargin: !padState.showSafeMargin,
                     })
+                  }
+                />
+              </div>
+            )}
+
+            {/* SUB-TAB 4: FX & COLOR ADJUSTMENTS */}
+            {activeSubTab === 'fx' && (
+              <div
+                role="tabpanel"
+                id="artist-subpanel-fx"
+                aria-labelledby="artist-subtab-fx"
+              >
+                <ArtistFxPanel
+                  activeLayer={activeLayer}
+                  liveColorPreview={padState.liveColorPreview ?? null}
+                  activePickerColor={padState.color}
+                  onChangeColorPreview={(adj) =>
+                    onUpdatePadState({
+                      liveColorPreview:
+                        adj && activeLayer
+                          ? { layerId: activeLayer.id, adjustment: adj }
+                          : null,
+                    })
+                  }
+                  onApplyColorAdjustment={onApplyColorAdjustment}
+                  onUpdateLayerFx={(layerId, nextFx, commitHistory) =>
+                    handleUpdateLayer(layerId, { fx: nextFx }, commitHistory)
                   }
                 />
               </div>

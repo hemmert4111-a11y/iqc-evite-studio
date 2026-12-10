@@ -1,4 +1,17 @@
-import type { ArtistBlendMode, ArtistLayerMeta } from '../types/artistPad';
+import type {
+  ArtistBlendMode,
+  ArtistColorAdjustment,
+  ArtistLayerMeta,
+} from '../types/artistPad';
+import {
+  hasActiveLayerFx,
+  hasColorAdjustment,
+  renderLayerWithEffects,
+} from './artistEffects';
+import {
+  drawActiveSelectionOnContext,
+  type ActiveSelection,
+} from './artistSelection';
 
 export const MAX_ARTIST_LAYERS = 10;
 
@@ -73,7 +86,7 @@ export function rgbToHex(r: number, g: number, b: number): string {
 
 /**
  * Composites all visible layers bottom-to-top onto `targetCtx` with each layer's
- * opacity and blend mode applied.
+ * opacity, blend mode, non-destructive FX, optional live color preview, and floating selection applied.
  */
 export function compositeLayersToContext(
   targetCtx: CanvasRenderingContext2D,
@@ -81,7 +94,12 @@ export function compositeLayersToContext(
   height: number,
   layers: ArtistLayerMeta[],
   layerCanvases: Map<string, HTMLCanvasElement>,
-  options?: { clearFirst?: boolean; backgroundFill?: string | null }
+  options?: {
+    clearFirst?: boolean;
+    backgroundFill?: string | null;
+    liveColorPreview?: { layerId: string; adjustment: ArtistColorAdjustment } | null;
+    activeSelection?: ActiveSelection | null;
+  }
 ) {
   if (options?.clearFirst !== false) {
     targetCtx.clearRect(0, 0, width, height);
@@ -100,10 +118,32 @@ export function compositeLayersToContext(
     const lc = layerCanvases.get(layer.id);
     if (!lc) continue;
 
+    // If this layer has an active floating selection cutout, composite it onto a scratch copy first
+    let layerSource = lc;
+    if (options?.activeSelection && options.activeSelection.layerId === layer.id) {
+      const merged = createOffscreenLayerCanvas(width, height);
+      const mCtx = merged.getContext('2d');
+      if (mCtx) {
+        mCtx.drawImage(lc, 0, 0, width, height);
+        drawActiveSelectionOnContext(mCtx, options.activeSelection);
+        layerSource = merged;
+      }
+    }
+
+    const liveAdj =
+      options?.liveColorPreview && options.liveColorPreview.layerId === layer.id
+        ? options.liveColorPreview.adjustment
+        : null;
+
+    const finalLayerCanvas =
+      hasActiveLayerFx(layer.fx) || hasColorAdjustment(liveAdj)
+        ? renderLayerWithEffects(layerSource, layer.fx, liveAdj)
+        : layerSource;
+
     targetCtx.save();
     targetCtx.globalAlpha = Math.max(0, Math.min(1, layer.opacity / 100));
     targetCtx.globalCompositeOperation = layer.blendMode;
-    targetCtx.drawImage(lc, 0, 0, width, height);
+    targetCtx.drawImage(finalLayerCanvas, 0, 0, width, height);
     targetCtx.restore();
   }
 }
