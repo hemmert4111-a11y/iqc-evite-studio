@@ -1,4 +1,4 @@
-import { Brush, Layers, Sparkles, Type } from 'lucide-react';
+import { Brush, Compass, Layers, Sparkles, Type } from 'lucide-react';
 import type { ArtistPadSubTab } from '../../types/artistPad';
 
 interface ArtistPadSubTabsProps {
@@ -6,6 +6,7 @@ interface ArtistPadSubTabsProps {
   onChangeTab: (tab: ArtistPadSubTab) => void;
   layerCount: number;
   textCount: number;
+  hasActiveGuides?: boolean;
 }
 
 const SUB_TABS: {
@@ -15,6 +16,7 @@ const SUB_TABS: {
 }[] = [
   { id: 'draw', label: 'Draw', icon: Brush },
   { id: 'layers', label: 'Layers', icon: Layers },
+  { id: 'guides', label: 'Guides', icon: Compass },
   { id: 'text', label: 'Text', icon: Type },
   { id: 'ai', label: 'AI & Trace', icon: Sparkles },
 ];
@@ -24,12 +26,13 @@ export function ArtistPadSubTabs({
   onChangeTab,
   layerCount,
   textCount,
+  hasActiveGuides = false,
 }: ArtistPadSubTabsProps) {
   return (
     <div
       role="tablist"
       aria-label="AI Artist Pad studio sections"
-      className="grid grid-cols-4 gap-1 border-b border-[var(--iqc-divider)] bg-[var(--iqc-input-bg)]/45 p-1.5"
+      className="grid grid-cols-5 gap-1 border-b border-[var(--iqc-divider)] bg-[var(--iqc-input-bg)]/45 p-1.5"
     >
       {SUB_TABS.map((tab) => {
         const Icon = tab.icon;
@@ -50,7 +53,7 @@ export function ArtistPadSubTabs({
             aria-selected={active}
             aria-controls={`artist-subpanel-${tab.id}`}
             onClick={() => onChangeTab(tab.id)}
-            className={`relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[12px] px-1.5 py-1.5 text-[11.5px] font-semibold transition-[background-color,color] duration-150 ${
+            className={`relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[12px] px-1 py-1.5 text-[11px] font-semibold transition-[background-color,color] duration-150 ${
               active
                 ? 'bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)] shadow-xs'
                 : 'text-[var(--iqc-text-muted)] hover:bg-[var(--iqc-surface-elevated)] hover:text-[var(--iqc-text)]'
@@ -68,6 +71,14 @@ export function ArtistPadSubTabs({
                 >
                   {badge}
                 </span>
+              )}
+              {tab.id === 'guides' && hasActiveGuides && (
+                <span
+                  aria-hidden="true"
+                  className={`h-2 w-2 rounded-full ${
+                    active ? 'bg-[var(--iqc-on-accent)]' : 'bg-[var(--iqc-accent)]'
+                  }`}
+                />
               )}
             </span>
             <span className="truncate">{tab.label}</span>

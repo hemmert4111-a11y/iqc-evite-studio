@@ -22,11 +22,20 @@ import {
   createOffscreenLayerCanvas,
   drawShapeOnContext,
   floodFillCanvas,
-  hexToRgb,
   mergeLayerCanvasDown,
   renderLayerThumbnail,
   rgbToHex,
 } from '../utils/artistLayerEngine';
+import {
+  applyStrokeStabilizer,
+  computeEffectiveBrushSize,
+  renderBrushSegment,
+} from '../utils/artistBrushEngine';
+import {
+  drawGuidesOverlay,
+  getSymmetryPoints,
+  getSymmetrySegments,
+} from '../utils/artistSymmetry';
 
 interface ArtistPadCanvasProps {
   aspectRatio: AspectRatioMode;
@@ -70,6 +79,7 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
     const containerRef = useRef<HTMLDivElement>(null);
     const drawCanvasRef = useRef<HTMLCanvasElement>(null);
     const shapePreviewRef = useRef<HTMLCanvasElement>(null);
+    const guidesCanvasRef = useRef<HTMLCanvasElement>(null);
 
     // Offscreen pixel buffers keyed by layer ID
     const layerCanvasesRef = useRef<Map<string, HTMLCanvasElement>>(new Map());
@@ -80,6 +90,7 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
     const isDrawingRef = useRef(false);
     const lastPtRef = useRef<{ x: number; y: number } | null>(null);
     const midPtRef = useRef<{ x: number; y: number } | null>(null);
+    const lastTimeRef = useRef<number>(0);
     const shapeStartRef = useRef<{ x: number; y: number } | null>(null);
 
     const textDragRef = useRef<{
@@ -253,6 +264,33 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
       recompositeDisplay(padState.layers);
       emitThumbnails(padState.layers);
     }, [padState.layers, ensureLayerCanvas, recompositeDisplay, emitThumbnails]);
+
+    // Render strictly non-exporting visual guides (Grid, Safe Margin, Symmetry Axes)
+    useEffect(() => {
+      const gCanvas = guidesCanvasRef.current;
+      const gCtx = gCanvas?.getContext('2d');
+      if (!gCanvas || !gCtx) return;
+      drawGuidesOverlay(gCtx, canvasW, canvasH, {
+        symmetryMode: padState.symmetryMode,
+        radialSpokes: padState.radialSpokes,
+        showSymmetryLines: padState.showSymmetryLines,
+        showGrid: padState.showGrid,
+        gridSize: padState.gridSize,
+        showSafeMargin: padState.showSafeMargin,
+        isDarkCanvas:
+          padState.canvasBg === '#0F1C2E' || padState.canvasBg === 'transparent',
+      });
+    }, [
+      canvasW,
+      canvasH,
+      padState.symmetryMode,
+      padState.radialSpokes,
+      padState.showSymmetryLines,
+      padState.showGrid,
+      padState.gridSize,
+      padState.showSafeMargin,
+      padState.canvasBg,
+    ]);
 
     useImperativeHandle(
       ref,
@@ -445,108 +483,99 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
       };
     };
 
-    const strokeSegment = (
+    const paintMirroredStrokeSegment = (
       ctx: CanvasRenderingContext2D,
       p0: { x: number; y: number },
       p1: { x: number; y: number },
       mid: { x: number; y: number },
       pressure: number,
+      speedPxPerMs: number,
       alphaLock: boolean
     ) => {
-      const { tool, color, brushSize, opacity } = padStateRef.current;
-      const scaleFactor = canvasW / 376;
-      const effectiveSize = Math.max(
-        1.5,
-        brushSize * scaleFactor * (pressure > 0 && pressure !== 0.5 ? 0.55 + pressure * 0.9 : 1)
-      );
-      const alpha = Math.max(0.05, Math.min(1, opacity / 100));
+      const {
+        tool,
+        color,
+        brushSize,
+        opacity,
+        pressureTaper,
+        symmetryMode,
+        radialSpokes,
+      } = padStateRef.current;
 
-      ctx.save();
-      if (tool === 'eraser') {
-        ctx.globalCompositeOperation = 'destination-out';
-        ctx.globalAlpha = 1;
-        ctx.strokeStyle = 'rgba(0,0,0,1)';
-        ctx.lineWidth = effectiveSize * 1.4;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        ctx.beginPath();
-        ctx.moveTo(p0.x, p0.y);
-        ctx.quadraticCurveTo(p1.x, p1.y, mid.x, mid.y);
-        ctx.stroke();
-      } else {
-        if (alphaLock) {
-          ctx.globalCompositeOperation = 'source-atop';
-        }
-        if (tool === 'airbrush') {
-          const dist = Math.hypot(mid.x - p0.x, mid.y - p0.y);
-          const steps = Math.max(1, Math.ceil(dist / Math.max(2, effectiveSize * 0.25)));
-          const [r, g, b] = hexToRgb(color);
-          const rad = effectiveSize * 1.35;
-          for (let i = 0; i <= steps; i += 1) {
-            const t = i / steps;
-            const x = p0.x + (mid.x - p0.x) * t;
-            const y = p0.y + (mid.y - p0.y) * t;
-            const grad = ctx.createRadialGradient(x, y, 0, x, y, rad);
-            grad.addColorStop(0, `rgba(${r},${g},${b},${(alpha * 0.22).toFixed(3)})`);
-            grad.addColorStop(0.55, `rgba(${r},${g},${b},${(alpha * 0.09).toFixed(3)})`);
-            grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
-            ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.arc(x, y, rad, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        } else if (tool === 'calligraphy') {
-          const dist = Math.hypot(mid.x - p0.x, mid.y - p0.y);
-          const steps = Math.max(1, Math.ceil(dist / 2));
-          ctx.globalAlpha = alpha;
-          ctx.strokeStyle = color;
-          ctx.lineWidth = Math.max(1.5, effectiveSize * 0.26);
-          ctx.lineCap = 'butt';
-          const nibHalf = effectiveSize * 0.65;
-          const cos45 = 0.7071;
-          for (let i = 0; i <= steps; i += 1) {
-            const t = i / steps;
-            const x = p0.x + (mid.x - p0.x) * t;
-            const y = p0.y + (mid.y - p0.y) * t;
-            ctx.beginPath();
-            ctx.moveTo(x - nibHalf * cos45, y + nibHalf * cos45);
-            ctx.lineTo(x + nibHalf * cos45, y - nibHalf * cos45);
-            ctx.stroke();
-          }
-        } else if (tool === 'marker') {
-          ctx.globalAlpha = alpha * 0.32;
-          ctx.strokeStyle = color;
-          ctx.lineWidth = effectiveSize * 1.7;
-          ctx.lineCap = 'square';
-          ctx.lineJoin = 'bevel';
-          ctx.beginPath();
-          ctx.moveTo(p0.x, p0.y);
-          ctx.lineTo(mid.x, mid.y);
-          ctx.stroke();
-        } else if (tool === 'pencil') {
-          ctx.globalAlpha = alpha * 0.72;
-          ctx.strokeStyle = color;
-          ctx.lineWidth = Math.max(1.5, effectiveSize * 0.55);
-          ctx.lineCap = 'round';
-          ctx.lineJoin = 'round';
-          ctx.beginPath();
-          ctx.moveTo(p0.x, p0.y);
-          ctx.quadraticCurveTo(p1.x, p1.y, mid.x, mid.y);
-          ctx.stroke();
-        } else {
-          // Smooth Ink Pen
-          ctx.globalAlpha = alpha;
-          ctx.strokeStyle = color;
-          ctx.lineWidth = effectiveSize;
-          ctx.lineCap = 'round';
-          ctx.lineJoin = 'round';
-          ctx.beginPath();
-          ctx.moveTo(p0.x, p0.y);
-          ctx.quadraticCurveTo(p1.x, p1.y, mid.x, mid.y);
-          ctx.stroke();
-        }
+      const effectiveSize = computeEffectiveBrushSize({
+        tool,
+        brushSize,
+        canvasW,
+        pressure,
+        speedPxPerMs,
+        pressureTaper,
+      });
+
+      const segments = getSymmetrySegments(
+        p0,
+        p1,
+        mid,
+        symmetryMode,
+        canvasW,
+        canvasH,
+        radialSpokes
+      );
+
+      for (const seg of segments) {
+        renderBrushSegment(ctx, {
+          tool,
+          color,
+          effectiveSize,
+          opacity,
+          alphaLock,
+          p0: seg.p0,
+          p1: seg.p1,
+          mid: seg.mid,
+        });
       }
-      ctx.restore();
+    };
+
+    const drawMirroredShape = (
+      ctx: CanvasRenderingContext2D,
+      tool: 'line' | 'circle' | 'rectangle' | 'star',
+      startPt: { x: number; y: number },
+      endPt: { x: number; y: number },
+      color: string,
+      lineWidth: number,
+      alpha: number,
+      alphaLock: boolean
+    ) => {
+      const { symmetryMode, radialSpokes } = padStateRef.current;
+      const starts = getSymmetryPoints(
+        startPt,
+        symmetryMode,
+        canvasW,
+        canvasH,
+        radialSpokes
+      );
+      const ends = getSymmetryPoints(
+        endPt,
+        symmetryMode,
+        canvasW,
+        canvasH,
+        radialSpokes
+      );
+      for (let i = 0; i < starts.length; i += 1) {
+        const s = starts[i];
+        const e = ends[i] ?? s;
+        drawShapeOnContext(
+          ctx,
+          tool,
+          s.x,
+          s.y,
+          e.x,
+          e.y,
+          color,
+          lineWidth,
+          alpha,
+          alphaLock
+        );
+      }
     };
 
     const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -613,12 +642,14 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
 
       lastPtRef.current = pt;
       midPtRef.current = pt;
-      strokeSegment(
+      lastTimeRef.current = performance.now();
+      paintMirroredStrokeSegment(
         layerCtx,
         pt,
         pt,
         { x: pt.x + 0.1, y: pt.y + 0.1 },
         e.pressure,
+        0,
         activeLayer.alphaLock
       );
       recompositeDisplay();
@@ -626,7 +657,7 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
 
     const handleCanvasPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
       if (!isDrawingRef.current) return;
-      const pt = getCanvasPoint(e);
+      const rawPt = getCanvasPoint(e);
 
       if (
         shapeStartRef.current &&
@@ -639,13 +670,11 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
         const pCtx = pCanvas?.getContext('2d');
         if (pCanvas && pCtx) {
           pCtx.clearRect(0, 0, pCanvas.width, pCanvas.height);
-          drawShapeOnContext(
+          drawMirroredShape(
             pCtx,
             padState.tool,
-            shapeStartRef.current.x,
-            shapeStartRef.current.y,
-            pt.x,
-            pt.y,
+            shapeStartRef.current,
+            rawPt,
             padState.color,
             Math.max(2, padState.brushSize * (canvasW / 376)),
             padState.opacity / 100,
@@ -661,16 +690,30 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
       const layerCtx = layerCanvas.getContext('2d', { willReadFrequently: true });
       if (!layerCtx) return;
 
+      // Apply real-time StreamLine Stroke Stabilizer
+      const pt = applyStrokeStabilizer(
+        lastPtRef.current,
+        rawPt,
+        padStateRef.current.stabilizer
+      );
+
+      const now = performance.now();
+      const dt = Math.max(1, now - lastTimeRef.current);
+      const speedPxPerMs =
+        Math.hypot(pt.x - lastPtRef.current.x, pt.y - lastPtRef.current.y) / dt;
+      lastTimeRef.current = now;
+
       const newMid = {
         x: (lastPtRef.current.x + pt.x) / 2,
         y: (lastPtRef.current.y + pt.y) / 2,
       };
-      strokeSegment(
+      paintMirroredStrokeSegment(
         layerCtx,
         midPtRef.current,
         lastPtRef.current,
         newMid,
         e.pressure,
+        speedPxPerMs,
         activeLayer.alphaLock
       );
       lastPtRef.current = pt;
@@ -704,13 +747,11 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
           const layerCanvas = ensureLayerCanvas(activeLayer.id);
           const layerCtx = layerCanvas.getContext('2d', { willReadFrequently: true });
           if (layerCtx) {
-            drawShapeOnContext(
+            drawMirroredShape(
               layerCtx,
               padState.tool,
-              shapeStartRef.current.x,
-              shapeStartRef.current.y,
-              pt.x,
-              pt.y,
+              shapeStartRef.current,
+              pt,
               padState.color,
               Math.max(2, padState.brushSize * (canvasW / 376)),
               padState.opacity / 100,
@@ -841,6 +882,16 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
             height={canvasH}
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 z-[6] h-full w-full"
+          />
+
+          {/* Strictly Non-Exporting Visual Guides Overlay Canvas (Grid, Safe Margin, Symmetry Axes) */}
+          <canvas
+            ref={guidesCanvasRef}
+            width={canvasW}
+            height={canvasH}
+            data-artist-guides-overlay="true"
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-[8] h-full w-full"
           />
 
           {/* Separate Crisp Typed Text Layer (always on top of drawing layers so AI Enhance protects text) */}

@@ -2,8 +2,11 @@ export type ArtistToolId =
   | 'pencil'
   | 'ink'
   | 'calligraphy'
-  | 'airbrush'
+  | 'watercolor'
   | 'marker'
+  | 'airbrush'
+  | 'glitter'
+  | 'smudge'
   | 'eraser'
   | 'bucket'
   | 'eyedropper'
@@ -11,6 +14,17 @@ export type ArtistToolId =
   | 'circle'
   | 'rectangle'
   | 'star';
+
+export type ArtistSymmetryMode =
+  | 'off'
+  | 'vertical'
+  | 'horizontal'
+  | 'quadrant'
+  | 'radial';
+
+export type ArtistRadialSpokes = 6 | 8 | 12;
+
+export type ArtistGridSize = 'small' | 'medium' | 'large';
 
 export type ArtistCanvasBg = '#FFFDF8' | '#FFFFFF' | '#0F1C2E' | 'transparent';
 
@@ -23,7 +37,7 @@ export type ArtistBlendMode =
   | 'lighten'
   | 'soft-light';
 
-export type ArtistPadSubTab = 'draw' | 'layers' | 'text' | 'ai';
+export type ArtistPadSubTab = 'draw' | 'layers' | 'guides' | 'text' | 'ai';
 
 export interface ArtistLayerMeta {
   id: string;
@@ -80,6 +94,19 @@ export interface ArtistPadState {
   /** Ordered bottom-to-top: layers[0] is the bottom layer, layers[layers.length - 1] is the top layer */
   layers: ArtistLayerMeta[];
   activeLayerId: string;
+  /** Stroke stabilizer / StreamLine smoothing (0 - 100) */
+  stabilizer: number;
+  /** Enable stylus pressure or mouse/touch speed-based stroke taper */
+  pressureTaper: boolean;
+  /** Live symmetry drawing mode */
+  symmetryMode: ArtistSymmetryMode;
+  /** Number of rotational spokes when symmetryMode === 'radial' */
+  radialSpokes: ArtistRadialSpokes;
+  /** Non-exporting visual guide overlays */
+  showSymmetryLines: boolean;
+  showGrid: boolean;
+  gridSize: ArtistGridSize;
+  showSafeMargin: boolean;
 }
 
 export interface SavedArtistDraft {
@@ -145,4 +172,12 @@ export const DEFAULT_ARTIST_PAD_STATE: ArtistPadState = {
   selectedTextId: null,
   layers: DEFAULT_ARTIST_LAYERS,
   activeLayerId: DEFAULT_LAYER_ID,
+  stabilizer: 25,
+  pressureTaper: true,
+  symmetryMode: 'off',
+  radialSpokes: 8,
+  showSymmetryLines: true,
+  showGrid: false,
+  gridSize: 'medium',
+  showSafeMargin: false,
 };

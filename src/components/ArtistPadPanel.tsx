@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Blend,
   Bookmark,
   Brush,
   ChevronDown,
   ChevronUp,
   Circle,
   CloudUpload,
+  Droplets,
   Eraser,
   Feather,
   Highlighter,
@@ -28,6 +30,7 @@ import {
   Undo2,
   Upload,
   Wand2,
+  Wind,
   X,
 } from 'lucide-react';
 import type { AspectRatioMode } from '../types/evite';
@@ -52,6 +55,7 @@ import { SpectrumColorPicker } from './SpectrumColorPicker';
 import { TouchSlider } from './TouchSlider';
 import { ArtistPadSubTabs } from './artist-pad/ArtistPadSubTabs';
 import { LayerManagerPanel } from './artist-pad/LayerManagerPanel';
+import { ArtistGuidesPanel } from './artist-pad/ArtistGuidesPanel';
 
 interface ArtistPadPanelProps {
   isOpen: boolean;
@@ -96,8 +100,11 @@ const BRUSH_TOOLS: { id: ArtistToolId; label: string; icon: typeof Pencil }[] = 
   { id: 'pencil', label: 'Pencil', icon: Pencil },
   { id: 'ink', label: 'Ink Pen', icon: PenTool },
   { id: 'calligraphy', label: 'Calligraphy', icon: Feather },
-  { id: 'airbrush', label: 'Watercolor', icon: Brush },
+  { id: 'watercolor', label: 'Watercolor', icon: Droplets },
   { id: 'marker', label: 'Marker', icon: Highlighter },
+  { id: 'airbrush', label: 'Airbrush', icon: Wind },
+  { id: 'glitter', label: 'Glitter', icon: Sparkles },
+  { id: 'smudge', label: 'Smudge', icon: Blend },
 ];
 
 const UTILITY_TOOLS: { id: ArtistToolId; label: string; icon: typeof Eraser }[] = [
@@ -541,12 +548,17 @@ export function ArtistPadPanel({
 
       {(standalone || isOpen) && (
         <div>
-          {/* Clean 4-Tab Studio Sub-Navigation (Draw | Layers | Text | AI & Trace) */}
+          {/* Clean 5-Tab Studio Sub-Navigation (Draw | Layers | Guides | Text | AI & Trace) */}
           <ArtistPadSubTabs
             activeTab={activeSubTab}
             onChangeTab={setActiveSubTab}
             layerCount={padState.layers.length}
             textCount={padState.textItems.length}
+            hasActiveGuides={
+              padState.symmetryMode !== 'off' ||
+              padState.showGrid ||
+              padState.showSafeMargin
+            }
           />
 
           <div className="space-y-4 p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:p-5">
@@ -558,28 +570,43 @@ export function ArtistPadPanel({
                 aria-labelledby="artist-subtab-draw"
                 className="space-y-4"
               >
-                {/* Active Layer Quick Indicator Pill */}
-                {activeLayer && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveSubTab('layers')}
-                    className="flex min-h-[40px] w-full items-center justify-between gap-2 rounded-[10px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)]/65 px-3 py-1.5 text-[12px] transition-colors hover:border-[var(--iqc-accent)]"
-                  >
-                    <span className="truncate font-medium text-[var(--iqc-text-muted)]">
-                      Active Layer:{' '}
-                      <strong className="font-semibold text-[var(--iqc-text)]">
-                        {activeLayer.name}
-                      </strong>
-                      {!activeLayer.visible && (
-                        <span className="ml-1.5 text-[var(--iqc-oxblood-text)]">(Hidden)</span>
-                      )}
-                    </span>
-                    <span className="shrink-0 text-[11px] font-semibold text-[var(--iqc-accent-text)]">
-                      {activeLayer.alphaLock ? '🔒 Alpha Lock • ' : ''}
-                      {padState.layers.length} {padState.layers.length === 1 ? 'Layer' : 'Layers'} →
-                    </span>
-                  </button>
-                )}
+                {/* Active Layer & Symmetry Quick Indicator Row */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {activeLayer && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveSubTab('layers')}
+                      className="flex min-h-[40px] flex-1 items-center justify-between gap-2 rounded-[10px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)]/65 px-3 py-1.5 text-[12px] transition-colors hover:border-[var(--iqc-accent)]"
+                    >
+                      <span className="truncate font-medium text-[var(--iqc-text-muted)]">
+                        Layer:{' '}
+                        <strong className="font-semibold text-[var(--iqc-text)]">
+                          {activeLayer.name}
+                        </strong>
+                        {!activeLayer.visible && (
+                          <span className="ml-1.5 text-[var(--iqc-oxblood-text)]">(Hidden)</span>
+                        )}
+                      </span>
+                      <span className="shrink-0 text-[11px] font-semibold text-[var(--iqc-accent-text)]">
+                        {activeLayer.alphaLock ? '🔒 Alpha • ' : ''}
+                        {padState.layers.length}L →
+                      </span>
+                    </button>
+                  )}
+
+                  {padState.symmetryMode !== 'off' && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveSubTab('guides')}
+                      className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-[10px] border border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] px-2.5 text-[11.5px] font-semibold text-[var(--iqc-accent-text)] transition-colors hover:bg-[var(--iqc-accent)] hover:text-[var(--iqc-on-accent)]"
+                    >
+                      Symmetry:{' '}
+                      {padState.symmetryMode === 'radial'
+                        ? `Radial ${padState.radialSpokes}`
+                        : padState.symmetryMode}
+                    </button>
+                  )}
+                </div>
 
                 {/* Quick Canvas Actions: Undo, Redo, Clear + Paper Background */}
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -644,7 +671,7 @@ export function ArtistPadPanel({
             <div
               role="radiogroup"
               aria-label="Artist Pad brushes"
-              className="grid grid-cols-3 gap-1.5 sm:grid-cols-5"
+              className="grid grid-cols-4 gap-1.5"
             >
               {BRUSH_TOOLS.map((t) => {
                 const Icon = t.icon;
@@ -728,6 +755,47 @@ export function ArtistPadPanel({
               valueLabel={`${padState.opacity}%`}
               onChange={(v) => onUpdatePadState({ opacity: v })}
             />
+            <TouchSlider
+              id="artist-stroke-stabilizer"
+              label="Stabilizer (StreamLine)"
+              value={padState.stabilizer}
+              min={0}
+              max={100}
+              step={5}
+              buttonStep={10}
+              valueLabel={`${padState.stabilizer}%`}
+              onChange={(v) => onUpdatePadState({ stabilizer: v })}
+            />
+
+            {/* Pressure / Speed Taper Toggle */}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={padState.pressureTaper}
+              aria-label="Toggle Pressure and Speed Taper"
+              onClick={() =>
+                onUpdatePadState({ pressureTaper: !padState.pressureTaper })
+              }
+              className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-[10px] border px-3 text-[12px] font-semibold transition-colors ${
+                padState.pressureTaper
+                  ? 'border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)]/55 text-[var(--iqc-text)]'
+                  : 'border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] text-[var(--iqc-text-muted)] hover:border-[var(--iqc-accent)]'
+              }`}
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Brush className="h-3.5 w-3.5 text-[var(--iqc-accent-text)]" />
+                Pressure / Speed Taper
+              </span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                  padState.pressureTaper
+                    ? 'bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                    : 'bg-[var(--iqc-surface)] text-[var(--iqc-text-muted)]'
+                }`}
+              >
+                {padState.pressureTaper ? 'ON' : 'OFF'}
+              </span>
+            </button>
           </div>
 
           {/* Synced Studio Color Picker (shared Quick swatches & Recent colors) */}
@@ -764,6 +832,46 @@ export function ArtistPadPanel({
                   onMoveLayer={handleMoveLayer}
                   onReorderLayers={handleReorderLayers}
                   onUpdateLayer={handleUpdateLayer}
+                />
+              </div>
+            )}
+
+            {/* SUB-TAB 3: GUIDES & SYMMETRY */}
+            {activeSubTab === 'guides' && (
+              <div
+                role="tabpanel"
+                id="artist-subpanel-guides"
+                aria-labelledby="artist-subtab-guides"
+              >
+                <ArtistGuidesPanel
+                  symmetryMode={padState.symmetryMode}
+                  radialSpokes={padState.radialSpokes}
+                  showSymmetryLines={padState.showSymmetryLines}
+                  showGrid={padState.showGrid}
+                  gridSize={padState.gridSize}
+                  showSafeMargin={padState.showSafeMargin}
+                  onChangeSymmetryMode={(mode) =>
+                    onUpdatePadState({ symmetryMode: mode })
+                  }
+                  onChangeRadialSpokes={(spokes) =>
+                    onUpdatePadState({ radialSpokes: spokes })
+                  }
+                  onToggleSymmetryLines={() =>
+                    onUpdatePadState({
+                      showSymmetryLines: !padState.showSymmetryLines,
+                    })
+                  }
+                  onToggleGrid={() =>
+                    onUpdatePadState({ showGrid: !padState.showGrid })
+                  }
+                  onChangeGridSize={(size) =>
+                    onUpdatePadState({ gridSize: size })
+                  }
+                  onToggleSafeMargin={() =>
+                    onUpdatePadState({
+                      showSafeMargin: !padState.showSafeMargin,
+                    })
+                  }
                 />
               </div>
             )}
