@@ -60,8 +60,13 @@ import {
   listSavedSupabaseCustomParticles,
   publishTemplateUrl,
   saveAdminCustomElement,
+  saveAdminCustomFrame,
 } from './services/templateService';
 import { processCustomFrameImage } from './utils/frameTransparency';
+import {
+  readArtistDraftsFromStorage,
+  writeArtistDraftsToStorage,
+} from './utils/artistDraftStorage';
 import { supabase } from './lib/supabase';
 import { ArtistPadCanvas } from './components/ArtistPadCanvas';
 import { ArtistPadPanel } from './components/ArtistPadPanel';
@@ -235,16 +240,10 @@ export default function App() {
   const [artistLayerThumbnails, setArtistLayerThumbnails] = useState<
     Record<string, string>
   >({});
-  const [savedArtistDrafts, setSavedArtistDrafts] = useState<SavedArtistDraft[]>(() => {
-    try {
-      const parsed = JSON.parse(
-        window.localStorage.getItem('iqc_artist_pad_drafts') || '[]'
-      );
-      return Array.isArray(parsed) ? (parsed as SavedArtistDraft[]) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [savedArtistDrafts, setSavedArtistDrafts] = useState<SavedArtistDraft[]>(() =>
+    readArtistDraftsFromStorage()
+  );
+  const [artistDraftWarning, setArtistDraftWarning] = useState<string | null>(null);
   const artistPadRef = useRef<ArtistPadCanvasHandle>(null);
   const [remoteCustomParticles, setRemoteCustomParticles] = useState<
     SavedCustomParticleOverlay[]
@@ -1284,76 +1283,115 @@ export default function App() {
     setIsArtistPadOpen(false);
   }, [handleApplyGeneratedBackground]);
 
-  const handleArtistSaveAsTransparentElement = useCallback(async () => {
+  const handleArtistSendAsPictureFrame = useCallback(async () => {
     if (!artistPadRef.current) return;
     const rawDataUrl = await artistPadRef.current.exportCompositePng(false);
     if (!rawDataUrl) return;
     let finalUrl = rawDataUrl;
+    let silhouetteMaskUrl: string | undefined;
     try {
       const res = await fetch(rawDataUrl);
       const blob = await res.blob();
-      const file = new File([blob], 'artist-element.png', { type: 'image/png' });
+      const file = new File([blob], 'artist-frame.png', { type: 'image/png' });
       const processed = await processCustomFrameImage(file, true);
       finalUrl = processed.dataUrl;
+      silhouetteMaskUrl = processed.silhouetteMaskDataUrl;
     } catch {
       // Keep raw transparent PNG
     }
-    const name = `Artist Element ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-    handleSaveBuyerCustomElement({
+    const name = `Artist Frame ${new Date().toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+    })}`;
+    handleSaveCustomFrame({
       name,
-      elementUrl: finalUrl,
-      mediaType: 'image',
-      itemKind: 'element',
+      imageUrl: finalUrl,
+      defaultShape: 'circle',
+      silhouetteMaskUrl,
+      photoMaskScale: 82,
       category: 'Custom',
       subcategory: null,
-      defaultAnimation: 'none',
       isFeatured: false,
       fromSupabase: false,
     });
-    handleAddElement('custom', {
-      customUrl: finalUrl,
-      customLabel: name,
-      mediaType: 'image',
-      defaultAnimation: 'none',
-    });
+    handleAddPhotoFrame('custom', finalUrl, 'circle', silhouetteMaskUrl, 82);
     setIsArtistPadOpen(false);
-  }, [handleAddElement, handleSaveBuyerCustomElement]);
+  }, [handleAddPhotoFrame, handleSaveCustomFrame]);
+
+  const handleArtistSaveAsTransparentElement = useCallback(
+    async (kind: 'element' | 'sticker' = 'element') => {
+      if (!artistPadRef.current) return;
+      const rawDataUrl = await artistPadRef.current.exportCompositePng(false);
+      if (!rawDataUrl) return;
+      const name = `Artist ${kind === 'sticker' ? 'Sticker' : 'Element'} ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+      handleSaveBuyerCustomElement({
+        name,
+        elementUrl: rawDataUrl,
+        mediaType: 'image',
+        itemKind: kind,
+        category: 'Custom',
+        subcategory: null,
+        defaultAnimation: 'none',
+        isFeatured: false,
+        fromSupabase: false,
+      });
+      handleAddElement('custom', {
+        customUrl: rawDataUrl,
+        customLabel: name,
+        mediaType: 'image',
+        defaultAnimation: 'none',
+      });
+      setIsArtistPadOpen(false);
+    },
+    [handleAddElement, handleSaveBuyerCustomElement]
+  );
 
   const handleArtistSaveDraftLocally = useCallback(async () => {
     if (!artistPadRef.current) return;
-    const dataUrl = await artistPadRef.current.exportCompositePng(true);
-    if (!dataUrl) return;
+    const payload = await artistPadRef.current.exportMultiLayerDraftPayload();
+    if (!payload.previewDataUrl) return;
     const draft: SavedArtistDraft = {
       id: `draft-${Date.now().toString(36)}`,
       name: `Artwork ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
-      dataUrl,
+      dataUrl: payload.previewDataUrl,
+      savedAt: new Date().toISOString(),
+      version: 2,
+      canvasBg: payload.canvasBg,
+      layers: payload.layers,
+      activeLayerId: payload.activeLayerId,
+      textItems: payload.textItems,
+    };
+    setSavedArtistDrafts((prev) => {
+      const result = writeArtistDraftsToStorage([draft, ...prev]);
+      setArtistDraftWarning(result.warning);
+      return result.savedDrafts;
+    });
+  }, []);
+
+  const handleArtistDuplicateDraft = useCallback((draft: SavedArtistDraft) => {
+    const copy: SavedArtistDraft = {
+      ...draft,
+      id: `draft-${Date.now().toString(36)}`,
+      name: `${draft.name} Copy`.slice(0, 36),
       savedAt: new Date().toISOString(),
     };
     setSavedArtistDrafts((prev) => {
-      const next = [draft, ...prev].slice(0, 8);
-      try {
-        window.localStorage.setItem('iqc_artist_pad_drafts', JSON.stringify(next));
-      } catch {
-        // Ignore storage quota errors
-      }
-      return next;
+      const result = writeArtistDraftsToStorage([copy, ...prev]);
+      setArtistDraftWarning(result.warning);
+      return result.savedDrafts;
     });
   }, []);
 
   const handleArtistDeleteDraft = useCallback((id: string) => {
     setSavedArtistDrafts((prev) => {
-      const next = prev.filter((d) => d.id !== id);
-      try {
-        window.localStorage.setItem('iqc_artist_pad_drafts', JSON.stringify(next));
-      } catch {
-        // Ignore
-      }
-      return next;
+      const result = writeArtistDraftsToStorage(prev.filter((d) => d.id !== id));
+      setArtistDraftWarning(result.warning);
+      return result.savedDrafts;
     });
   }, []);
 
   const handleAdminPublishArtistArtwork = useCallback(
-    async (target: 'template' | 'element') => {
+    async (target: 'template' | 'frame' | 'element' | 'sticker') => {
       if (!artistPadRef.current) return;
       const dataUrl = await artistPadRef.current.exportCompositePng(
         target === 'template'
@@ -1369,19 +1407,34 @@ export default function App() {
           defaultLayout: design.styleConfig.layoutPreset,
         });
         setRemoteTemplates((prev) => [uploaded, ...prev]);
+      } else if (target === 'frame') {
+        const res = await fetch(dataUrl);
+        const blob = await res.blob();
+        const savedFrame = await saveAdminCustomFrame(
+          blob,
+          `Artist Pad Frame ${new Date().toLocaleDateString()}`,
+          'png',
+          'image/png',
+          'circle',
+          82,
+          'Custom',
+          null,
+          false
+        );
+        setRemoteCustomFrames((prev) => [savedFrame, ...prev]);
       } else {
         const saved = await saveAdminCustomElement({
-          name: `Artist Pad Element ${new Date().toLocaleDateString()}`,
+          name: `Artist Pad ${target === 'sticker' ? 'Sticker' : 'Element'} ${new Date().toLocaleDateString()}`,
           processedDataUrl: dataUrl,
           mediaType: 'image',
-          itemKind: 'element',
+          itemKind: target,
           category: 'General / Accents',
           defaultAnimation: 'none',
         });
         setRemoteCustomElements((prev) => [saved, ...prev]);
       }
     },
-    [design.fontStyle, design.styleConfig.aspectRatio, design.styleConfig.layoutPreset]
+    [design.fontStyle, design.styleConfig.layoutPreset]
   );
 
   const handleDownloadPng = async () => {
@@ -1844,6 +1897,9 @@ export default function App() {
                 onApplyColorAdjustment={(layerId, adj) =>
                   artistPadRef.current?.applyColorAdjustment(layerId, adj)
                 }
+                onTurnCurrentLayerIntoStamp={() =>
+                  artistPadRef.current?.getActiveLayerStampDataUrl() ?? null
+                }
                 onGetDrawingLayerDataUrl={() =>
                   artistPadRef.current?.getDrawingLayerDataUrl() ?? ''
                 }
@@ -1854,19 +1910,18 @@ export default function App() {
                   );
                 }}
                 onUseAsCardBackground={handleArtistUseAsBackground}
+                onSendAsPictureFrame={handleArtistSendAsPictureFrame}
                 onSaveAsTransparentElement={handleArtistSaveAsTransparentElement}
+                onDownloadHighResPng={handleDownloadArtworkPng}
+                onDownloadTransparentPng={handleDownloadTransparentArtworkPng}
+                isUnlockedForDownload={isUnlockedForDownload}
                 onSaveDraftLocally={handleArtistSaveDraftLocally}
+                draftWarning={artistDraftWarning}
                 savedDrafts={savedArtistDrafts}
                 onLoadDraft={(draft) => {
-                  const baseLayerId =
-                    artistPadState.layers[0]?.id ?? artistPadState.activeLayerId;
-                  handleArtistUpdateState({ activeLayerId: baseLayerId });
-                  void artistPadRef.current?.drawImageOntoDrawingLayer(
-                    draft.dataUrl,
-                    true,
-                    baseLayerId
-                  );
+                  void artistPadRef.current?.restoreMultiLayerDraft(draft);
                 }}
+                onDuplicateDraft={handleArtistDuplicateDraft}
                 onDeleteDraft={handleArtistDeleteDraft}
                 isAdminSignedIn={isAdminSignedIn}
                 onAdminPublishArtwork={handleAdminPublishArtistArtwork}
@@ -1987,10 +2042,12 @@ export default function App() {
                     setArtistCanUndo(u);
                     setArtistCanRedo(r);
                   }}
-                  onRestoreLayerState={(restoredLayers, restoredActiveId) => {
+                  onRestoreLayerState={(restoredLayers, restoredActiveId, extra) => {
                     handleArtistUpdateState({
                       layers: restoredLayers,
                       activeLayerId: restoredActiveId,
+                      ...(extra?.canvasBg ? { canvasBg: extra.canvasBg } : {}),
+                      ...(extra?.textItems ? { textItems: extra.textItems } : {}),
                     });
                   }}
                   onLayerThumbnailsChange={setArtistLayerThumbnails}

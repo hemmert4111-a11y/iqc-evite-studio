@@ -2,12 +2,10 @@ import { useRef, useState } from 'react';
 import {
   ArrowLeft,
   Blend,
-  Bookmark,
   Brush,
   ChevronDown,
   ChevronUp,
   Circle,
-  CloudUpload,
   Droplets,
   Eraser,
   Feather,
@@ -26,6 +24,7 @@ import {
   Sparkles,
   Square,
   SquareDashed,
+  Stamp,
   Star,
   Trash2,
   Type,
@@ -61,6 +60,9 @@ import { ArtistPadSubTabs } from './artist-pad/ArtistPadSubTabs';
 import { LayerManagerPanel } from './artist-pad/LayerManagerPanel';
 import { ArtistGuidesPanel } from './artist-pad/ArtistGuidesPanel';
 import { ArtistFxPanel } from './artist-pad/ArtistFxPanel';
+import { ArtistStampsPanel } from './artist-pad/ArtistStampsPanel';
+import { ArtistPalettePanel } from './artist-pad/ArtistPalettePanel';
+import { ArtistExportBar } from './artist-pad/ArtistExportBar';
 
 interface ArtistPadPanelProps {
   isOpen: boolean;
@@ -86,16 +88,25 @@ interface ArtistPadPanelProps {
   ) => void;
   onCommitLayerSnapshot: (nextLayers: ArtistLayerMeta[], nextActiveId: string) => void;
   onApplyColorAdjustment: (layerId: string, adj: ArtistColorAdjustment) => void;
+  onTurnCurrentLayerIntoStamp: () => string | null;
   onGetDrawingLayerDataUrl: () => string;
   onDrawImageOntoLayer: (dataUrl: string, clearFirst?: boolean) => Promise<void>;
   onUseAsCardBackground: () => Promise<void>;
-  onSaveAsTransparentElement: () => Promise<void>;
+  onSendAsPictureFrame: () => Promise<void>;
+  onSaveAsTransparentElement: (kind: 'element' | 'sticker') => Promise<void>;
+  onDownloadHighResPng: () => Promise<void>;
+  onDownloadTransparentPng: () => Promise<void>;
+  isUnlockedForDownload: boolean;
   onSaveDraftLocally: () => Promise<void>;
+  draftWarning?: string | null;
   savedDrafts: SavedArtistDraft[];
   onLoadDraft: (draft: SavedArtistDraft) => void;
+  onDuplicateDraft: (draft: SavedArtistDraft) => void;
   onDeleteDraft: (id: string) => void;
   isAdminSignedIn: boolean;
-  onAdminPublishArtwork?: (target: 'template' | 'element') => Promise<void>;
+  onAdminPublishArtwork?: (
+    target: 'template' | 'frame' | 'element' | 'sticker'
+  ) => Promise<void>;
   recentColors: string[];
   onRecordRecentColor: (hex: string) => void;
   onRemoveRecentColor: (hex: string) => void;
@@ -111,6 +122,7 @@ const BRUSH_TOOLS: { id: ArtistToolId; label: string; icon: typeof Pencil }[] = 
   { id: 'airbrush', label: 'Airbrush', icon: Wind },
   { id: 'glitter', label: 'Glitter', icon: Sparkles },
   { id: 'smudge', label: 'Smudge', icon: Blend },
+  { id: 'stamp', label: 'Stamp', icon: Stamp },
 ];
 
 const UTILITY_TOOLS: { id: ArtistToolId; label: string; icon: typeof Eraser }[] = [
@@ -175,13 +187,20 @@ export function ArtistPadPanel({
   onMergeLayerDownPixels,
   onCommitLayerSnapshot,
   onApplyColorAdjustment,
+  onTurnCurrentLayerIntoStamp,
   onGetDrawingLayerDataUrl,
   onDrawImageOntoLayer,
   onUseAsCardBackground,
+  onSendAsPictureFrame,
   onSaveAsTransparentElement,
+  onDownloadHighResPng,
+  onDownloadTransparentPng,
+  isUnlockedForDownload,
   onSaveDraftLocally,
+  draftWarning,
   savedDrafts,
   onLoadDraft,
+  onDuplicateDraft,
   onDeleteDraft,
   isAdminSignedIn,
   onAdminPublishArtwork,
@@ -683,7 +702,7 @@ export function ArtistPadPanel({
             <div
               role="radiogroup"
               aria-label="Artist Pad brushes"
-              className="grid grid-cols-4 gap-1.5"
+              className="grid grid-cols-3 gap-1.5"
             >
               {BRUSH_TOOLS.map((t) => {
                 const Icon = t.icon;
@@ -708,6 +727,19 @@ export function ArtistPadPanel({
               })}
             </div>
           </div>
+
+          {/* Custom Stamp Brush Options (shown when Stamp tool is active) */}
+          {padState.tool === 'stamp' && (
+            <ArtistStampsPanel
+              stampConfig={padState.stampConfig}
+              onUpdateStampConfig={(patch) =>
+                onUpdatePadState({
+                  stampConfig: { ...padState.stampConfig, ...patch },
+                })
+              }
+              onTurnCurrentLayerIntoStamp={onTurnCurrentLayerIntoStamp}
+            />
+          )}
 
           {/* Utilities, Selection & Basic Shapes (44px touch targets) */}
           <div className="space-y-2">
@@ -820,6 +852,15 @@ export function ArtistPadPanel({
             onRemoveRecent={onRemoveRecentColor}
             onClearRecent={onClearRecentColors}
             label="Brush & Shape Color"
+          />
+
+          {/* Live Color Harmonies & Curated Stationery Palettes */}
+          <ArtistPalettePanel
+            activeColor={padState.color}
+            onSelectColor={(hex) => {
+              onUpdatePadState({ color: hex });
+              onRecordRecentColor(hex);
+            }}
           />
               </div>
             )}
@@ -1351,131 +1392,26 @@ export function ArtistPadPanel({
               </div>
             )}
 
-          {/* Apply to Studio, Save Draft Locally & Admin Publish */}
-          <div className="space-y-2.5 border-t border-[var(--iqc-divider)] pt-3.5">
-            <span className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--iqc-accent-text)]">
-              Apply, Save &amp; Publish
-            </span>
-
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <button
-                type="button"
-                disabled={actionBusy}
-                onClick={() =>
-                  void runAction('Applied artwork as your E-Vite Card Background!', onUseAsCardBackground)
-                }
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[10px] bg-[var(--iqc-accent)] px-3 text-[12.5px] font-semibold text-[var(--iqc-on-accent)] transition-colors hover:bg-[var(--iqc-accent-hover)] disabled:opacity-60"
-              >
-                <Sparkles className="h-4 w-4" />
-                Use as Card Background
-              </button>
-
-              <button
-                type="button"
-                disabled={actionBusy}
-                onClick={() =>
-                  void runAction(
-                    'Saved as Transparent Element & placed on your invite!',
-                    onSaveAsTransparentElement
-                  )
-                }
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[10px] border border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] px-3 text-[12.5px] font-semibold text-[var(--iqc-text)] transition-colors hover:bg-[var(--iqc-accent)] hover:text-[var(--iqc-on-accent)] disabled:opacity-60"
-              >
-                <Wand2 className="h-4 w-4 text-[var(--iqc-accent-text)]" />
-                Save as Transparent Sticker/Element
-              </button>
-
-              <button
-                type="button"
-                disabled={actionBusy}
-                onClick={() =>
-                  void runAction('Saved Artist Pad draft locally!', onSaveDraftLocally)
-                }
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3 text-[12.5px] font-semibold text-[var(--iqc-text)] transition-colors hover:border-[var(--iqc-accent)] disabled:opacity-60"
-              >
-                <Bookmark className="h-4 w-4 text-[var(--iqc-accent-text)]" />
-                Save Draft Locally
-              </button>
-
-              {isAdminSignedIn && onAdminPublishArtwork && (
-                <div className="flex gap-1.5">
-                  <button
-                    type="button"
-                    disabled={actionBusy}
-                    onClick={() =>
-                      void runAction('Published artwork to Supabase Templates!', () =>
-                        onAdminPublishArtwork('template')
-                      )
-                    }
-                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1 rounded-[10px] border border-[var(--iqc-teal-border)] bg-[var(--iqc-teal-bg)] px-2 text-[11.5px] font-semibold text-[var(--iqc-teal-text)]"
-                  >
-                    <CloudUpload className="h-3.5 w-3.5" />
-                    Publish Template
-                  </button>
-                  <button
-                    type="button"
-                    disabled={actionBusy}
-                    onClick={() =>
-                      void runAction('Published artwork to Supabase Elements!', () =>
-                        onAdminPublishArtwork('element')
-                      )
-                    }
-                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1 rounded-[10px] border border-[var(--iqc-teal-border)] bg-[var(--iqc-teal-bg)] px-2 text-[11.5px] font-semibold text-[var(--iqc-teal-text)]"
-                  >
-                    <CloudUpload className="h-3.5 w-3.5" />
-                    Publish Element
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {actionStatus && (
-              <p className="text-[12px] font-medium text-[var(--iqc-teal-text)]">
-                {actionStatus}
-              </p>
-            )}
-
-            {/* Saved Local Artist Drafts */}
-            {savedDrafts.length > 0 && (
-              <div className="pt-1">
-                <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--iqc-text-muted)]">
-                  Saved Artist Drafts ({savedDrafts.length})
-                </span>
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                  {savedDrafts.map((d) => (
-                    <div
-                      key={d.id}
-                      className="group relative overflow-hidden rounded-[10px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)] p-1"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => onLoadDraft(d)}
-                        title={`Load ${d.name}`}
-                        className="flex w-full flex-col items-center gap-1"
-                      >
-                        <img
-                          src={d.dataUrl}
-                          alt={d.name}
-                          className="h-14 w-full rounded-[6px] object-contain"
-                        />
-                        <span className="w-full truncate text-[10px] font-medium text-[var(--iqc-text-muted)]">
-                          {d.name}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Delete draft ${d.name}`}
-                        onClick={() => onDeleteDraft(d.id)}
-                        className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-[var(--iqc-navy)]/85 text-[var(--iqc-cream)] hover:bg-[var(--iqc-oxblood)]"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
+          {/* Phase 4: One-Click Send to E-Vite Studio, Multi-Layer Drafts & Pro Export Bar */}
+          <ArtistExportBar
+            actionBusy={actionBusy}
+            actionStatus={actionStatus}
+            draftWarning={draftWarning}
+            isUnlockedForDownload={isUnlockedForDownload}
+            isAdminSignedIn={isAdminSignedIn}
+            savedDrafts={savedDrafts}
+            onRunAction={runAction}
+            onUseAsCardBackground={onUseAsCardBackground}
+            onSendAsPictureFrame={onSendAsPictureFrame}
+            onSaveAsTransparentElement={onSaveAsTransparentElement}
+            onDownloadHighResPng={onDownloadHighResPng}
+            onDownloadTransparentPng={onDownloadTransparentPng}
+            onSaveDraftLocally={onSaveDraftLocally}
+            onLoadDraft={onLoadDraft}
+            onDuplicateDraft={onDuplicateDraft}
+            onDeleteDraft={onDeleteDraft}
+            onAdminPublishArtwork={onAdminPublishArtwork}
+          />
           </div>
         </div>
       )}

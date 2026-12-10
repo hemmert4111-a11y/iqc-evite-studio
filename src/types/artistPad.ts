@@ -7,6 +7,7 @@ export type ArtistToolId =
   | 'airbrush'
   | 'glitter'
   | 'smudge'
+  | 'stamp'
   | 'eraser'
   | 'bucket'
   | 'eyedropper'
@@ -16,6 +17,18 @@ export type ArtistToolId =
   | 'circle'
   | 'rectangle'
   | 'star';
+
+export interface ArtistStampConfig {
+  /** Built-in stamp ID (e.g. 'leaf', 'rosebud') OR 'custom' when using an image/sticker stamp */
+  activeStampId: string;
+  size: number; // 18 - 180
+  spacing: number; // 20 - 200 (% of stamp size)
+  randomRotation: boolean;
+  sizeJitter: boolean;
+  tintWithColor: boolean;
+  customImageUrl?: string | null;
+  customLabel?: string | null;
+}
 
 export type ArtistSymmetryMode =
   | 'off'
@@ -142,13 +155,26 @@ export interface ArtistPadState {
     layerId: string;
     adjustment: ArtistColorAdjustment;
   } | null;
+  /** Phase 4: Custom Stamp Brush settings */
+  stampConfig: ArtistStampConfig;
+}
+
+export interface SavedDraftLayerRecord extends ArtistLayerMeta {
+  pixelDataUrl: string;
 }
 
 export interface SavedArtistDraft {
   id: string;
   name: string;
+  /** Flattened preview thumbnail / legacy single-layer image */
   dataUrl: string;
   savedAt: string;
+  /** Phase 4 multi-layer project fields (optional for backward compatibility with older drafts) */
+  version?: 2;
+  canvasBg?: ArtistCanvasBg;
+  layers?: SavedDraftLayerRecord[];
+  activeLayerId?: string;
+  textItems?: ArtistTextItem[];
 }
 
 export interface ArtistPadCanvasHandle {
@@ -172,6 +198,18 @@ export interface ArtistPadCanvasHandle {
   commitLayerStateSnapshot: (nextLayers: ArtistLayerMeta[], nextActiveId: string) => void;
   /** Permanently applies Hue/Saturation/Brightness to a layer and records 1 Undo step */
   applyColorAdjustment: (layerId: string, adjustment: ArtistColorAdjustment) => void;
+  /** Returns trimmed transparent PNG of the active layer (for "Turn Current Layer into Stamp") */
+  getActiveLayerStampDataUrl: () => string | null;
+  /** Exports full multi-layer project snapshot (compressed layer PNGs + metadata) for Saved Drafts */
+  exportMultiLayerDraftPayload: () => Promise<{
+    previewDataUrl: string;
+    layers: SavedDraftLayerRecord[];
+    activeLayerId: string;
+    canvasBg: ArtistCanvasBg;
+    textItems: ArtistTextItem[];
+  }>;
+  /** Restores a v2 multi-layer draft OR legacy single-layer draft cleanly */
+  restoreMultiLayerDraft: (draft: SavedArtistDraft) => Promise<void>;
   /** Returns ONLY the composited freehand drawing layers PNG (excluding text & watermark) for AI Enhance */
   getDrawingLayerDataUrl: () => string;
   /** Paints an image/dataURL onto the active drawing layer (or targetLayerId) and records an undo snapshot */
@@ -217,4 +255,14 @@ export const DEFAULT_ARTIST_PAD_STATE: ArtistPadState = {
   showGrid: false,
   gridSize: 'medium',
   showSafeMargin: false,
+  stampConfig: {
+    activeStampId: 'leaf',
+    size: 56,
+    spacing: 85,
+    randomRotation: true,
+    sizeJitter: false,
+    tintWithColor: true,
+    customImageUrl: null,
+    customLabel: null,
+  },
 };

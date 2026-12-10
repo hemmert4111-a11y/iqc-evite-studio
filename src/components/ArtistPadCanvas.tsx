@@ -20,11 +20,14 @@ import {
 import type { AspectRatioMode } from '../types/evite';
 import type {
   ArtistBlendMode,
+  ArtistCanvasBg,
   ArtistColorAdjustment,
   ArtistLayerMeta,
   ArtistPadCanvasHandle,
   ArtistPadState,
   ArtistTextItem,
+  SavedArtistDraft,
+  SavedDraftLayerRecord,
 } from '../types/artistPad';
 import {
   drawStyledArtistTextOnCanvas,
@@ -51,6 +54,8 @@ import {
   type Point2D,
 } from '../utils/artistSymmetry';
 import { applyColorAdjustmentInPlace } from '../utils/artistEffects';
+import { compressCanvasForDraft } from '../utils/artistDraftStorage';
+import { getOrLoadStampImage, renderStampAtPoint } from '../utils/artistStamps';
 import {
   drawActiveSelectionOnContext,
   drawSelectionOverlay,
@@ -69,7 +74,11 @@ interface ArtistPadCanvasProps {
   onSelectText: (id: string | null) => void;
   onMoveText: (id: string, x: number, y: number) => void;
   onHistoryChange: (canUndo: boolean, canRedo: boolean) => void;
-  onRestoreLayerState: (layers: ArtistLayerMeta[], activeLayerId: string) => void;
+  onRestoreLayerState: (
+    layers: ArtistLayerMeta[],
+    activeLayerId: string,
+    extra?: { canvasBg?: ArtistCanvasBg; textItems?: ArtistTextItem[] }
+  ) => void;
   onLayerThumbnailsChange: (thumbs: Record<string, string>) => void;
 }
 
@@ -128,6 +137,7 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
 
     const isDrawingRef = useRef(false);
     const lastPtRef = useRef<Point2D | null>(null);
+    const lastStampPtRef = useRef<Point2D | null>(null);
     const midPtRef = useRef<Point2D | null>(null);
     const lastTimeRef = useRef<number>(0);
     const shapeStartRef = useRef<Point2D | null>(null);
@@ -549,6 +559,157 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
           recompositeDisplay();
           pushSnapshot();
         },
+        getActiveLayerStampDataUrl: () => {
+          commitActiveSelection(false);
+          const activeId = padStateRef.current.activeLayerId;
+          const lc = ensureLayerCanvas(activeId);
+          const ctx = lc.getContext('2d', { willReadFrequently: true });
+          if (!ctx) return null;
+          const { width, height } = lc;
+          const data = ctx.getImageData(0, 0, width, height).data;
+          let minX = width;
+          let minY = height;
+          let maxX = -1;
+          let maxY = -1;
+          for (let y = 0; y < height; y += 1) {
+            for (let x = 0; x < width; x += 1) {
+              if (data[(y * width + x) * 4 + 3] > 0) {
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+              }
+            }
+          }
+          if (maxX < minX || maxY < minY) return null;
+          const tw = maxX - minX + 1;
+          const th = maxY - minY + 1;
+          const trimmed = document.createElement('canvas');
+          trimmed.width = tw;
+          trimmed.height = th;
+          trimmed.getContext('2d')?.drawImage(lc, minX, minY, tw, th, 0, 0, tw, th);
+          return compressCanvasForDraft(trimmed, 320);
+        },
+        exportMultiLayerDraftPayload: async () => {
+          commitActiveSelection(false);
+          const layers = padStateRef.current.layers;
+          const savedLayers: SavedDraftLayerRecord[] = layers.map((l) => {
+            const lc = ensureLayerCanvas(l.id);
+            return {
+              ...l,
+              fx: l.fx
+                ? {
+                    stickerOutline: { ...l.fx.stickerOutline },
+                    dropShadow: { ...l.fx.dropShadow },
+                    outerGlow: { ...l.fx.outerGlow },
+                  }
+                : undefined,
+              pixelDataUrl: compressCanvasForDraft(lc, 540),
+            };
+          });
+
+          // Small flattened preview thumbnail for the drafts list
+          const thumbCanvas = document.createElement('canvas');
+          thumbCanvas.width = 240;
+          thumbCanvas.height = Math.round(240 * (canvasH / canvasW));
+          const tCtx = thumbCanvas.getContext('2d');
+          if (tCtx) {
+            compositeLayersToContext(
+              tCtx,
+              thumbCanvas.width,
+              thumbCanvas.height,
+              layers,
+              layerCanvasesRef.current,
+              {
+                clearFirst: true,
+                backgroundFill:
+                  padStateRef.current.canvasBg !== 'transparent'
+                    ? padStateRef.current.canvasBg
+                    : null,
+              }
+            );
+          }
+
+          return {
+            previewDataUrl: thumbCanvas.toDataURL('image/png'),
+            layers: savedLayers,
+            activeLayerId: padStateRef.current.activeLayerId,
+            canvasBg: padStateRef.current.canvasBg,
+            textItems: padStateRef.current.textItems.map((t) => ({ ...t })),
+          };
+        },
+        restoreMultiLayerDraft: async (draft: SavedArtistDraft) => {
+          commitActiveSelection(false);
+          const loadImg = (src: string) =>
+            new Promise<HTMLImageElement>((resolve, reject) => {
+              const el = new Image();
+              el.crossOrigin = 'anonymous';
+              el.onload = () => resolve(el);
+              el.onerror = () => reject(new Error('Failed to load draft layer'));
+              el.src = src;
+            });
+
+          // v2 Multi-Layer Draft
+          if (draft.version === 2 && Array.isArray(draft.layers) && draft.layers.length > 0) {
+            const nextMap = new Map<string, HTMLCanvasElement>();
+            const nextLayers: ArtistLayerMeta[] = [];
+
+            for (const rec of draft.layers) {
+              const lc = createOffscreenLayerCanvas(canvasW, canvasH);
+              const lctx = lc.getContext('2d', { willReadFrequently: true });
+              if (lctx && rec.pixelDataUrl) {
+                try {
+                  const img = await loadImg(rec.pixelDataUrl);
+                  lctx.drawImage(img, 0, 0, canvasW, canvasH);
+                } catch {
+                  // Keep blank if individual layer fails
+                }
+              }
+              nextMap.set(rec.id, lc);
+              const { pixelDataUrl: _ignored, ...meta } = rec;
+              void _ignored;
+              nextLayers.push(meta);
+            }
+
+            layerCanvasesRef.current = nextMap;
+            const nextActive =
+              draft.activeLayerId && nextLayers.some((l) => l.id === draft.activeLayerId)
+                ? draft.activeLayerId
+                : nextLayers[0].id;
+
+            onRestoreLayerStateRef.current(nextLayers, nextActive, {
+              ...(draft.canvasBg ? { canvasBg: draft.canvasBg } : {}),
+              ...(Array.isArray(draft.textItems) ? { textItems: draft.textItems } : {}),
+            });
+            recompositeDisplay(nextLayers);
+            pushSnapshot(nextLayers, nextActive);
+            return;
+          }
+
+          // Legacy single-layer draft fallback: gracefully load onto Layer 1
+          const baseLayer = padStateRef.current.layers[0];
+          if (!baseLayer) return;
+          const lc = ensureLayerCanvas(baseLayer.id);
+          const lctx = lc.getContext('2d', { willReadFrequently: true });
+          if (lctx) {
+            lctx.clearRect(0, 0, canvasW, canvasH);
+            try {
+              const img = await loadImg(draft.dataUrl);
+              const scale = Math.min(
+                canvasW / Math.max(1, img.naturalWidth),
+                canvasH / Math.max(1, img.naturalHeight)
+              );
+              const dw = img.naturalWidth * scale;
+              const dh = img.naturalHeight * scale;
+              lctx.drawImage(img, (canvasW - dw) / 2, (canvasH - dh) / 2, dw, dh);
+            } catch {
+              // Ignore
+            }
+          }
+          onRestoreLayerStateRef.current(padStateRef.current.layers, baseLayer.id);
+          recompositeDisplay(padStateRef.current.layers);
+          pushSnapshot(padStateRef.current.layers, baseLayer.id);
+        },
         getDrawingLayerDataUrl: () => {
           // Composite visible drawing layers (including FX, excluding guides/selection/text/watermark/zoom)
           const temp = document.createElement('canvas');
@@ -747,6 +908,46 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
           p0: seg.p0,
           p1: seg.p1,
           mid: seg.mid,
+        });
+      }
+    };
+
+    const paintMirroredStamp = (
+      ctx: CanvasRenderingContext2D,
+      pt: Point2D,
+      alphaLock: boolean
+    ) => {
+      const { color, opacity, symmetryMode, radialSpokes, stampConfig } =
+        padStateRef.current;
+
+      if (stampConfig.activeStampId === 'custom' && stampConfig.customImageUrl) {
+        getOrLoadStampImage(stampConfig.customImageUrl);
+      }
+
+      const baseRot = stampConfig.randomRotation
+        ? (Math.random() - 0.5) * Math.PI * 2
+        : 0;
+      const sizeMul = stampConfig.sizeJitter
+        ? 0.65 + Math.random() * 0.7
+        : 1;
+
+      const pts = getSymmetryPoints(pt, symmetryMode, canvasW, canvasH, radialSpokes);
+      for (let i = 0; i < pts.length; i += 1) {
+        const p = pts[i];
+        const radialRot =
+          symmetryMode === 'radial'
+            ? baseRot + (i * Math.PI * 2) / radialSpokes
+            : baseRot;
+        renderStampAtPoint(ctx, {
+          x: p.x,
+          y: p.y,
+          config: stampConfig,
+          color,
+          opacity,
+          canvasW,
+          alphaLock,
+          rotationRad: radialRot,
+          sizeMultiplier: sizeMul,
         });
       }
     };
@@ -976,6 +1177,13 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
         return;
       }
 
+      if (padState.tool === 'stamp') {
+        lastStampPtRef.current = pt;
+        paintMirroredStamp(layerCtx, pt, activeLayer.alphaLock);
+        recompositeDisplay();
+        return;
+      }
+
       lastPtRef.current = pt;
       midPtRef.current = pt;
       lastTimeRef.current = performance.now();
@@ -1089,10 +1297,28 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
       }
 
       const activeLayer = getActiveLayerMeta();
-      if (!activeLayer || !lastPtRef.current || !midPtRef.current) return;
+      if (!activeLayer) return;
       const layerCanvas = ensureLayerCanvas(activeLayer.id);
       const layerCtx = layerCanvas.getContext('2d', { willReadFrequently: true });
       if (!layerCtx) return;
+
+      // Custom Stamp Brush scattering along drag path according to Spacing
+      if (padState.tool === 'stamp') {
+        const lastStamp = lastStampPtRef.current;
+        const { stampConfig } = padStateRef.current;
+        const stepPx = Math.max(
+          10,
+          stampConfig.size * (canvasW / 376) * (stampConfig.spacing / 100)
+        );
+        if (!lastStamp || Math.hypot(rawPt.x - lastStamp.x, rawPt.y - lastStamp.y) >= stepPx) {
+          paintMirroredStamp(layerCtx, rawPt, activeLayer.alphaLock);
+          lastStampPtRef.current = rawPt;
+          recompositeDisplay();
+        }
+        return;
+      }
+
+      if (!lastPtRef.current || !midPtRef.current) return;
 
       // Apply real-time StreamLine Stroke Stabilizer
       const pt = applyStrokeStabilizer(
@@ -1229,6 +1455,7 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
       }
 
       lastPtRef.current = null;
+      lastStampPtRef.current = null;
       midPtRef.current = null;
       recompositeDisplay();
       pushSnapshot();
