@@ -73,6 +73,7 @@ import {
   guardedDownloadUrl,
   type DownloadAccessState,
 } from './utils/downloadGate';
+import { getFallbackSolidColor } from './utils/colorGradients';
 import { supabase } from './lib/supabase';
 import { ArtistPadCanvas } from './components/ArtistPadCanvas';
 import { ArtistPadPanel } from './components/ArtistPadPanel';
@@ -533,7 +534,7 @@ export default function App() {
   );
 
   const handleRecordRecentColor = useCallback((hex: string) => {
-    const normalized = hex.trim().toLowerCase();
+    const normalized = getFallbackSolidColor(hex, '').trim().toLowerCase();
     if (!/^#[0-9a-f]{6}$/.test(normalized)) return;
     setRecentColors((prev) => {
       const deduped = prev.filter((c) => c.toLowerCase() !== normalized);

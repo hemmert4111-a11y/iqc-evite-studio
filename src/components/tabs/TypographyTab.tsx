@@ -9,6 +9,7 @@ import type {
   TextEffectMode,
 } from '../../types/evite';
 import { MOTION_EFFECT_OPTIONS } from '../../utils/motionEngine';
+import { getSwatchBackgroundStyle } from '../../utils/colorGradients';
 import { FontStyleDropdown } from '../FontStyleDropdown';
 import { SpectrumColorPicker } from '../SpectrumColorPicker';
 import { TouchSlider } from '../TouchSlider';
@@ -148,7 +149,7 @@ export function TypographyTab({
               >
                 <span
                   className="h-3.5 w-3.5 shrink-0 rounded-full border border-black/25"
-                  style={{ backgroundColor: styleConfig[target.id] }}
+                  style={getSwatchBackgroundStyle(styleConfig[target.id])}
                 />
                 <span className="truncate">{target.label}</span>
               </button>
@@ -158,6 +159,7 @@ export function TypographyTab({
 
         <SpectrumColorPicker
           compact
+          allowGradient
           value={styleConfig[colorTarget]}
           onChange={(hex, opts) => onUpdateStyle(colorTarget, hex, opts)}
           recentColors={recentColors}
@@ -384,6 +386,7 @@ export function TypographyTab({
           <div className="space-y-3 pt-1">
             <SpectrumColorPicker
               compact
+              allowGradient
               value={styleConfig.backdropColor}
               onChange={(hex, opts) => onUpdateStyle('backdropColor', hex, opts)}
               recentColors={recentColors}

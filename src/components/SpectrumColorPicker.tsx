@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Minus, Pencil, Pipette, Plus, RotateCcw, X } from 'lucide-react';
+import { ArrowLeftRight, Check, Minus, Pencil, Pipette, Plus, RotateCcw, X } from 'lucide-react';
+import {
+  getFallbackSolidColor,
+  isGradientValue,
+  parseColorGradient,
+  PRESET_GRADIENT_SWATCHES,
+  toCssLinearGradient,
+} from '../utils/colorGradients';
+import { TouchSlider } from './TouchSlider';
 
 export interface QuickSwatch {
   label: string;
@@ -99,6 +107,8 @@ interface SpectrumColorPickerProps {
   onClearRecent?: () => void;
   label?: string;
   compact?: boolean;
+  /** Enable Solid | Gradient mode with 2-3 stops, angle slider & preset gradients */
+  allowGradient?: boolean;
 }
 
 interface HsvColor {
@@ -116,8 +126,16 @@ export function SpectrumColorPicker({
   onClearRecent,
   label,
   compact = false,
+  allowGradient = false,
 }: SpectrumColorPickerProps) {
-  const normalizedValue = normalizeHex(value) ?? '#d4af37';
+  const parsedGrad = parseColorGradient(value);
+  const isGradientMode = allowGradient && isGradientValue(value);
+  const [activeStopIndex, setActiveStopIndex] = useState(0);
+  const safeStopIndex = Math.min(activeStopIndex, Math.max(0, parsedGrad.colors.length - 1));
+  const activeStopHex = isGradientMode
+    ? parsedGrad.colors[safeStopIndex] ?? '#D4AF37'
+    : getFallbackSolidColor(value, '#D4AF37');
+  const normalizedValue = normalizeHex(activeStopHex) ?? '#d4af37';
   const [hsv, setHsv] = useState<HsvColor>(() => hexToHsv(normalizedValue));
   const [hexDraft, setHexDraft] = useState<string>(normalizedValue.toUpperCase());
 
@@ -144,16 +162,16 @@ export function SpectrumColorPicker({
   const activePointerDragRef = useRef<ActivePointerDrag | null>(null);
   const dragOverIndexRef = useRef<number | null>(null);
 
-  // Sync external color changes (e.g. switching targets, presets, or Undo/Redo)
+  // Sync external color changes or active gradient stop changes
   useEffect(() => {
-    const ext = normalizeHex(value);
+    const ext = normalizeHex(activeStopHex);
     if (!ext) return;
     if (ext.toLowerCase() !== latestHexRef.current.toLowerCase()) {
       latestHexRef.current = ext;
       setHsv(hexToHsv(ext));
       setHexDraft(ext.toUpperCase());
     }
-  }, [value]);
+  }, [activeStopHex]);
 
   // Keep multiple mounted SpectrumColorPicker instances in sync when swatches change
   useEffect(() => {
@@ -387,12 +405,25 @@ export function SpectrumColorPicker({
     }
   };
 
+  const emitOut = (nextHex: string, coalesce: boolean) => {
+    if (isGradientMode) {
+      const nextColors = [...parsedGrad.colors];
+      nextColors[safeStopIndex] = nextHex.toUpperCase();
+      onChange(
+        toCssLinearGradient({ colors: nextColors, angle: parsedGrad.angle }),
+        { coalesce }
+      );
+    } else {
+      onChange(nextHex, { coalesce });
+    }
+  };
+
   const emitColor = (nextHsv: HsvColor, coalesce: boolean, recordRecent = false) => {
     const nextHex = hsvToHex(nextHsv.h, nextHsv.s, nextHsv.v);
     latestHexRef.current = nextHex;
     setHsv(nextHsv);
     setHexDraft(nextHex.toUpperCase());
-    onChange(nextHex, { coalesce });
+    emitOut(nextHex, coalesce);
     if (recordRecent) {
       onRecordRecent(nextHex);
     }
@@ -438,7 +469,7 @@ export function SpectrumColorPicker({
     if (valid) {
       latestHexRef.current = valid;
       setHsv(hexToHsv(valid));
-      onChange(valid, { coalesce: false });
+      emitOut(valid, false);
       onRecordRecent(valid);
     }
   };
@@ -453,10 +484,62 @@ export function SpectrumColorPicker({
     latestHexRef.current = valid;
     setHsv(hexToHsv(valid));
     setHexDraft(valid.toUpperCase());
-    onChange(valid, { coalesce });
+    emitOut(valid, coalesce);
     if (!coalesce) {
       onRecordRecent(valid);
     }
+  };
+
+  const handleSwitchMode = (nextMode: 'solid' | 'gradient') => {
+    if (nextMode === 'solid') {
+      if (!isGradientMode) return;
+      const fallback = getFallbackSolidColor(value, '#D4AF37');
+      setActiveStopIndex(0);
+      onChange(fallback, { coalesce: false });
+    } else {
+      if (isGradientMode) return;
+      const base = getFallbackSolidColor(value, '#D4AF37');
+      const second = base === '#F3D89B' || base === '#FFFFFF' ? '#C8A23A' : '#F3D89B';
+      setActiveStopIndex(0);
+      onChange(toCssLinearGradient({ colors: [base, second], angle: 135 }), {
+        coalesce: false,
+      });
+    }
+  };
+
+  const handleGradientAngleChange = (angle: number, opts?: { coalesce?: boolean }) => {
+    onChange(
+      toCssLinearGradient({ colors: parsedGrad.colors, angle }),
+      opts
+    );
+  };
+
+  const handleSwapGradientStops = () => {
+    const reversed = [...parsedGrad.colors].reverse();
+    onChange(
+      toCssLinearGradient({ colors: reversed, angle: parsedGrad.angle }),
+      { coalesce: false }
+    );
+  };
+
+  const handleAddThirdStop = () => {
+    if (parsedGrad.colors.length >= 3) return;
+    const nextColors = [parsedGrad.colors[0], '#F3D89B', parsedGrad.colors[1]];
+    setActiveStopIndex(1);
+    onChange(
+      toCssLinearGradient({ colors: nextColors, angle: parsedGrad.angle }),
+      { coalesce: false }
+    );
+  };
+
+  const handleRemoveThirdStop = () => {
+    if (parsedGrad.colors.length <= 2) return;
+    const nextColors = [parsedGrad.colors[0], parsedGrad.colors[parsedGrad.colors.length - 1]];
+    setActiveStopIndex(0);
+    onChange(
+      toCssLinearGradient({ colors: nextColors, angle: parsedGrad.angle }),
+      { coalesce: false }
+    );
   };
 
   const pureHueHex = hsvToHex(hsv.h, 100, 100);
@@ -468,13 +551,181 @@ export function SpectrumColorPicker({
   return (
     <div className="space-y-3 rounded-[14px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)]/70 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
       {label && (
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <span className="text-[13px] font-semibold text-[var(--iqc-text)]">
             {label}
           </span>
-          <span className="font-mono text-[12px] text-[var(--iqc-accent-text)]">
-            {normalizedValue.toUpperCase()}
+          <span className="font-mono text-[11.5px] text-[var(--iqc-accent-text)]">
+            {isGradientMode
+              ? `Gradient ${parsedGrad.angle}° • Stop ${safeStopIndex + 1}`
+              : normalizedValue.toUpperCase()}
           </span>
+        </div>
+      )}
+
+      {/* Optional Solid | Gradient Mode Toggle */}
+      {allowGradient && (
+        <div
+          role="radiogroup"
+          aria-label={label ? `${label} color mode` : 'Color mode'}
+          className="grid grid-cols-2 gap-1 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] p-0.5"
+        >
+          <button
+            type="button"
+            role="radio"
+            aria-checked={!isGradientMode}
+            onClick={() => handleSwitchMode('solid')}
+            className={`min-h-[40px] rounded-[8px] text-[12px] font-semibold transition-colors ${
+              !isGradientMode
+                ? 'bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                : 'text-[var(--iqc-text-muted)] hover:text-[var(--iqc-text)]'
+            }`}
+          >
+            Solid
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={isGradientMode}
+            onClick={() => handleSwitchMode('gradient')}
+            className={`min-h-[40px] rounded-[8px] text-[12px] font-semibold transition-colors ${
+              isGradientMode
+                ? 'bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                : 'text-[var(--iqc-text-muted)] hover:text-[var(--iqc-text)]'
+            }`}
+          >
+            Gradient
+          </button>
+        </div>
+      )}
+
+      {/* Gradient Builder Controls (Stops, Swap, Angle & Preset Gradient Swatches) */}
+      {isGradientMode && (
+        <div className="space-y-2.5 rounded-[12px] border border-[var(--iqc-gold-border)]/65 bg-[var(--iqc-surface)]/75 p-2.5">
+          {/* Live Gradient Preview + Swap Button */}
+          <div className="flex items-center gap-2">
+            <div
+              aria-label="Active gradient preview"
+              className="h-9 flex-1 rounded-[8px] border border-white/25 shadow-inner"
+              style={{ background: toCssLinearGradient(parsedGrad) }}
+            />
+            <button
+              type="button"
+              onClick={handleSwapGradientStops}
+              title="Swap gradient color stops"
+              aria-label="Swap gradient stops"
+              className="inline-flex min-h-[40px] items-center gap-1 rounded-[8px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-2.5 text-[11.5px] font-semibold text-[var(--iqc-text)] hover:border-[var(--iqc-accent)]"
+            >
+              <ArrowLeftRight className="h-3.5 w-3.5 text-[var(--iqc-accent-text)]" />
+              Swap
+            </button>
+          </div>
+
+          {/* Color Stop Selector Row */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {parsedGrad.colors.map((stopHex, idx) => {
+              const isSelectedStop = idx === safeStopIndex;
+              return (
+                <div key={`stop-${idx}`} className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setActiveStopIndex(idx)}
+                    aria-pressed={isSelectedStop}
+                    className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-[8px] border px-2.5 text-[11.5px] font-semibold transition-colors ${
+                      isSelectedStop
+                        ? 'border-[var(--iqc-accent)] bg-[var(--iqc-gold-bg)] text-[var(--iqc-accent-text)]'
+                        : 'border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] text-[var(--iqc-text-muted)] hover:text-[var(--iqc-text)]'
+                    }`}
+                  >
+                    <span
+                      className="h-4 w-4 rounded-full border border-white/40"
+                      style={{ backgroundColor: stopHex }}
+                    />
+                    Stop {idx + 1}
+                  </button>
+                  {parsedGrad.colors.length === 3 && idx === 1 && (
+                    <button
+                      type="button"
+                      onClick={handleRemoveThirdStop}
+                      aria-label="Remove 3rd gradient stop"
+                      title="Remove middle stop"
+                      className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--iqc-oxblood-border)] bg-[var(--iqc-oxblood-bg)] text-[var(--iqc-oxblood-text)]"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+
+            {parsedGrad.colors.length < 3 && (
+              <button
+                type="button"
+                onClick={handleAddThirdStop}
+                className="inline-flex min-h-[40px] items-center gap-1 rounded-[8px] border border-dashed border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)]/40 px-2.5 text-[11px] font-semibold text-[var(--iqc-accent-text)] hover:bg-[var(--iqc-accent)] hover:text-[var(--iqc-on-accent)]"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                3rd Stop
+              </button>
+            )}
+          </div>
+
+          {/* Gradient Angle TouchSlider + Quick Angle Chips */}
+          <div className="space-y-1.5">
+            <TouchSlider
+              id={`grad-angle-${label || 'color'}`}
+              label="Gradient Angle"
+              value={parsedGrad.angle}
+              min={0}
+              max={360}
+              step={5}
+              buttonStep={15}
+              valueLabel={`${parsedGrad.angle}°`}
+              onChange={(v, opts) => handleGradientAngleChange(v, opts)}
+            />
+            <div className="grid grid-cols-4 gap-1">
+              {[0, 45, 90, 135].map((ang) => (
+                <button
+                  key={ang}
+                  type="button"
+                  onClick={() => handleGradientAngleChange(ang, { coalesce: false })}
+                  className={`min-h-[36px] rounded-[8px] border text-[11px] font-semibold transition-colors ${
+                    parsedGrad.angle === ang
+                      ? 'border-[var(--iqc-accent)] bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                      : 'border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] text-[var(--iqc-text-muted)] hover:border-[var(--iqc-accent)]'
+                  }`}
+                >
+                  {ang}°
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Preset Gradient Swatches */}
+          <div className="space-y-1">
+            <span className="block text-[11px] font-medium text-[var(--iqc-text-muted)]">
+              Preset gradients
+            </span>
+            <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-8">
+              {PRESET_GRADIENT_SWATCHES.map((preset) => {
+                const css = toCssLinearGradient(preset);
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    title={preset.label}
+                    aria-label={`Apply ${preset.label} gradient`}
+                    onClick={() => {
+                      setActiveStopIndex(0);
+                      onChange(css, { coalesce: false });
+                    }}
+                    className="h-9 w-full rounded-[8px] border border-white/30 shadow-xs transition-transform hover:scale-105 active:scale-95"
+                    style={{ background: css }}
+                  />
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
 

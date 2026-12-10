@@ -18,7 +18,11 @@ import type {
   SavedCustomFrame,
   StudioStyleConfig,
 } from '../../types/evite';
-import { STUDIO_COLOR_PALETTES } from '../../utils/colorPalettes';
+import {
+  STUDIO_COLOR_PALETTES,
+  STUDIO_GRADIENT_PALETTES,
+} from '../../utils/colorPalettes';
+import { getSwatchBackgroundStyle } from '../../utils/colorGradients';
 import {
   CLASSIC_PICTURE_FRAMES,
   CUSTOM_FRAME_SHAPES,
@@ -100,6 +104,7 @@ export function ColorFrameTab({
   onDeletePhotoFrame,
 }: ColorFrameTabProps) {
   const [activeTarget, setActiveTarget] = useState<ColorTarget>('headlineColor');
+  const [paletteTab, setPaletteTab] = useState<'solid' | 'gradient'>('solid');
   const [customShape, setCustomShape] = useState<CustomFramePhotoShape>('circle');
   const [customMaskScale, setCustomMaskScale] = useState<number>(82);
   const [autoRemoveWhiteBg, setAutoRemoveWhiteBg] = useState<boolean>(true);
@@ -247,7 +252,7 @@ export function ColorFrameTab({
               >
                 <span
                   className="h-3.5 w-3.5 shrink-0 rounded-full border border-black/25"
-                  style={{ backgroundColor: swatchColor }}
+                  style={getSwatchBackgroundStyle(swatchColor)}
                 />
                 <span className="truncate">{target.label}</span>
               </button>
@@ -256,8 +261,9 @@ export function ColorFrameTab({
         </div>
       </div>
 
-      {/* Reusable Full-Spectrum Color Picker */}
+      {/* Reusable Full-Spectrum Color Picker (Solid | Gradient) */}
       <SpectrumColorPicker
+        allowGradient
         value={activeHex}
         onChange={(hex, opts) => onUpdateStyle(activeTarget, hex, opts)}
         recentColors={recentColors}
@@ -267,23 +273,62 @@ export function ColorFrameTab({
         label={`${activeTargetLabel} Color`}
       />
 
-      {/* One-Click 4-Color Complementary Palettes */}
+      {/* One-Click 4-Color Complementary Palettes (Solid & Gradient) */}
       <div className="border-t border-[var(--iqc-divider)] pt-4">
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <span className="text-[14px] font-semibold text-[var(--iqc-text)]">
-            One-click color palettes
-          </span>
-          <span className="text-[11px] text-[var(--iqc-text-muted)]">
-            Headline • Accent • Body • Frame
-          </span>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span className="block text-[14px] font-semibold text-[var(--iqc-text)]">
+              One-click color palettes
+            </span>
+            <span className="text-[11px] text-[var(--iqc-text-muted)]">
+              Headline • Accent • Body • Frame
+            </span>
+          </div>
+
+          <div
+            role="radiogroup"
+            aria-label="Palette style filter"
+            className="inline-flex rounded-[9px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] p-0.5"
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked={paletteTab === 'solid'}
+              onClick={() => setPaletteTab('solid')}
+              className={`min-h-[36px] rounded-[7px] px-2.5 text-[11.5px] font-semibold transition-colors ${
+                paletteTab === 'solid'
+                  ? 'bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                  : 'text-[var(--iqc-text-muted)] hover:text-[var(--iqc-text)]'
+              }`}
+            >
+              Solid ({STUDIO_COLOR_PALETTES.length})
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={paletteTab === 'gradient'}
+              onClick={() => setPaletteTab('gradient')}
+              className={`min-h-[36px] rounded-[7px] px-2.5 text-[11.5px] font-semibold transition-colors ${
+                paletteTab === 'gradient'
+                  ? 'bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                  : 'text-[var(--iqc-text-muted)] hover:text-[var(--iqc-text)]'
+              }`}
+            >
+              Gradient ({STUDIO_GRADIENT_PALETTES.length})
+            </button>
+          </div>
         </div>
+
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {STUDIO_COLOR_PALETTES.map((preset) => (
+          {(paletteTab === 'gradient'
+            ? STUDIO_GRADIENT_PALETTES
+            : STUDIO_COLOR_PALETTES
+          ).map((preset) => (
             <button
               key={preset.id}
               type="button"
               onClick={() => onApplyColorPreset(preset)}
-              title={`${preset.label} — Headline ${preset.headlineColor}, Accent ${preset.accentColor}, Body ${preset.bodyColor}, Frame ${preset.frameColor}`}
+              title={`${preset.label} — Headline, Accent, Body, Frame`}
               className="flex min-h-[54px] flex-col justify-center gap-1.5 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-2.5 py-2 text-left transition-[border-color,background-color] duration-150 hover:border-[var(--iqc-accent)] hover:bg-[var(--iqc-surface-elevated)]"
             >
               <span className="flex items-center gap-1">
@@ -291,25 +336,25 @@ export function ColorFrameTab({
                   title={`Headline: ${preset.headlineColor}`}
                   aria-label={`Headline ${preset.headlineColor}`}
                   className="h-4 w-4 rounded-full border border-black/25 shadow-2xs"
-                  style={{ backgroundColor: preset.headlineColor }}
+                  style={getSwatchBackgroundStyle(preset.headlineColor)}
                 />
                 <span
                   title={`Accent: ${preset.accentColor}`}
                   aria-label={`Accent ${preset.accentColor}`}
                   className="h-4 w-4 rounded-full border border-black/25 shadow-2xs"
-                  style={{ backgroundColor: preset.accentColor }}
+                  style={getSwatchBackgroundStyle(preset.accentColor)}
                 />
                 <span
                   title={`Body: ${preset.bodyColor}`}
                   aria-label={`Body ${preset.bodyColor}`}
                   className="h-4 w-4 rounded-full border border-black/25 shadow-2xs"
-                  style={{ backgroundColor: preset.bodyColor }}
+                  style={getSwatchBackgroundStyle(preset.bodyColor)}
                 />
                 <span
                   title={`Frame: ${preset.frameColor}`}
                   aria-label={`Frame ${preset.frameColor}`}
                   className="h-4 w-4 rounded-full border border-black/25 shadow-2xs"
-                  style={{ backgroundColor: preset.frameColor }}
+                  style={getSwatchBackgroundStyle(preset.frameColor)}
                 />
               </span>
               <span className="w-full truncate text-[12px] font-medium text-[var(--iqc-text)]">

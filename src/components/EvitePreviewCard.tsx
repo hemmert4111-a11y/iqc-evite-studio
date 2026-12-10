@@ -34,6 +34,13 @@ import {
 } from '../data/pictureFrames';
 import { detectMediaTypeFromUrl } from '../utils/mediaUtils';
 import { computeSilhouetteMaskFromUrl } from '../utils/frameTransparency';
+import {
+  getBodyTextColorStyle,
+  getFallbackSolidColor,
+  getGradientTextCss,
+  isGradientValue,
+  parseColorGradient,
+} from '../utils/colorGradients';
 import { MotionOverlayCanvas } from './MotionOverlayCanvas';
 
 interface EvitePreviewCardProps {
@@ -351,12 +358,17 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
         styleConfig.textEffect === 'rose-gold' ||
         styleConfig.textEffect === 'silver'
         ? getFoilStrokeFallback(styleConfig.textEffect)
-        : styleConfig.headlineColor,
+        : getFallbackSolidColor(styleConfig.headlineColor),
       2,
-      styleConfig.textEffect === 'outline'
+      styleConfig.textEffect === 'outline' || isGradientValue(styleConfig.headlineColor)
     );
 
-    const bodyBoldStyle = getBoldnessStyle(bodyWeight, styleConfig.bodyColor, 1.5, false);
+    const bodyBoldStyle = getBoldnessStyle(
+      bodyWeight,
+      getFallbackSolidColor(styleConfig.bodyColor),
+      1.5,
+      isGradientValue(styleConfig.bodyColor)
+    );
 
     const handleFramePointerDown = (
       e: React.PointerEvent<HTMLDivElement>,
@@ -635,6 +647,28 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
         };
       }
 
+      if (effect === 'outline') {
+        const solidHeadline = getFallbackSolidColor(styleConfig.headlineColor);
+        const strokePx = (0.8 + intensity * 1.1).toFixed(2);
+        return {
+          color: solidHeadline,
+          WebkitTextStroke: `${strokePx}px ${solidHeadline}`,
+          WebkitTextFillColor: hexToRgba(solidHeadline, 0.14),
+        };
+      }
+
+      if (isGradientValue(styleConfig.headlineColor)) {
+        const dropShadow =
+          effect === 'shadow'
+            ? `drop-shadow(0 ${Math.round(1 + intensity * 5)}px ${Math.round(4 + intensity * 14)}px rgba(0,0,0,${(0.25 + intensity * 0.45).toFixed(2)}))`
+            : effect === 'glow'
+              ? `drop-shadow(0 0 ${Math.round(6 + intensity * 16)}px ${hexToRgba(styleConfig.headlineColor, 0.55)})`
+              : hasBackdrop
+                ? undefined
+                : 'drop-shadow(0 2px 8px rgba(0,0,0,0.28))';
+        return getGradientTextCss(styleConfig.headlineColor, dropShadow);
+      }
+
       if (effect === 'shadow') {
         const blur = Math.round(4 + intensity * 16);
         const yOff = Math.round(1 + intensity * 5);
@@ -675,15 +709,6 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
         };
       }
 
-      if (effect === 'outline') {
-        const strokePx = (0.8 + intensity * 1.1).toFixed(2);
-        return {
-          color: styleConfig.headlineColor,
-          WebkitTextStroke: `${strokePx}px ${styleConfig.headlineColor}`,
-          WebkitTextFillColor: hexToRgba(styleConfig.headlineColor, 0.14),
-        };
-      }
-
       return {
         color: styleConfig.headlineColor,
         WebkitTextFillColor: styleConfig.headlineColor,
@@ -706,6 +731,9 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
           color: 'transparent',
         };
       }
+      if (isGradientValue(styleConfig.accentColor)) {
+        return getGradientTextCss(styleConfig.accentColor);
+      }
       return {
         color: styleConfig.accentColor,
         WebkitTextFillColor: styleConfig.accentColor,
@@ -717,11 +745,15 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
       if (effect === 'gold' || effect === 'rose-gold' || effect === 'silver') {
         return { backgroundImage: FOIL_GRADIENTS[effect] };
       }
+      if (isGradientValue(styleConfig.accentColor)) {
+        return { backgroundImage: styleConfig.accentColor };
+      }
       return { backgroundColor: styleConfig.accentColor };
     };
 
-    const bodyEffectShadow =
-      styleConfig.textEffect === 'shadow'
+    const bodyEffectShadow = isGradientValue(styleConfig.bodyColor)
+      ? 'none'
+      : styleConfig.textEffect === 'shadow'
         ? `0 2px ${Math.round(4 + intensity * 8)}px rgba(0,0,0,${(0.18 + intensity * 0.4).toFixed(2)})`
         : hasBackdrop
           ? 'none'
@@ -745,10 +777,14 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
         return {
           padding: pad,
           borderRadius: borderRadiusValue,
-          backgroundColor: hexToRgba(baseColor, Math.max(0.12, backdropAlpha * 0.78)),
-          backgroundImage: isLightBg
-            ? 'linear-gradient(145deg, rgba(255,255,255,0.32), rgba(255,255,255,0.06))'
-            : 'linear-gradient(145deg, rgba(255,255,255,0.12), rgba(0,0,0,0.08))',
+          ...(isGradientValue(baseColor)
+            ? { backgroundImage: baseColor, opacity: Math.max(0.25, backdropAlpha) }
+            : {
+                backgroundColor: hexToRgba(baseColor, Math.max(0.12, backdropAlpha * 0.78)),
+                backgroundImage: isLightBg
+                  ? 'linear-gradient(145deg, rgba(255,255,255,0.32), rgba(255,255,255,0.06))'
+                  : 'linear-gradient(145deg, rgba(255,255,255,0.12), rgba(0,0,0,0.08))',
+              }),
           backdropFilter: 'blur(10px)',
           WebkitBackdropFilter: 'blur(10px)',
           border: `1px solid ${
@@ -771,7 +807,9 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
         return {
           padding: pad,
           borderRadius: borderRadiusValue,
-          backgroundColor: hexToRgba(baseColor, backdropAlpha),
+          ...(isGradientValue(baseColor)
+            ? { backgroundImage: baseColor }
+            : { backgroundColor: hexToRgba(baseColor, backdropAlpha) }),
           border: `1px solid ${hexToRgba(styleConfig.accentColor, 0.28)}`,
           boxShadow: '0 16px 34px -14px rgba(0,0,0,0.32)',
         };
@@ -781,7 +819,9 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
       return {
         padding: pad,
         borderRadius: borderRadiusValue,
-        backgroundColor: hexToRgba(baseColor, backdropAlpha),
+        ...(isGradientValue(baseColor)
+          ? { backgroundImage: baseColor }
+          : { backgroundColor: hexToRgba(baseColor, backdropAlpha) }),
         border: `1.5px solid ${hexToRgba(styleConfig.accentColor, 0.85)}`,
         boxShadow: '0 14px 32px -14px rgba(0,0,0,0.28)',
       };
@@ -836,6 +876,9 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
       if (styleConfig.textEffect === 'silver') return 'url(#evite-foil-silver)';
       if (styleConfig.textEffect === 'outline') {
         return hexToRgba(styleConfig.headlineColor, 0.14);
+      }
+      if (isGradientValue(styleConfig.headlineColor)) {
+        return 'url(#evite-custom-headline-grad)';
       }
       return styleConfig.headlineColor;
     };
@@ -1184,8 +1227,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       fontFamily: bodyFont.bodyFontFamily,
                       fontSize: `${computedBodyPx}px`,
                       lineHeight: styleConfig.lineHeight,
-                      color: styleConfig.bodyColor,
-                      textShadow: bodyEffectShadow,
+                      ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                       ...bodyBoldStyle,
                     }}
                   >
@@ -1200,8 +1242,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       fontFamily: bodyFont.bodyFontFamily,
                       fontSize: `${computedSubPx}px`,
                       lineHeight: styleConfig.lineHeight,
-                      color: styleConfig.bodyColor,
-                      textShadow: bodyEffectShadow,
+                      ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                       ...bodyBoldStyle,
                     }}
                   >
@@ -1216,8 +1257,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       fontFamily: bodyFont.bodyFontFamily,
                       fontSize: `${Math.max(11, computedSubPx - 1)}px`,
                       lineHeight: styleConfig.lineHeight,
-                      color: styleConfig.bodyColor,
-                      textShadow: bodyEffectShadow,
+                      ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                       ...bodyBoldStyle,
                     }}
                   >
@@ -1263,7 +1303,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                         fontFamily: bodyFont.bodyFontFamily,
                         fontSize: `${computedSubPx}px`,
                         lineHeight: styleConfig.lineHeight,
-                        color: styleConfig.bodyColor,
+                        ...getBodyTextColorStyle(styleConfig.bodyColor),
                         textShadow: bodyEffectShadow,
                         ...bodyBoldStyle,
                       }}
@@ -1287,7 +1327,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                         fontFamily: bodyFont.bodyFontFamily,
                         fontSize: `${computedSubPx}px`,
                         lineHeight: styleConfig.lineHeight,
-                        color: styleConfig.bodyColor,
+                        ...getBodyTextColorStyle(styleConfig.bodyColor),
                         textShadow: bodyEffectShadow,
                         ...bodyBoldStyle,
                       }}
@@ -1301,12 +1341,11 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                   <p
                     className="mt-4 w-full border-t pt-3 text-center opacity-88"
                     style={{
-                      borderColor: `${styleConfig.accentColor}55`,
+                      borderColor: hexToRgba(styleConfig.accentColor, 0.35),
                       fontFamily: bodyFont.bodyFontFamily,
                       fontSize: `${Math.max(11, computedSubPx - 1)}px`,
                       lineHeight: styleConfig.lineHeight,
-                      color: styleConfig.bodyColor,
-                      textShadow: bodyEffectShadow,
+                      ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                       ...bodyBoldStyle,
                     }}
                   >
@@ -1320,7 +1359,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
             {styleConfig.layoutPreset === 'modern-left' && (
               <div
                 className="relative z-[1] flex flex-col items-start border-l-2 pl-4 text-left"
-                style={{ borderColor: styleConfig.accentColor }}
+                style={{ borderColor: getFallbackSolidColor(styleConfig.accentColor) }}
               >
                 <h1
                   className={`max-w-full break-words ${headlineFont.titleTrackingClass ?? ''}`}
@@ -1343,8 +1382,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       fontFamily: bodyFont.bodyFontFamily,
                       fontSize: `${computedBodyPx}px`,
                       lineHeight: styleConfig.lineHeight,
-                      color: styleConfig.bodyColor,
-                      textShadow: bodyEffectShadow,
+                      ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                       ...bodyBoldStyle,
                     }}
                   >
@@ -1359,8 +1397,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       fontFamily: bodyFont.bodyFontFamily,
                       fontSize: `${computedSubPx}px`,
                       lineHeight: styleConfig.lineHeight,
-                      color: styleConfig.bodyColor,
-                      textShadow: bodyEffectShadow,
+                      ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                       ...bodyBoldStyle,
                     }}
                   >
@@ -1375,8 +1412,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       fontFamily: bodyFont.bodyFontFamily,
                       fontSize: `${Math.max(11, computedSubPx - 1)}px`,
                       lineHeight: styleConfig.lineHeight,
-                      color: styleConfig.bodyColor,
-                      textShadow: bodyEffectShadow,
+                      ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                       ...bodyBoldStyle,
                     }}
                   >
@@ -1418,12 +1454,29 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       <stop offset="60%" stopColor="#7C8897" />
                       <stop offset="100%" stopColor="#F1F5F9" />
                     </linearGradient>
+                    {isGradientValue(styleConfig.headlineColor) && (() => {
+                      const g = parseColorGradient(styleConfig.headlineColor);
+                      return (
+                        <linearGradient
+                          id="evite-custom-headline-grad"
+                          gradientTransform={`rotate(${g.angle - 90} 0.5 0.5)`}
+                        >
+                          {g.colors.map((c, idx) => (
+                            <stop
+                              key={`arch-stop-${idx}`}
+                              offset={`${g.colors.length === 1 ? 0 : Math.round((idx / (g.colors.length - 1)) * 100)}%`}
+                              stopColor={c}
+                            />
+                          ))}
+                        </linearGradient>
+                      );
+                    })()}
                   </defs>
                   <text
                     fill={getArchFill()}
                     stroke={
                       styleConfig.textEffect === 'outline'
-                        ? styleConfig.headlineColor
+                        ? getFallbackSolidColor(styleConfig.headlineColor)
                         : headlineWeight > 500
                           ? getArchFill()
                           : undefined
@@ -1466,8 +1519,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       fontFamily: bodyFont.bodyFontFamily,
                       fontSize: `${computedBodyPx}px`,
                       lineHeight: styleConfig.lineHeight,
-                      color: styleConfig.bodyColor,
-                      textShadow: bodyEffectShadow,
+                      ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                       ...bodyBoldStyle,
                     }}
                   >
@@ -1482,8 +1534,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       fontFamily: bodyFont.bodyFontFamily,
                       fontSize: `${computedSubPx}px`,
                       lineHeight: styleConfig.lineHeight,
-                      color: styleConfig.bodyColor,
-                      textShadow: bodyEffectShadow,
+                      ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                       ...bodyBoldStyle,
                     }}
                   >
@@ -1498,8 +1549,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       fontFamily: bodyFont.bodyFontFamily,
                       fontSize: `${Math.max(11, computedSubPx - 1)}px`,
                       lineHeight: styleConfig.lineHeight,
-                      color: styleConfig.bodyColor,
-                      textShadow: bodyEffectShadow,
+                      ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                       ...bodyBoldStyle,
                     }}
                   >
@@ -1514,7 +1564,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
               <div
                 className="relative z-[1] w-full rounded-xl border px-4 py-5 text-center"
                 style={{
-                  borderColor: styleConfig.accentColor,
+                  borderColor: getFallbackSolidColor(styleConfig.accentColor),
                   backgroundColor: hasBackdrop
                     ? 'transparent'
                     : lightHeadline
@@ -1546,7 +1596,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                 <div className="my-4 flex items-center gap-2">
                   <div
                     className="h-px flex-1 border-t border-dashed opacity-75"
-                    style={{ borderColor: styleConfig.accentColor }}
+                    style={{ borderColor: getFallbackSolidColor(styleConfig.accentColor) }}
                   />
                 </div>
 
@@ -1558,7 +1608,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                         fontFamily: bodyFont.bodyFontFamily,
                         fontSize: `${computedSubPx}px`,
                         lineHeight: styleConfig.lineHeight,
-                        color: styleConfig.bodyColor,
+                        ...getBodyTextColorStyle(styleConfig.bodyColor),
                         ...bodyBoldStyle,
                       }}
                     >
@@ -1572,7 +1622,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                         fontFamily: bodyFont.bodyFontFamily,
                         fontSize: `${Math.max(11, computedSubPx - 1)}px`,
                         lineHeight: styleConfig.lineHeight,
-                        color: styleConfig.bodyColor,
+                        ...getBodyTextColorStyle(styleConfig.bodyColor),
                         ...bodyBoldStyle,
                       }}
                     >
@@ -1584,7 +1634,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       className="pt-2 text-[11px] uppercase tracking-[0.12em] opacity-80"
                       style={{
                         fontFamily: bodyFont.bodyFontFamily,
-                        color: styleConfig.bodyColor,
+                        ...getBodyTextColorStyle(styleConfig.bodyColor),
                         ...bodyBoldStyle,
                       }}
                     >
@@ -1629,7 +1679,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                         fontFamily: bodyFont.bodyFontFamily,
                         fontSize: `${computedBodyPx}px`,
                         lineHeight: styleConfig.lineHeight,
-                        color: styleConfig.bodyColor,
+                        ...getBodyTextColorStyle(styleConfig.bodyColor),
                         textShadow: bodyEffectShadow,
                         ...bodyBoldStyle,
                       }}
@@ -1644,7 +1694,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                         fontFamily: bodyFont.bodyFontFamily,
                         fontSize: `${computedSubPx}px`,
                         lineHeight: styleConfig.lineHeight,
-                        color: styleConfig.bodyColor,
+                        ...getBodyTextColorStyle(styleConfig.bodyColor),
                         textShadow: bodyEffectShadow,
                         ...bodyBoldStyle,
                       }}
@@ -1659,7 +1709,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                         fontFamily: bodyFont.bodyFontFamily,
                         fontSize: `${Math.max(11, computedSubPx - 1)}px`,
                         lineHeight: styleConfig.lineHeight,
-                        color: styleConfig.bodyColor,
+                        ...getBodyTextColorStyle(styleConfig.bodyColor),
                         textShadow: bodyEffectShadow,
                         ...bodyBoldStyle,
                       }}
@@ -1723,8 +1773,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       fontFamily: bodyFont.bodyFontFamily,
                       fontSize: `${computedBodyPx}px`,
                       lineHeight: styleConfig.lineHeight,
-                      color: styleConfig.bodyColor,
-                      textShadow: bodyEffectShadow,
+                      ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                       ...bodyBoldStyle,
                     }}
                   >
@@ -1739,8 +1788,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       fontFamily: bodyFont.bodyFontFamily,
                       fontSize: `${computedSubPx}px`,
                       lineHeight: styleConfig.lineHeight,
-                      color: styleConfig.bodyColor,
-                      textShadow: bodyEffectShadow,
+                      ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                       ...bodyBoldStyle,
                     }}
                   >
@@ -1755,8 +1803,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       fontFamily: bodyFont.bodyFontFamily,
                       fontSize: `${Math.max(11, computedSubPx - 1)}px`,
                       lineHeight: styleConfig.lineHeight,
-                      color: styleConfig.bodyColor,
-                      textShadow: bodyEffectShadow,
+                      ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                       ...bodyBoldStyle,
                     }}
                   >
@@ -1800,7 +1847,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                 {design.dateTime.trim() && (
                   <div
                     className="ml-auto w-[78%] border-r-2 pr-3.5 text-right"
-                    style={{ borderColor: styleConfig.accentColor }}
+                    style={{ borderColor: getFallbackSolidColor(styleConfig.accentColor) }}
                   >
                     <div
                       className="mb-0.5 text-[9.5px] font-semibold uppercase tracking-[0.2em]"
@@ -1814,7 +1861,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                         fontFamily: bodyFont.bodyFontFamily,
                         fontSize: `${computedBodyPx}px`,
                         lineHeight: styleConfig.lineHeight,
-                        color: styleConfig.bodyColor,
+                        ...getBodyTextColorStyle(styleConfig.bodyColor),
                         textShadow: bodyEffectShadow,
                         ...bodyBoldStyle,
                       }}
@@ -1833,7 +1880,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                         fontFamily: bodyFont.bodyFontFamily,
                         fontSize: `${computedSubPx}px`,
                         lineHeight: styleConfig.lineHeight,
-                        color: styleConfig.bodyColor,
+                        ...getBodyTextColorStyle(styleConfig.bodyColor),
                         textShadow: bodyEffectShadow,
                         ...bodyBoldStyle,
                       }}
@@ -1848,7 +1895,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                         fontFamily: bodyFont.bodyFontFamily,
                         fontSize: `${Math.max(11, computedSubPx - 1)}px`,
                         lineHeight: styleConfig.lineHeight,
-                        color: styleConfig.bodyColor,
+                        ...getBodyTextColorStyle(styleConfig.bodyColor),
                         textShadow: bodyEffectShadow,
                         ...bodyBoldStyle,
                       }}
@@ -1899,7 +1946,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                             fontFamily: bodyFont.bodyFontFamily,
                             fontSize: `${Math.max(11, computedSubPx - 1)}px`,
                             lineHeight: styleConfig.lineHeight,
-                            color: styleConfig.bodyColor,
+                            ...getBodyTextColorStyle(styleConfig.bodyColor),
                             textShadow: bodyEffectShadow,
                             ...bodyBoldStyle,
                           }}
@@ -1922,7 +1969,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                             fontFamily: bodyFont.bodyFontFamily,
                             fontSize: `${Math.max(11, computedSubPx - 1)}px`,
                             lineHeight: styleConfig.lineHeight,
-                            color: styleConfig.bodyColor,
+                            ...getBodyTextColorStyle(styleConfig.bodyColor),
                             textShadow: bodyEffectShadow,
                             ...bodyBoldStyle,
                           }}
@@ -1941,7 +1988,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                         fontFamily: bodyFont.bodyFontFamily,
                         fontSize: `${Math.max(11, computedSubPx - 1)}px`,
                         lineHeight: styleConfig.lineHeight,
-                        color: styleConfig.bodyColor,
+                        ...getBodyTextColorStyle(styleConfig.bodyColor),
                         textShadow: bodyEffectShadow,
                         ...bodyBoldStyle,
                       }}
@@ -1960,7 +2007,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                 <div
                   className="relative w-full rounded-[12px] border-2 px-4 py-3.5"
                   style={{
-                    borderColor: styleConfig.accentColor,
+                    borderColor: getFallbackSolidColor(styleConfig.accentColor),
                     backgroundColor: hasBackdrop
                       ? 'transparent'
                       : lightHeadline
@@ -1971,7 +2018,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                   <div
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-[3px] rounded-[8px] border opacity-55"
-                    style={{ borderColor: styleConfig.accentColor }}
+                    style={{ borderColor: getFallbackSolidColor(styleConfig.accentColor) }}
                   />
                   <h1
                     className={`relative z-[1] max-w-full break-words ${headlineFont.titleTrackingClass ?? ''}`}
@@ -1993,7 +2040,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                   <div
                     className="mt-4 inline-flex max-w-full items-center justify-center rounded-full border px-4 py-1.5"
                     style={{
-                      borderColor: styleConfig.accentColor,
+                      borderColor: getFallbackSolidColor(styleConfig.accentColor),
                       backgroundColor: hexToRgba(styleConfig.accentColor, 0.2),
                     }}
                   >
@@ -2003,7 +2050,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                         fontFamily: bodyFont.bodyFontFamily,
                         fontSize: `${computedSubPx}px`,
                         lineHeight: styleConfig.lineHeight,
-                        color: styleConfig.bodyColor,
+                        ...getBodyTextColorStyle(styleConfig.bodyColor),
                         textShadow: bodyEffectShadow,
                         ...bodyBoldStyle,
                       }}
@@ -2020,8 +2067,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       fontFamily: bodyFont.bodyFontFamily,
                       fontSize: `${computedSubPx}px`,
                       lineHeight: styleConfig.lineHeight,
-                      color: styleConfig.bodyColor,
-                      textShadow: bodyEffectShadow,
+                      ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                       ...bodyBoldStyle,
                     }}
                   >
@@ -2036,8 +2082,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       fontFamily: bodyFont.bodyFontFamily,
                       fontSize: `${Math.max(11, computedSubPx - 1)}px`,
                       lineHeight: styleConfig.lineHeight,
-                      color: styleConfig.bodyColor,
-                      textShadow: bodyEffectShadow,
+                      ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                       ...bodyBoldStyle,
                     }}
                   >
@@ -2493,7 +2538,39 @@ function DecorativeBorderFrame({
   style: 'solid' | 'double' | 'corners';
   color: string;
 }) {
+  const isGrad = isGradientValue(color);
+
+  // Render gradient borders as 4 thin edge bars so html-to-image (SVG foreignObject)
+  // NEVER fills the interior card rectangle the way `border-image` can during PNG export.
+  const renderGradientRect = (thicknessPx: number, insetClass: string, opacity: number) => (
+    <div
+      aria-hidden="true"
+      className={`pointer-events-none absolute ${insetClass} z-[5]`}
+      style={{ opacity }}
+    >
+      <span
+        className="absolute inset-x-0 top-0"
+        style={{ height: `${thicknessPx}px`, backgroundImage: color }}
+      />
+      <span
+        className="absolute inset-x-0 bottom-0"
+        style={{ height: `${thicknessPx}px`, backgroundImage: color }}
+      />
+      <span
+        className="absolute inset-y-0 left-0"
+        style={{ width: `${thicknessPx}px`, backgroundImage: color }}
+      />
+      <span
+        className="absolute inset-y-0 right-0"
+        style={{ width: `${thicknessPx}px`, backgroundImage: color }}
+      />
+    </div>
+  );
+
   if (style === 'solid') {
+    if (isGrad) {
+      return renderGradientRect(2, 'inset-3.5', 0.88);
+    }
     return (
       <div
         aria-hidden="true"
@@ -2504,6 +2581,14 @@ function DecorativeBorderFrame({
   }
 
   if (style === 'double') {
+    if (isGrad) {
+      return (
+        <>
+          {renderGradientRect(1.5, 'inset-3', 0.88)}
+          {renderGradientRect(1, 'inset-[18px]', 0.62)}
+        </>
+      );
+    }
     return (
       <div aria-hidden="true" className="pointer-events-none absolute inset-3 z-[5]">
         <div
@@ -2514,6 +2599,25 @@ function DecorativeBorderFrame({
           className="absolute inset-1.5 rounded-[9px] border"
           style={{ borderColor: color, opacity: 0.6 }}
         />
+      </div>
+    );
+  }
+
+  if (isGrad) {
+    return (
+      <div aria-hidden="true" className="pointer-events-none absolute inset-4 z-[5]">
+        {/* Top-left */}
+        <span className="absolute left-0 top-0 h-[2px] w-7" style={{ backgroundImage: color }} />
+        <span className="absolute left-0 top-0 h-7 w-[2px]" style={{ backgroundImage: color }} />
+        {/* Top-right */}
+        <span className="absolute right-0 top-0 h-[2px] w-7" style={{ backgroundImage: color }} />
+        <span className="absolute right-0 top-0 h-7 w-[2px]" style={{ backgroundImage: color }} />
+        {/* Bottom-left */}
+        <span className="absolute bottom-0 left-0 h-[2px] w-7" style={{ backgroundImage: color }} />
+        <span className="absolute bottom-0 left-0 h-7 w-[2px]" style={{ backgroundImage: color }} />
+        {/* Bottom-right */}
+        <span className="absolute bottom-0 right-0 h-[2px] w-7" style={{ backgroundImage: color }} />
+        <span className="absolute bottom-0 right-0 h-7 w-[2px]" style={{ backgroundImage: color }} />
       </div>
     );
   }
@@ -2553,7 +2657,8 @@ function getInnerBackdropRadius(radius: BackdropCornerRadius): string {
 }
 
 function hexToRgba(hex: string, alpha: number): string {
-  const clean = hex.replace('#', '');
+  const safeHex = getFallbackSolidColor(hex, '#FFFDF8');
+  const clean = safeHex.replace('#', '');
   if (clean.length !== 6) return `rgba(255, 253, 248, ${alpha})`;
   const r = parseInt(clean.slice(0, 2), 16);
   const g = parseInt(clean.slice(2, 4), 16);
@@ -2612,7 +2717,8 @@ function extractMonogramInitials(title: string): string {
 }
 
 function isLightColor(hex: string): boolean {
-  const clean = hex.replace('#', '');
+  const safeHex = getFallbackSolidColor(hex, '#1B3B2B');
+  const clean = safeHex.replace('#', '');
   if (clean.length !== 6) return true;
   const r = parseInt(clean.slice(0, 2), 16);
   const g = parseInt(clean.slice(2, 4), 16);
