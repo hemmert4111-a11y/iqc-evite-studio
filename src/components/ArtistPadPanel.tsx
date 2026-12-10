@@ -54,6 +54,7 @@ import {
   MAX_ARTIST_LAYERS,
 } from '../utils/artistLayerEngine';
 import { hasActiveLayerFx } from '../utils/artistEffects';
+import type { DownloadAccessState } from '../utils/downloadGate';
 import { SpectrumColorPicker } from './SpectrumColorPicker';
 import { TouchSlider } from './TouchSlider';
 import { ArtistPadSubTabs } from './artist-pad/ArtistPadSubTabs';
@@ -96,7 +97,8 @@ interface ArtistPadPanelProps {
   onSaveAsTransparentElement: (kind: 'element' | 'sticker') => Promise<void>;
   onDownloadHighResPng: () => Promise<void>;
   onDownloadTransparentPng: () => Promise<void>;
-  isUnlockedForDownload: boolean;
+  downloadAccess: DownloadAccessState;
+  onRequestUnlockCheckout: () => void;
   onSaveDraftLocally: () => Promise<void>;
   draftWarning?: string | null;
   savedDrafts: SavedArtistDraft[];
@@ -195,7 +197,8 @@ export function ArtistPadPanel({
   onSaveAsTransparentElement,
   onDownloadHighResPng,
   onDownloadTransparentPng,
-  isUnlockedForDownload,
+  downloadAccess,
+  onRequestUnlockCheckout,
   onSaveDraftLocally,
   draftWarning,
   savedDrafts,
@@ -1397,7 +1400,8 @@ export function ArtistPadPanel({
             actionBusy={actionBusy}
             actionStatus={actionStatus}
             draftWarning={draftWarning}
-            isUnlockedForDownload={isUnlockedForDownload}
+            downloadAccess={downloadAccess}
+            onRequestUnlockCheckout={onRequestUnlockCheckout}
             isAdminSignedIn={isAdminSignedIn}
             savedDrafts={savedDrafts}
             onRunAction={runAction}

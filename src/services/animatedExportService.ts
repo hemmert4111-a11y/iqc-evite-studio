@@ -31,6 +31,8 @@ export interface AnimatedExportResult {
 
 export interface AnimatedExportOptions {
   cardElement: HTMLElement;
+  /** Hard paywall guard: must be true (verified paid order or Admin Sandbox Mode) */
+  canDownload: boolean;
   aspectRatio: AspectRatioMode;
   preset: MotionEffectPreset;
   density?: MotionEffectDensity;
@@ -411,6 +413,9 @@ function getGifFrameAtTime(
 export async function exportAnimatedInvite(
   options: AnimatedExportOptions
 ): Promise<AnimatedExportResult> {
+  if (!options.canDownload) {
+    throw new Error('Download locked: payment verification required.');
+  }
   const {
     cardElement,
     aspectRatio,

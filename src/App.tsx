@@ -67,6 +67,12 @@ import {
   readArtistDraftsFromStorage,
   writeArtistDraftsToStorage,
 } from './utils/artistDraftStorage';
+import {
+  canDownloadFiles,
+  guardedDownloadBlob,
+  guardedDownloadUrl,
+  type DownloadAccessState,
+} from './utils/downloadGate';
 import { supabase } from './lib/supabase';
 import { ArtistPadCanvas } from './components/ArtistPadCanvas';
 import { ArtistPadPanel } from './components/ArtistPadPanel';
@@ -230,7 +236,14 @@ export default function App() {
   const [isAdminSignedIn, setIsAdminSignedIn] = useState(false);
   const [isAdminSandboxEnabled, setIsAdminSandboxEnabled] = useState(true);
   const isAdminSandboxActive = isAdminSignedIn && isAdminSandboxEnabled;
-  const isUnlockedForDownload = design.isPaid || isAdminSandboxActive;
+  const downloadAccess: DownloadAccessState = useMemo(
+    () => ({
+      isPaidUnlocked: design.isPaid,
+      isAdminSandboxActive,
+    }),
+    [design.isPaid, isAdminSandboxActive]
+  );
+  const isUnlockedForDownload = canDownloadFiles(downloadAccess);
   const [isArtistPadOpen, setIsArtistPadOpen] = useState(false);
   const [artistPadState, setArtistPadState] = useState<ArtistPadState>(
     DEFAULT_ARTIST_PAD_STATE
@@ -1202,6 +1215,14 @@ export default function App() {
     setIsCheckingOut(true);
     setCheckoutNotice(null);
     try {
+      // Save current Artist Pad draft too if open so nothing is lost when returning from Stripe
+      if (isArtistPadOpen && artistPadRef.current) {
+        try {
+          await handleArtistSaveDraftLocally();
+        } catch {
+          // Proceed to checkout even if draft save hits storage limits
+        }
+      }
       // Save checkout draft to sessionStorage ONLY right before redirecting to Stripe
       saveCheckoutDraft(design, customTemplates);
       const saved = await eviteService.save(design);
@@ -1223,16 +1244,18 @@ export default function App() {
   };
 
   const handleDownloadArtworkPng = async () => {
-    if (!artistPadRef.current || !isUnlockedForDownload) return;
+    if (!artistPadRef.current || !canDownloadFiles(downloadAccess)) return;
     setIsDownloading(true);
     setDownloadError(null);
     try {
       const dataUrl = await artistPadRef.current.exportCompositePng(true);
       if (!dataUrl) throw new Error('Could not export artwork.');
-      const link = document.createElement('a');
-      link.download = `iqc-artist-artwork-${Date.now().toString(36)}.png`;
-      link.href = dataUrl;
-      link.click();
+      const ok = guardedDownloadUrl(
+        dataUrl,
+        `iqc-artist-artwork-${Date.now().toString(36)}.png`,
+        downloadAccess
+      );
+      if (!ok) return;
       if (!isAdminSandboxActive) {
         resetStudioToDefault();
       }
@@ -1244,16 +1267,18 @@ export default function App() {
   };
 
   const handleDownloadTransparentArtworkPng = async () => {
-    if (!artistPadRef.current || !isUnlockedForDownload) return;
+    if (!artistPadRef.current || !canDownloadFiles(downloadAccess)) return;
     setIsDownloading(true);
     setDownloadError(null);
     try {
       const dataUrl = await artistPadRef.current.exportCompositePng(false);
       if (!dataUrl) throw new Error('Could not export transparent artwork.');
-      const link = document.createElement('a');
-      link.download = `iqc-artist-transparent-${Date.now().toString(36)}.png`;
-      link.href = dataUrl;
-      link.click();
+      const ok = guardedDownloadUrl(
+        dataUrl,
+        `iqc-artist-transparent-${Date.now().toString(36)}.png`,
+        downloadAccess
+      );
+      if (!ok) return;
       if (!isAdminSandboxActive) {
         resetStudioToDefault();
       }
@@ -1438,7 +1463,7 @@ export default function App() {
   );
 
   const handleDownloadPng = async () => {
-    if (!cardRef.current || !isUnlockedForDownload) return;
+    if (!cardRef.current || !canDownloadFiles(downloadAccess)) return;
     setIsDownloading(true);
     setDownloadError(null);
     setSelectedElementUid(null);
@@ -1507,10 +1532,12 @@ export default function App() {
         .replace(/^-|-$/g, '')
         .slice(0, 48);
 
-      const link = document.createElement('a');
-      link.download = `${slug || 'evite'}-high-res.png`;
-      link.href = dataUrl;
-      link.click();
+      const ok = guardedDownloadUrl(
+        dataUrl,
+        `${slug || 'evite'}-high-res.png`,
+        downloadAccess
+      );
+      if (!ok) return;
 
       // Wipe checkout draft, clean URL, and reset studio back to DEFAULT_STUDIO_STATE (skipped in Admin Sandbox Mode)
       if (!isAdminSandboxActive) {
@@ -1528,7 +1555,7 @@ export default function App() {
   const handleDownloadAnimated = async () => {
     if (
       !cardRef.current ||
-      !isUnlockedForDownload ||
+      !canDownloadFiles(downloadAccess) ||
       (!hasMotionEffect && !hasAnimatedBg && !hasAnimatedElements)
     ) {
       return;
@@ -1556,6 +1583,7 @@ export default function App() {
 
       const result = await exportAnimatedInvite({
         cardElement: cardRef.current,
+        canDownload: canDownloadFiles(downloadAccess),
         aspectRatio: design.styleConfig.aspectRatio,
         preset: design.styleConfig.motionEffect,
         density: design.styleConfig.motionDensity ?? 'medium',
@@ -1579,12 +1607,12 @@ export default function App() {
         .replace(/^-|-$/g, '')
         .slice(0, 48);
 
-      const url = URL.createObjectURL(result.blob);
-      const link = document.createElement('a');
-      link.download = `${slug || 'evite'}-animated.${result.extension}`;
-      link.href = url;
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+      const ok = guardedDownloadBlob(
+        result.blob,
+        `${slug || 'evite'}-animated.${result.extension}`,
+        downloadAccess
+      );
+      if (!ok) return;
 
       // Wipe checkout draft, clean URL, and reset studio back to DEFAULT_STUDIO_STATE (skipped in Admin Sandbox Mode)
       if (!isAdminSandboxActive) {
@@ -1914,7 +1942,8 @@ export default function App() {
                 onSaveAsTransparentElement={handleArtistSaveAsTransparentElement}
                 onDownloadHighResPng={handleDownloadArtworkPng}
                 onDownloadTransparentPng={handleDownloadTransparentArtworkPng}
-                isUnlockedForDownload={isUnlockedForDownload}
+                downloadAccess={downloadAccess}
+                onRequestUnlockCheckout={() => void handleStripeCheckout()}
                 onSaveDraftLocally={handleArtistSaveDraftLocally}
                 draftWarning={artistDraftWarning}
                 savedDrafts={savedArtistDrafts}
@@ -1943,6 +1972,8 @@ export default function App() {
                 savedCustomParticles={allSavedCustomParticles}
                 isAdminSignedIn={isAdminSignedIn}
                 isAdminSandboxActive={isAdminSandboxActive}
+                downloadAccess={downloadAccess}
+                onRequestUnlockCheckout={() => void handleStripeCheckout()}
                 onPublishCustomAssetToTemplates={handlePublishCustomAssetToTemplates}
                 recentColors={recentColors}
                 onRecordRecentColor={handleRecordRecentColor}

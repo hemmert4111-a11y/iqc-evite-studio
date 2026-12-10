@@ -871,6 +871,8 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
           }
         }}
         onContextMenu={!isEffectivePaid ? (e) => e.preventDefault() : undefined}
+        onDragStart={!isEffectivePaid ? (e) => e.preventDefault() : undefined}
+        draggable={false}
         className={`group/card relative w-full overflow-hidden transition-[max-width] duration-200 ${aspectClass} ${
           hideBackgroundForOverlayCapture
             ? 'rounded-none bg-transparent shadow-none ring-0'

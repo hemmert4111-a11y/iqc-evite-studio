@@ -22,6 +22,7 @@ import { DetailsTab } from './tabs/DetailsTab';
 import { TypographyTab } from './tabs/TypographyTab';
 import { ColorFrameTab } from './tabs/ColorFrameTab';
 import { ElementsTab } from './tabs/ElementsTab';
+import type { DownloadAccessState } from '../utils/downloadGate';
 
 export type StudioTabId =
   | 'templates'
@@ -43,6 +44,8 @@ interface StudioSidebarProps {
   savedCustomParticles: SavedCustomParticleOverlay[];
   isAdminSignedIn: boolean;
   isAdminSandboxActive?: boolean;
+  downloadAccess: DownloadAccessState;
+  onRequestUnlockCheckout: () => void;
   onPublishCustomAssetToTemplates?: (input: {
     name: string;
     elementUrl: string;
@@ -151,6 +154,8 @@ export function StudioSidebar({
   savedCustomParticles,
   isAdminSignedIn,
   isAdminSandboxActive = false,
+  downloadAccess,
+  onRequestUnlockCheckout,
   onPublishCustomAssetToTemplates,
   recentColors,
   onRecordRecentColor,
@@ -304,6 +309,8 @@ export function StudioSidebar({
             motionDensity={design.styleConfig.motionDensity ?? 'medium'}
             activeCustomParticle={design.styleConfig.customParticle ?? null}
             isAdminSignedIn={isAdminSignedIn}
+            downloadAccess={downloadAccess}
+            onRequestUnlockCheckout={onRequestUnlockCheckout}
             onSelectMotionEffect={(preset) => onUpdateStyle('motionEffect', preset)}
             onChangeMotionDensity={(density) => onUpdateStyle('motionDensity', density)}
             onSelectCustomParticle={onSelectCustomParticle}
@@ -337,6 +344,8 @@ export function StudioSidebar({
             motionDensity={design.styleConfig.motionDensity ?? 'medium'}
             activeCustomParticle={design.styleConfig.customParticle ?? null}
             isAdminSignedIn={isAdminSignedIn}
+            downloadAccess={downloadAccess}
+            onRequestUnlockCheckout={onRequestUnlockCheckout}
             onSelectMotionEffect={(preset) => onUpdateStyle('motionEffect', preset)}
             onChangeMotionDensity={(density) => onUpdateStyle('motionDensity', density)}
             onSelectCustomParticle={onSelectCustomParticle}

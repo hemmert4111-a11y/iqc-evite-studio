@@ -153,7 +153,10 @@ export function MotionOverlayCanvas({
       ref={canvasRef}
       aria-hidden="true"
       data-motion-overlay="true"
-      className="pointer-events-none absolute inset-0 z-[18] h-full w-full"
+      draggable={false}
+      onContextMenu={(e) => e.preventDefault()}
+      onDragStart={(e) => e.preventDefault()}
+      className="pointer-events-none absolute inset-0 z-[18] h-full w-full select-none"
     />
   );
 }

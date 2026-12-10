@@ -1657,6 +1657,9 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
         <div
           ref={viewportRef}
           onWheel={handleWheelZoom}
+          onContextMenu={!isPaid ? (e) => e.preventDefault() : undefined}
+          onDragStart={!isPaid ? (e) => e.preventDefault() : undefined}
+          draggable={false}
           className={`relative w-full overflow-hidden rounded-2xl shadow-[0_24px_60px_-15px_rgba(0,0,0,0.45)] ring-1 ring-[#E5C567]/45 select-none ${aspectClass}`}
           style={{ backgroundColor: '#0B1424' }}
         >
@@ -1664,6 +1667,8 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
             ref={containerRef}
             data-artist-pad-canvas="true"
             onContextMenu={!isPaid ? (e) => e.preventDefault() : undefined}
+            onDragStart={!isPaid ? (e) => e.preventDefault() : undefined}
+            draggable={false}
             className="relative h-full w-full origin-center"
             style={{
               ...bgStyle,
@@ -1688,6 +1693,9 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
               width={canvasW}
               height={canvasH}
               aria-label="AI Artist Pad interactive multi-layer drawing canvas"
+              draggable={false}
+              onContextMenu={!isPaid ? (e) => e.preventDefault() : undefined}
+              onDragStart={!isPaid ? (e) => e.preventDefault() : undefined}
               onPointerDown={handleCanvasPointerDown}
               onPointerMove={handleCanvasPointerMove}
               onPointerUp={handleCanvasPointerUp}

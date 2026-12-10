@@ -12,12 +12,18 @@ import {
   Wand2,
 } from 'lucide-react';
 import type { SavedArtistDraft } from '../../types/artistPad';
+import {
+  canDownloadFiles,
+  LOCKED_DOWNLOAD_LABEL,
+  type DownloadAccessState,
+} from '../../utils/downloadGate';
 
 interface ArtistExportBarProps {
   actionBusy: boolean;
   actionStatus: string | null;
   draftWarning?: string | null;
-  isUnlockedForDownload: boolean;
+  downloadAccess: DownloadAccessState;
+  onRequestUnlockCheckout: () => void;
   isAdminSignedIn: boolean;
   savedDrafts: SavedArtistDraft[];
   onRunAction: (label: string, fn: () => Promise<void>) => Promise<void>;
@@ -39,7 +45,8 @@ export function ArtistExportBar({
   actionBusy,
   actionStatus,
   draftWarning,
-  isUnlockedForDownload,
+  downloadAccess,
+  onRequestUnlockCheckout,
   isAdminSignedIn,
   savedDrafts,
   onRunAction,
@@ -54,16 +61,18 @@ export function ArtistExportBar({
   onDeleteDraft,
   onAdminPublishArtwork,
 }: ArtistExportBarProps) {
+  const canDownload = canDownloadFiles(downloadAccess);
+
   return (
     <div className="space-y-3 border-t border-[var(--iqc-divider)] pt-3.5">
       <div className="flex items-center justify-between gap-2">
         <span className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--iqc-accent-text)]">
           Send to E-Vite Studio &amp; Pro Exports
         </span>
-        {!isUnlockedForDownload && (
+        {!canDownload && (
           <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[var(--iqc-text-muted)]">
             <Lock className="h-3 w-3 text-[var(--iqc-accent-text)]" />
-            PNG unlock via Stripe
+            Downloads require unlock
           </span>
         )}
       </div>
@@ -131,7 +140,7 @@ export function ArtistExportBar({
         </button>
       </div>
 
-      {/* Save Multi-Layer Draft + Direct PNG Downloads (when unlocked / Admin Sandbox) */}
+      {/* Save Multi-Layer Draft + Direct PNG Downloads (gated by centralized downloadAccess) */}
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <button
           type="button"
@@ -148,42 +157,49 @@ export function ArtistExportBar({
           Save Draft
         </button>
 
-        <button
-          type="button"
-          disabled={actionBusy || !isUnlockedForDownload}
-          title={
-            isUnlockedForDownload
-              ? 'Download flattened high-res PNG to your device'
-              : 'Unlock via Stripe Checkout (or Admin Sandbox Mode) to download'
-          }
-          onClick={() =>
-            void onRunAction('Downloaded High-Res PNG!', onDownloadHighResPng)
-          }
-          className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-2.5 text-[11.5px] font-semibold text-[var(--iqc-text)] transition-colors hover:border-[var(--iqc-accent)] disabled:cursor-not-allowed disabled:opacity-45"
-        >
-          <Download className="h-3.5 w-3.5 shrink-0 text-[var(--iqc-accent-text)]" />
-          High-Res PNG
-        </button>
+        {canDownload ? (
+          <>
+            <button
+              type="button"
+              disabled={actionBusy}
+              title="Download flattened high-res PNG to your device"
+              onClick={() =>
+                void onRunAction('Downloaded High-Res PNG!', onDownloadHighResPng)
+              }
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-2.5 text-[11.5px] font-semibold text-[var(--iqc-text)] transition-colors hover:border-[var(--iqc-accent)] disabled:opacity-45"
+            >
+              <Download className="h-3.5 w-3.5 shrink-0 text-[var(--iqc-accent-text)]" />
+              High-Res PNG
+            </button>
 
-        <button
-          type="button"
-          disabled={actionBusy || !isUnlockedForDownload}
-          title={
-            isUnlockedForDownload
-              ? 'Download transparent-background PNG to your device'
-              : 'Unlock via Stripe Checkout (or Admin Sandbox Mode) to download'
-          }
-          onClick={() =>
-            void onRunAction(
-              'Downloaded Transparent PNG!',
-              onDownloadTransparentPng
-            )
-          }
-          className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-2.5 text-[11.5px] font-semibold text-[var(--iqc-text)] transition-colors hover:border-[var(--iqc-accent)] disabled:cursor-not-allowed disabled:opacity-45"
-        >
-          <Download className="h-3.5 w-3.5 shrink-0 text-[var(--iqc-accent-text)]" />
-          Transparent PNG
-        </button>
+            <button
+              type="button"
+              disabled={actionBusy}
+              title="Download transparent-background PNG to your device"
+              onClick={() =>
+                void onRunAction(
+                  'Downloaded Transparent PNG!',
+                  onDownloadTransparentPng
+                )
+              }
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-2.5 text-[11.5px] font-semibold text-[var(--iqc-text)] transition-colors hover:border-[var(--iqc-accent)] disabled:opacity-45"
+            >
+              <Download className="h-3.5 w-3.5 shrink-0 text-[var(--iqc-accent-text)]" />
+              Transparent PNG
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            disabled={actionBusy}
+            onClick={onRequestUnlockCheckout}
+            title={LOCKED_DOWNLOAD_LABEL}
+            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[10px] border border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] px-3 text-[12px] font-semibold text-[var(--iqc-accent-text)] transition-colors hover:bg-[var(--iqc-accent)] hover:text-[var(--iqc-on-accent)] sm:col-span-2"
+          >
+            <Lock className="h-3.5 w-3.5 shrink-0" />
+            {LOCKED_DOWNLOAD_LABEL}
+          </button>
+        )}
       </div>
 
       {/* Admin Quick Publish to Supabase */}

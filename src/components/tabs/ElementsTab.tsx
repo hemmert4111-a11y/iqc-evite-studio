@@ -5,6 +5,7 @@ import {
   CloudUpload,
   Download,
   Loader2,
+  Lock,
   Move,
   Sparkles,
   Star,
@@ -57,6 +58,12 @@ import {
   generateCategoryLockedAiAsset,
 } from '../../services/aiAssetService';
 import { processCustomFrameImage } from '../../utils/frameTransparency';
+import {
+  canDownloadFiles,
+  guardedDownloadUrl,
+  LOCKED_DOWNLOAD_LABEL,
+  type DownloadAccessState,
+} from '../../utils/downloadGate';
 import { SpectrumColorPicker } from '../SpectrumColorPicker';
 import { TouchSlider } from '../TouchSlider';
 
@@ -185,6 +192,8 @@ interface ElementsTabProps {
   motionDensity: MotionEffectDensity;
   activeCustomParticle: CustomParticleConfig | null;
   isAdminSignedIn: boolean;
+  downloadAccess: DownloadAccessState;
+  onRequestUnlockCheckout: () => void;
   onSelectMotionEffect: (preset: MotionEffectPreset) => void;
   onChangeMotionDensity: (density: MotionEffectDensity) => void;
   onSelectCustomParticle: (config: CustomParticleConfig | null) => void;
@@ -247,7 +256,17 @@ function mapBuiltinStickerCategory(s: StickerDefinition): ElementMainCategory {
   return normalizeElementCategory(s.category);
 }
 
-function triggerAssetDownload(url: string, name: string, mediaType: SavedCustomElement['mediaType']) {
+function triggerGatedAssetDownload(
+  url: string,
+  name: string,
+  mediaType: SavedCustomElement['mediaType'],
+  downloadAccess: DownloadAccessState,
+  onRequestUnlockCheckout: () => void
+) {
+  if (!canDownloadFiles(downloadAccess)) {
+    onRequestUnlockCheckout();
+    return;
+  }
   const slug =
     name
       .trim()
@@ -262,10 +281,7 @@ function triggerAssetDownload(url: string, name: string, mediaType: SavedCustomE
         : mediaType === 'video'
           ? 'webm'
           : 'png';
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `${slug}.${ext}`;
-  link.click();
+  guardedDownloadUrl(url, `${slug}.${ext}`, downloadAccess);
 }
 
 export function ElementsTab({
@@ -278,6 +294,8 @@ export function ElementsTab({
   motionDensity,
   activeCustomParticle,
   isAdminSignedIn,
+  downloadAccess,
+  onRequestUnlockCheckout,
   onSelectMotionEffect,
   onChangeMotionDensity,
   onSelectCustomParticle,
@@ -894,16 +912,27 @@ export function ElementsTab({
               <button
                 type="button"
                 onClick={() =>
-                  triggerAssetDownload(
+                  triggerGatedAssetDownload(
                     pendingDraft.elementUrl,
                     pendingDraft.name,
-                    pendingDraft.mediaType
+                    pendingDraft.mediaType,
+                    downloadAccess,
+                    onRequestUnlockCheckout
                   )
                 }
                 className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-2.5 text-[12px] font-semibold text-[var(--iqc-text)] transition-colors hover:border-[var(--iqc-accent)]"
               >
-                <Download className="h-3.5 w-3.5 text-[var(--iqc-accent-text)]" />
-                Download Custom {singularLabel}
+                {canDownloadFiles(downloadAccess) ? (
+                  <>
+                    <Download className="h-3.5 w-3.5 text-[var(--iqc-accent-text)]" />
+                    Download Custom {singularLabel}
+                  </>
+                ) : (
+                  <>
+                    <Lock className="h-3.5 w-3.5 text-[var(--iqc-accent-text)]" />
+                    {LOCKED_DOWNLOAD_LABEL}
+                  </>
+                )}
               </button>
 
               {isAdminSignedIn && onPublishToTemplates && (
@@ -1409,19 +1438,33 @@ export function ElementsTab({
                     <div className="absolute right-1 top-1 flex items-center gap-1">
                       <button
                         type="button"
-                        aria-label={`Download custom ${singularLabel.toLowerCase()} ${item.name}`}
-                        title={`Download ${item.name}`}
+                        aria-label={
+                          canDownloadFiles(downloadAccess)
+                            ? `Download custom ${singularLabel.toLowerCase()} ${item.name}`
+                            : `${LOCKED_DOWNLOAD_LABEL} — ${item.name}`
+                        }
+                        title={
+                          canDownloadFiles(downloadAccess)
+                            ? `Download ${item.name}`
+                            : LOCKED_DOWNLOAD_LABEL
+                        }
                         onClick={(e) => {
                           e.stopPropagation();
-                          triggerAssetDownload(
+                          triggerGatedAssetDownload(
                             item.customElement!.elementUrl,
                             item.name,
-                            item.customElement!.mediaType
+                            item.customElement!.mediaType,
+                            downloadAccess,
+                            onRequestUnlockCheckout
                           );
                         }}
                         className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--iqc-navy)]/85 text-[var(--iqc-accent-text)] opacity-90 transition-colors hover:bg-[var(--iqc-accent)] hover:text-[var(--iqc-on-accent)]"
                       >
-                        <Download className="h-3.5 w-3.5" />
+                        {canDownloadFiles(downloadAccess) ? (
+                          <Download className="h-3.5 w-3.5" />
+                        ) : (
+                          <Lock className="h-3.5 w-3.5" />
+                        )}
                       </button>
                       <button
                         type="button"
@@ -1494,16 +1537,27 @@ export function ElementsTab({
                   <button
                     type="button"
                     onClick={() =>
-                      triggerAssetDownload(
+                      triggerGatedAssetDownload(
                         selectedElement.customUrl!,
                         selectedElement.customLabel || `custom-${itemKind}`,
-                        selectedElement.mediaType ?? 'image'
+                        selectedElement.mediaType ?? 'image',
+                        downloadAccess,
+                        onRequestUnlockCheckout
                       )
                     }
                     className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-2.5 py-1.5 text-[12px] font-semibold text-[var(--iqc-text)] transition-colors hover:border-[var(--iqc-accent)]"
                   >
-                    <Download className="h-3.5 w-3.5 text-[var(--iqc-accent-text)]" />
-                    Download
+                    {canDownloadFiles(downloadAccess) ? (
+                      <>
+                        <Download className="h-3.5 w-3.5 text-[var(--iqc-accent-text)]" />
+                        Download
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="h-3.5 w-3.5 text-[var(--iqc-accent-text)]" />
+                        {LOCKED_DOWNLOAD_LABEL}
+                      </>
+                    )}
                   </button>
                 )}
                 {!isSelectedCustomMedia && (
