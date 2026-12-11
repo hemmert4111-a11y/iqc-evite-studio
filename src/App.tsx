@@ -76,8 +76,10 @@ import {
 import { getFallbackSolidColor } from './utils/colorGradients';
 import { clampTextOffset } from './utils/textPositioning';
 import {
+  applyLayoutPresetToUnlinkedElements,
   createInitialUnlinkedStyles,
   patchUnlinkedElementInStyleConfig,
+  resolveTextElementStyle,
   type TextElementRole,
   type TextElementStyle,
 } from './utils/textElements';
@@ -528,13 +530,34 @@ export default function App() {
           const shouldClearFoil =
             isFoilEffect && (key === 'headlineColor' || key === 'accentColor');
 
+          if (key === 'layoutPreset' && prev.styleConfig.isTextUnlinked) {
+            const presetId = value as StudioStyleConfig['layoutPreset'];
+            const currentUnlinked = {
+              headlineStyle: resolveTextElementStyle(prev, 'headline'),
+              accentStyle: resolveTextElementStyle(prev, 'accent'),
+              bodyStyle: resolveTextElementStyle(prev, 'body'),
+            };
+            const arranged = applyLayoutPresetToUnlinkedElements(
+              presetId,
+              currentUnlinked
+            );
+            return {
+              ...prev,
+              styleConfig: {
+                ...prev.styleConfig,
+                layoutPreset: presetId,
+                isTextUnlinked: true,
+                ...arranged,
+              },
+            };
+          }
+
           return {
             ...prev,
             ...(key === 'headlineColor' ? { textColor: value as string } : {}),
             styleConfig: {
               ...prev.styleConfig,
               [key]: value,
-              ...(key === 'layoutPreset' ? { isTextUnlinked: false } : {}),
               ...(shouldClearFoil ? { textEffect: 'none' as TextEffectMode } : {}),
             },
           };

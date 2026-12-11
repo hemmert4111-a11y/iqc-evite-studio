@@ -326,7 +326,7 @@ export function UnlinkedTextControls({
               const active = activeStyle.textFinish === opt.id;
               return (
                 <button
-                  key={opt.id}
+                  key={`${activeRole}-finish-${opt.id}`}
                   type="button"
                   role="radio"
                   aria-checked={active}
@@ -375,7 +375,7 @@ export function UnlinkedTextControls({
               const active = activeStyle.textBackdrop.style === opt.id;
               return (
                 <button
-                  key={opt.id}
+                  key={`${activeRole}-backdrop-${opt.id}`}
                   type="button"
                   role="radio"
                   aria-checked={active}

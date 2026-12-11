@@ -217,7 +217,7 @@ export function DetailsTab({
         </div>
         {isTextUnlinked && (
           <p className="mb-2.5 rounded-[10px] border border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] px-3 py-2 text-[11.5px] leading-snug text-[var(--iqc-text-muted)]">
-            Headline, Accent, and Body are currently <strong className="text-[var(--iqc-text)]">Unlinked</strong>. Switch back to Linked or click any preset below to use a unified layout.
+            Headline, Accent, and Body are <strong className="text-[var(--iqc-text)]">Unlinked</strong>. Clicking any preset below arranges their positions while keeping your custom fonts, colors, finishes, and drag freedom.
           </p>
         )}
         <div

@@ -7,6 +7,7 @@ import type {
   StudioStyleConfig,
   TextBackdropStyle,
   TextEffectMode,
+  TextLayoutPreset,
 } from '../types/evite';
 import {
   getFallbackSolidColor,
@@ -95,10 +96,125 @@ function hexToRgba(colorValue: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, alpha))})`;
 }
 
+export interface UnlinkedElementPlacement {
+  offsetX: number;
+  offsetY: number;
+  textAlign: TextElementAlign;
+}
+
+export interface UnlinkedLayoutArrangement {
+  headline: UnlinkedElementPlacement;
+  body: UnlinkedElementPlacement;
+  accent: UnlinkedElementPlacement;
+}
+
+/**
+ * Curated 2D starting arrangements for each of the 10 Text Layout Presets
+ * when Text Layers are Unlinked. Coordinates are card-percentage offsets
+ * (-45 to +45) around the card center (50%, 50%).
+ */
+export const UNLINKED_LAYOUT_ARRANGEMENTS: Record<
+  TextLayoutPreset,
+  UnlinkedLayoutArrangement
+> = {
+  classic: {
+    headline: { offsetX: 0, offsetY: -16, textAlign: 'center' },
+    body: { offsetX: 0, offsetY: 6, textAlign: 'center' },
+    accent: { offsetX: 0, offsetY: 24, textAlign: 'center' },
+  },
+  'editorial-split': {
+    headline: { offsetX: 0, offsetY: -20, textAlign: 'center' },
+    body: { offsetX: -10, offsetY: 8, textAlign: 'left' },
+    accent: { offsetX: 10, offsetY: 26, textAlign: 'right' },
+  },
+  'modern-left': {
+    headline: { offsetX: -6, offsetY: -18, textAlign: 'left' },
+    body: { offsetX: -6, offsetY: 6, textAlign: 'left' },
+    accent: { offsetX: -6, offsetY: 26, textAlign: 'left' },
+  },
+  'arched-header': {
+    headline: { offsetX: 0, offsetY: -28, textAlign: 'center' },
+    body: { offsetX: 0, offsetY: 6, textAlign: 'center' },
+    accent: { offsetX: 0, offsetY: 26, textAlign: 'center' },
+  },
+  ticket: {
+    headline: { offsetX: 0, offsetY: -24, textAlign: 'center' },
+    body: { offsetX: 0, offsetY: 2, textAlign: 'center' },
+    accent: { offsetX: 0, offsetY: 28, textAlign: 'center' },
+  },
+  'top-bottom-split': {
+    headline: { offsetX: 0, offsetY: -34, textAlign: 'center' },
+    body: { offsetX: 0, offsetY: 22, textAlign: 'center' },
+    accent: { offsetX: 0, offsetY: 36, textAlign: 'center' },
+  },
+  'monogram-crest': {
+    headline: { offsetX: 0, offsetY: -14, textAlign: 'center' },
+    body: { offsetX: 0, offsetY: 12, textAlign: 'center' },
+    accent: { offsetX: 0, offsetY: -32, textAlign: 'center' },
+  },
+  'asymmetric-cascade': {
+    headline: { offsetX: -8, offsetY: -28, textAlign: 'left' },
+    body: { offsetX: 10, offsetY: 4, textAlign: 'right' },
+    accent: { offsetX: -8, offsetY: 30, textAlign: 'left' },
+  },
+  'bold-poster-stack': {
+    headline: { offsetX: -4, offsetY: -24, textAlign: 'left' },
+    body: { offsetX: -4, offsetY: 18, textAlign: 'left' },
+    accent: { offsetX: -4, offsetY: 34, textAlign: 'left' },
+  },
+  'ribbon-badge': {
+    headline: { offsetX: 0, offsetY: -26, textAlign: 'center' },
+    body: { offsetX: 0, offsetY: 6, textAlign: 'center' },
+    accent: { offsetX: 0, offsetY: 26, textAlign: 'center' },
+  },
+};
+
+/**
+ * Apply a Text Layout Preset's positions & alignments to Unlinked elements
+ * while keeping each element's custom font, size, weight, finish, backdrop,
+ * and color completely intact.
+ */
+export function applyLayoutPresetToUnlinkedElements(
+  presetId: TextLayoutPreset,
+  currentElements: {
+    headlineStyle: TextElementStyle;
+    accentStyle: TextElementStyle;
+    bodyStyle: TextElementStyle;
+  }
+): {
+  headlineStyle: TextElementStyle;
+  accentStyle: TextElementStyle;
+  bodyStyle: TextElementStyle;
+} {
+  const arrangement =
+    UNLINKED_LAYOUT_ARRANGEMENTS[presetId] ?? UNLINKED_LAYOUT_ARRANGEMENTS.classic;
+
+  return {
+    headlineStyle: {
+      ...currentElements.headlineStyle,
+      offsetX: clampTextOffset(arrangement.headline.offsetX),
+      offsetY: clampTextOffset(arrangement.headline.offsetY),
+      textAlign: arrangement.headline.textAlign,
+    },
+    bodyStyle: {
+      ...currentElements.bodyStyle,
+      offsetX: clampTextOffset(arrangement.body.offsetX),
+      offsetY: clampTextOffset(arrangement.body.offsetY),
+      textAlign: arrangement.body.textAlign,
+    },
+    accentStyle: {
+      ...currentElements.accentStyle,
+      offsetX: clampTextOffset(arrangement.accent.offsetX),
+      offsetY: clampTextOffset(arrangement.accent.offsetY),
+      textAlign: arrangement.accent.textAlign,
+    },
+  };
+}
+
 /**
  * Initialize independent Headline, Accent, and Body layer styles from the
- * current linked invitation settings so toggling Unlink preserves the visual
- * feel cleanly while letting each element diverge immediately.
+ * current linked invitation settings and active Text Layout Preset so toggling
+ * Unlink preserves the visual arrangement cleanly before elements diverge.
  */
 export function createInitialUnlinkedStyles(design: EviteDesign): {
   headlineStyle: TextElementStyle;
@@ -107,8 +223,9 @@ export function createInitialUnlinkedStyles(design: EviteDesign): {
 } {
   const sc = design.styleConfig;
   const baseOffsets = resolveTextOffsets(sc);
-  const defaultAlign: TextElementAlign =
-    sc.layoutPreset === 'modern-left' ? 'left' : 'center';
+  const arrangement =
+    UNLINKED_LAYOUT_ARRANGEMENTS[sc.layoutPreset] ??
+    UNLINKED_LAYOUT_ARRANGEMENTS.classic;
 
   const sharedBackdrop: TextElementBackdrop = {
     style: sc.backdropStyle ?? 'none',
@@ -131,10 +248,10 @@ export function createInitialUnlinkedStyles(design: EviteDesign): {
     effectIntensity: sc.effectIntensity ?? 65,
     textBackdrop: { ...sharedBackdrop },
     color: sc.headlineColor ?? design.textColor ?? '#1B3B2B',
-    textAlign: defaultAlign,
+    textAlign: arrangement.headline.textAlign,
     letterSpacing: sc.letterSpacing ?? 0,
-    offsetX: clampTextOffset(baseOffsets.x),
-    offsetY: clampTextOffset(baseOffsets.y - 16),
+    offsetX: clampTextOffset(baseOffsets.x + arrangement.headline.offsetX),
+    offsetY: clampTextOffset(baseOffsets.y + arrangement.headline.offsetY),
   };
 
   const bodyStyle: TextElementStyle = {
@@ -145,10 +262,10 @@ export function createInitialUnlinkedStyles(design: EviteDesign): {
     effectIntensity: sc.effectIntensity ?? 65,
     textBackdrop: sc.backdropStyle !== 'none' ? { ...sharedBackdrop } : { ...noneBackdrop },
     color: sc.bodyColor ?? design.textColor ?? '#1B3B2B',
-    textAlign: defaultAlign,
+    textAlign: arrangement.body.textAlign,
     letterSpacing: 0,
-    offsetX: clampTextOffset(baseOffsets.x),
-    offsetY: clampTextOffset(baseOffsets.y + 4),
+    offsetX: clampTextOffset(baseOffsets.x + arrangement.body.offsetX),
+    offsetY: clampTextOffset(baseOffsets.y + arrangement.body.offsetY),
   };
 
   const accentStyle: TextElementStyle = {
@@ -159,10 +276,10 @@ export function createInitialUnlinkedStyles(design: EviteDesign): {
     effectIntensity: sc.effectIntensity ?? 65,
     textBackdrop: { ...noneBackdrop },
     color: sc.accentColor ?? '#9E7B2F',
-    textAlign: defaultAlign,
+    textAlign: arrangement.accent.textAlign,
     letterSpacing: 0.05,
-    offsetX: clampTextOffset(baseOffsets.x),
-    offsetY: clampTextOffset(baseOffsets.y + 22),
+    offsetX: clampTextOffset(baseOffsets.x + arrangement.accent.offsetX),
+    offsetY: clampTextOffset(baseOffsets.y + arrangement.accent.offsetY),
   };
 
   return { headlineStyle, accentStyle, bodyStyle };
