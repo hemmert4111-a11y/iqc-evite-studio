@@ -126,6 +126,7 @@ export function AdminUploaderModal({
   const [defaultLayout, setDefaultLayout] = useState<TextLayoutPreset>('classic');
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const bgFileInputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
@@ -570,6 +571,18 @@ export function AdminUploaderModal({
 
   if (!isOpen) return null;
 
+  const handleClearBackgroundArtwork = () => {
+    if (previewUrl && previewUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(previewUrl);
+    }
+    setFile(null);
+    setPreviewUrl(null);
+    setAiGeneratedUrl(null);
+    if (bgFileInputRef.current) {
+      bgFileInputRef.current.value = '';
+    }
+  };
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!supabase) return;
@@ -914,19 +927,31 @@ export function AdminUploaderModal({
                 />
 
                 {aiGeneratedUrl && (
-                  <div className="flex items-center gap-3 rounded-[12px] border border-[var(--iqc-accent)] bg-[var(--iqc-gold-bg)] p-2.5">
-                    <img
-                      src={aiGeneratedUrl}
-                      alt="Generated AI background preview"
-                      crossOrigin="anonymous"
-                      className="h-24 w-auto rounded-[8px] object-cover"
-                    />
-                    <div className="text-[13px] text-[var(--iqc-text)]">
-                      <div className="font-semibold">Background ready to publish</div>
-                      <p className="text-[12px] text-[var(--iqc-text-muted)]">
-                        Name it and choose its category &amp; default typography below.
-                      </p>
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[var(--iqc-accent)] bg-[var(--iqc-gold-bg)] p-2.5">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <img
+                        src={aiGeneratedUrl}
+                        alt="Generated AI background preview"
+                        crossOrigin="anonymous"
+                        className="h-24 w-auto shrink-0 rounded-[8px] object-cover"
+                      />
+                      <div className="min-w-0 text-[13px] text-[var(--iqc-text)]">
+                        <div className="font-semibold">Background ready to publish</div>
+                        <p className="text-[12px] text-[var(--iqc-text-muted)]">
+                          Name it and choose its category &amp; default typography below.
+                        </p>
+                      </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={handleClearBackgroundArtwork}
+                      aria-label="Remove generated AI background"
+                      title="Remove generated background"
+                      className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[10px] border border-[var(--iqc-oxblood-border)] bg-[var(--iqc-oxblood-bg)] px-3 text-[12.5px] font-semibold text-[var(--iqc-oxblood-text)] transition-opacity duration-150 hover:opacity-90"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                      Remove
+                    </button>
                   </div>
                 )}
               </div>
@@ -1105,42 +1130,60 @@ export function AdminUploaderModal({
                 >
                   Background artwork (PNG / JPG / WebP / GIF / MP4 / WebM)
                 </label>
-                <label
-                  htmlFor="admin-tpl-file"
-                  className="flex min-h-[110px] cursor-pointer items-center justify-center gap-4 rounded-[12px] border border-dashed border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] p-3 transition-colors duration-150 hover:border-[var(--iqc-accent)]"
-                >
-                  {previewUrl ? (
-                    file && detectMediaTypeFromFile(file) === 'video' ? (
-                      <video
-                        crossOrigin="anonymous"
-                        src={previewUrl}
-                        autoPlay
-                        loop
-                        muted
-                        playsInline
-                        className="h-24 w-auto rounded-[8px] object-cover"
-                      />
+                <div className="flex min-h-[110px] flex-wrap items-center justify-between gap-3 rounded-[12px] border border-dashed border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] p-3 transition-colors duration-150 hover:border-[var(--iqc-accent)]">
+                  <label
+                    htmlFor="admin-tpl-file"
+                    className={`flex min-h-[84px] min-w-0 flex-1 cursor-pointer items-center gap-4 ${
+                      previewUrl ? 'justify-start' : 'justify-center'
+                    }`}
+                  >
+                    {previewUrl ? (
+                      file && detectMediaTypeFromFile(file) === 'video' ? (
+                        <video
+                          crossOrigin="anonymous"
+                          src={previewUrl}
+                          autoPlay
+                          loop
+                          muted
+                          playsInline
+                          className="h-24 w-auto shrink-0 rounded-[8px] object-cover"
+                        />
+                      ) : (
+                        <img
+                          src={previewUrl}
+                          alt="Template preview"
+                          className="h-24 w-auto shrink-0 rounded-[8px] object-cover"
+                        />
+                      )
                     ) : (
-                      <img
-                        src={previewUrl}
-                        alt="Template preview"
-                        className="h-24 w-auto rounded-[8px] object-cover"
-                      />
-                    )
-                  ) : (
-                    <ImagePlus className="h-6 w-6 text-[var(--iqc-accent-text)]" />
+                      <ImagePlus className="h-6 w-6 shrink-0 text-[var(--iqc-accent-text)]" />
+                    )}
+                    <div className="min-w-0 break-words text-[13px] text-[var(--iqc-text-muted)]">
+                      {file ? file.name : 'Click to choose background image, GIF, or MP4/WebM video'}
+                    </div>
+                    <input
+                      ref={bgFileInputRef}
+                      id="admin-tpl-file"
+                      type="file"
+                      accept="image/*,video/mp4,video/webm"
+                      onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                      className="sr-only"
+                    />
+                  </label>
+
+                  {(previewUrl || file) && (
+                    <button
+                      type="button"
+                      onClick={handleClearBackgroundArtwork}
+                      aria-label="Remove selected background artwork"
+                      title="Remove selected background artwork"
+                      className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[10px] border border-[var(--iqc-oxblood-border)] bg-[var(--iqc-oxblood-bg)] px-3 text-[12.5px] font-semibold text-[var(--iqc-oxblood-text)] transition-opacity duration-150 hover:opacity-90"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                      Remove
+                    </button>
                   )}
-                  <div className="text-[13px] text-[var(--iqc-text-muted)]">
-                    {file ? file.name : 'Click to choose background image, GIF, or MP4/WebM video'}
-                  </div>
-                  <input
-                    id="admin-tpl-file"
-                    type="file"
-                    accept="image/*,video/mp4,video/webm"
-                    onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                    className="sr-only"
-                  />
-                </label>
+                </div>
               </div>
             )}
 
