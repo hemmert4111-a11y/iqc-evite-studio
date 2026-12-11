@@ -106,16 +106,22 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
       detectMediaTypeFromUrl(template.imageUrl, template.mediaType) === 'video';
 
     const [isVideoPlaying, setIsVideoPlaying] = useState(true);
-    const [isVideoMuted, setIsVideoMuted] = useState(false);
+    const [isVideoMuted, setIsVideoMuted] = useState(true);
+    const [videoDecodeError, setVideoDecodeError] = useState(false);
     const [videoVolume, setVideoVolume] = useState(1);
     const [videoCurrentTime, setVideoCurrentTime] = useState(0);
     const [videoDuration, setVideoDuration] = useState(0);
     const [controlsVisibleOnTap, setControlsVisibleOnTap] = useState(false);
     const volumeRef = useRef(1);
 
-    // Mount playback + explicit hardware decoder teardown on switch/unmount
+    // Reset decode error flag whenever the background source changes
     useEffect(() => {
-      if (!isVideoBackground || hideBackgroundForOverlayCapture) return;
+      setVideoDecodeError(false);
+    }, [template.id, template.imageUrl]);
+
+    // Reliable muted autoplay on mount or whenever a new video template is selected
+    useEffect(() => {
+      if (!isVideoBackground || hideBackgroundForOverlayCapture || videoDecodeError) return;
       const videoEl = bgVideoRef.current;
       if (!videoEl) return;
 
@@ -125,39 +131,37 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
 
       videoEl.style.opacity = '1';
       videoEl.style.display = 'block';
+      videoEl.muted = true;
+      videoEl.defaultMuted = true;
       videoEl.playsInline = true;
       videoEl.loop = true;
+
       try {
         videoEl.currentTime = 0;
       } catch {
         // Ignore if metadata has not loaded yet
       }
 
+      // Reload & start playback cleanly when switching video URLs
+      try {
+        videoEl.load();
+      } catch {
+        // Ignore load errors if browser already started loading
+      }
+
       const startPlayback = async () => {
         try {
-          videoEl.muted = false;
-          videoEl.defaultMuted = false;
-          videoEl.volume = volumeRef.current;
+          videoEl.muted = true;
+          videoEl.defaultMuted = true;
           await videoEl.play();
           if (!cancelled) {
-            setIsVideoMuted(false);
+            setIsVideoMuted(true);
             setIsVideoPlaying(true);
           }
         } catch {
-          // Automatic muted fallback + "Tap to Unmute" pill when browser blocks unmuted autoplay
-          try {
-            videoEl.muted = true;
-            videoEl.defaultMuted = true;
-            await videoEl.play();
-            if (!cancelled) {
-              setIsVideoMuted(true);
-              setIsVideoPlaying(true);
-            }
-          } catch {
-            if (!cancelled) {
-              setIsVideoMuted(true);
-              setIsVideoPlaying(false);
-            }
+          if (!cancelled) {
+            setIsVideoMuted(true);
+            setIsVideoPlaying(false);
           }
         }
       };
@@ -166,18 +170,32 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
 
       return () => {
         cancelled = true;
-        if (videoEl) {
-          videoEl.pause();
-          videoEl.removeAttribute('src');
-          videoEl.load();
-        }
+        // Pause on cleanup without stripping `src` (React 19 StrictMode remount-safe)
+        videoEl.pause();
       };
     }, [
       isVideoBackground,
       template.id,
       template.imageUrl,
       hideBackgroundForOverlayCapture,
+      videoDecodeError,
     ]);
+
+    // Restart background video from 0:00 whenever Replay Animation is clicked
+    useEffect(() => {
+      if (motionReplayKey <= 0 || !isVideoBackground || hideBackgroundForOverlayCapture) return;
+      const videoEl = bgVideoRef.current;
+      if (!videoEl) return;
+      try {
+        videoEl.currentTime = 0;
+      } catch {
+        // Ignore if metadata not loaded yet
+      }
+      void videoEl
+        .play()
+        .then(() => setIsVideoPlaying(true))
+        .catch(() => {});
+    }, [motionReplayKey, isVideoBackground, hideBackgroundForOverlayCapture]);
 
     const handleToggleVideoPlay = (e: React.MouseEvent) => {
       e.stopPropagation();
@@ -929,7 +947,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
       >
         {/* Background Template Media: strictly ONE active <video> OR <img> branch */}
         {!hideBackgroundForOverlayCapture &&
-          (isVideoBackground ? (
+          (isVideoBackground && !videoDecodeError ? (
             <video
               ref={bgVideoRef}
               key={`${template.id}-${template.imageUrl}`}
@@ -937,12 +955,34 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
               src={template.imageUrl}
               autoPlay
               loop
+              muted
               playsInline
+              preload="auto"
               onLoadedMetadata={(e) => {
                 const dur = e.currentTarget.duration;
                 if (Number.isFinite(dur) && dur > 0) {
                   setVideoDuration(dur);
                 }
+              }}
+              onLoadedData={(e) => {
+                if (e.currentTarget.paused && isVideoPlaying) {
+                  e.currentTarget.muted = isVideoMuted;
+                  void e.currentTarget.play().catch(() => {});
+                }
+              }}
+              onCanPlay={(e) => {
+                if (e.currentTarget.paused && isVideoPlaying) {
+                  e.currentTarget.muted = isVideoMuted;
+                  void e.currentTarget.play().catch(() => {});
+                }
+              }}
+              onError={() => {
+                console.warn(
+                  '[EvitePreviewCard] Background video failed to load or decode; falling back cleanly:',
+                  template.imageUrl
+                );
+                setVideoDecodeError(true);
+                setIsVideoPlaying(false);
               }}
               onTimeUpdate={(e) => {
                 setVideoCurrentTime(e.currentTarget.currentTime);
@@ -950,9 +990,18 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
               onPlay={() => setIsVideoPlaying(true)}
               onPause={() => setIsVideoPlaying(false)}
               data-evite-bg-video="true"
-              className="absolute inset-0 block h-full w-full object-cover opacity-100"
+              className="absolute inset-0 z-0 block h-full w-full object-cover opacity-100"
               style={bgTransformStyle}
             />
+          ) : isVideoBackground && videoDecodeError ? (
+            <div
+              aria-label="Video background unavailable"
+              className="absolute inset-0 z-0 flex items-end justify-center bg-gradient-to-b from-[#161b26] via-[#1f2937] to-[#111827] p-4"
+            >
+              <span className="rounded-full bg-black/50 px-3 py-1 text-[11px] font-medium text-white/75 backdrop-blur-sm">
+                Video format could not be decoded by this browser
+              </span>
+            </div>
           ) : (
             <img
               key={`${template.id}-${template.imageUrl}`}
@@ -961,7 +1010,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
               crossOrigin="anonymous"
               draggable={false}
               data-evite-bg-img="true"
-              className="absolute inset-0 h-full w-full object-cover"
+              className="absolute inset-0 z-0 h-full w-full object-cover"
               style={bgTransformStyle}
             />
           ))}

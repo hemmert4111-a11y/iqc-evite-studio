@@ -2201,13 +2201,21 @@ export default function App() {
                 />
               )}
 
-              {/* Replay Animation Bar below Live Canvas (shown when a Motion Effect is active) */}
-              {hasMotionEffect && (
-                <div className="mt-3.5 flex w-full max-w-[376px] items-center justify-between gap-2 rounded-[12px] border border-[var(--iqc-border)] bg-[var(--iqc-surface)]/85 px-3 py-1.5">
+              {/* Replay Animation Bar below Live Canvas (shown when a Motion Effect or Animated Video/GIF Background is active) */}
+              {!isArtistPadOpen && (hasMotionEffect || hasAnimatedBg) && (
+                <div
+                  className={`mt-3.5 flex w-full items-center justify-between gap-2 rounded-[12px] border border-[var(--iqc-border)] bg-[var(--iqc-surface)]/85 px-3 py-1.5 ${
+                    design.styleConfig.aspectRatio === '7:5' ? 'max-w-[520px]' : 'max-w-[376px]'
+                  }`}
+                >
                   <span className="inline-flex min-w-0 items-center gap-1.5 text-[12px] font-medium text-[var(--iqc-text-muted)]">
                     <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--iqc-accent-text)]" />
                     <span className="truncate">
-                      4s Loop • {activeMotionOption.shortLabel}
+                      {hasMotionEffect
+                        ? `4s Loop • ${activeMotionOption.shortLabel}`
+                        : activeBgMediaType === 'video'
+                        ? 'Looping Video'
+                        : 'Animated GIF'}
                     </span>
                   </span>
                   <button
