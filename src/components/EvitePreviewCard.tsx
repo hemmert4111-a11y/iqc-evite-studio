@@ -41,6 +41,7 @@ import {
   isGradientValue,
   parseColorGradient,
 } from '../utils/colorGradients';
+import { getAspectRatioConfig } from '../utils/aspectRatios';
 import { MotionOverlayCanvas } from './MotionOverlayCanvas';
 
 interface EvitePreviewCardProps {
@@ -621,10 +622,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
       });
     };
 
-    const aspectClass =
-      styleConfig.aspectRatio === '9:16'
-        ? 'aspect-[9/16] max-w-[310px]'
-        : 'aspect-[5/7] max-w-[376px]';
+    const aspectClass = getAspectRatioConfig(styleConfig.aspectRatio).previewCardClass;
 
     const baseTitlePx = headlineFont.isScript ? 44 : 31;
     const computedTitlePx = Math.round((baseTitlePx * styleConfig.titleSize) / 100);

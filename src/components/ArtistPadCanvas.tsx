@@ -56,6 +56,7 @@ import {
 import { applyColorAdjustmentInPlace } from '../utils/artistEffects';
 import { compressCanvasForDraft } from '../utils/artistDraftStorage';
 import { getOrLoadStampImage, renderStampAtPoint } from '../utils/artistStamps';
+import { getAspectRatioConfig } from '../utils/aspectRatios';
 import {
   drawActiveSelectionOnContext,
   drawSelectionOverlay,
@@ -112,8 +113,9 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
     },
     ref
   ) {
-    const canvasW = 900;
-    const canvasH = aspectRatio === '9:16' ? 1600 : 1260;
+    const ratioCfg = getAspectRatioConfig(aspectRatio);
+    const canvasW = ratioCfg.artistCanvasDimensions.width;
+    const canvasH = ratioCfg.artistCanvasDimensions.height;
 
     // Viewport Zoom & Pan state (purely visual — never baked into exports)
     const [zoom, setZoom] = useState(1);
@@ -1514,10 +1516,7 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
       }
     };
 
-    const aspectClass =
-      aspectRatio === '9:16'
-        ? 'aspect-[9/16] max-w-[310px]'
-        : 'aspect-[5/7] max-w-[376px]';
+    const aspectClass = ratioCfg.previewCardClass;
 
     const bgStyle: React.CSSProperties =
       padState.canvasBg === 'transparent'

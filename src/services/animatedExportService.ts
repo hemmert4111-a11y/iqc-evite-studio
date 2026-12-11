@@ -17,6 +17,7 @@ import {
   loadCorsSafeSpriteImage,
   MOTION_LOOP_DURATION_MS,
 } from '../utils/motionEngine';
+import { getAspectRatioConfig } from '../utils/aspectRatios';
 
 export interface AnimatedVideoFormat {
   mimeType: string;
@@ -118,9 +119,7 @@ export function getExportDimensions(aspectRatio: AspectRatioMode): {
   width: number;
   height: number;
 } {
-  return aspectRatio === '9:16'
-    ? { width: 1080, height: 1920 }
-    : { width: 1080, height: 1512 };
+  return getAspectRatioConfig(aspectRatio).videoDimensions;
 }
 
 function drawCoverWithTransform(

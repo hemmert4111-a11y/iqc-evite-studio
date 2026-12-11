@@ -74,6 +74,11 @@ import {
   type DownloadAccessState,
 } from './utils/downloadGate';
 import { getFallbackSolidColor } from './utils/colorGradients';
+import {
+  detectOrientationFromDimensions,
+  getAspectRatioConfig,
+  probeMediaDimensions,
+} from './utils/aspectRatios';
 import { supabase } from './lib/supabase';
 import { ArtistPadCanvas } from './components/ArtistPadCanvas';
 import { ArtistPadPanel } from './components/ArtistPadPanel';
@@ -609,32 +614,46 @@ export default function App() {
       const nextEffect = tpl.defaultEffect ?? 'none';
       const nextLayout = tpl.defaultLayout ?? 'classic';
       const preAttached = buildTemplatePreAttachedFrames(tpl);
+      const mediaType = tpl.mediaType ?? detectMediaTypeFromUrl(tpl.imageUrl);
 
-      setDesign((prev) => {
-        const userFrames = (prev.styleConfig.photoFrames ?? []).filter(
-          (f) => !f.fromTemplate
-        );
-        return {
-          ...prev,
-          templateId: tpl.id,
-          fontStyle: nextHeadlineFont,
-          textColor: nextHeadlineColor,
-          styleConfig: {
-            ...prev.styleConfig,
-            bodyFontStyle: nextBodyFont,
-            headlineColor: nextHeadlineColor,
-            bodyColor: nextBodyColor,
-            accentColor: nextAccentColor,
-            frameColor: nextAccentColor,
-            textEffect: nextEffect,
-            layoutPreset: nextLayout,
-            photoFrames: [...preAttached, ...userFrames],
-          },
-        };
+      void probeMediaDimensions(tpl.imageUrl, mediaType).then((dims) => {
+        setDesign((prev) => {
+          const userFrames = (prev.styleConfig.photoFrames ?? []).filter(
+            (f) => !f.fromTemplate
+          );
+          const detectedRatio = dims
+            ? detectOrientationFromDimensions(
+                dims.width,
+                dims.height,
+                prev.styleConfig.aspectRatio
+              )
+            : prev.styleConfig.aspectRatio;
+          const switchedOrientation = detectedRatio !== prev.styleConfig.aspectRatio;
+
+          return {
+            ...prev,
+            templateId: tpl.id,
+            fontStyle: nextHeadlineFont,
+            textColor: nextHeadlineColor,
+            styleConfig: {
+              ...prev.styleConfig,
+              aspectRatio: detectedRatio,
+              ...(switchedOrientation ? { bgZoom: 100, bgPanX: 0, bgPanY: 0 } : {}),
+              bodyFontStyle: nextBodyFont,
+              headlineColor: nextHeadlineColor,
+              bodyColor: nextBodyColor,
+              accentColor: nextAccentColor,
+              frameColor: nextAccentColor,
+              textEffect: nextEffect,
+              layoutPreset: nextLayout,
+              photoFrames: [...preAttached, ...userFrames],
+            },
+          };
+        });
+        if (preAttached.length > 0) {
+          setSelectedFrameUid(preAttached[0].uid);
+        }
       });
-      if (preAttached.length > 0) {
-        setSelectedFrameUid(preAttached[0].uid);
-      }
     },
     [allTemplates, setDesign]
   );
@@ -645,36 +664,48 @@ export default function App() {
       const baseName = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim();
 
       const applyUploadedTemplate = (mediaUrl: string) => {
-        const newTemplate: EviteTemplate = {
-          id: `custom-${Date.now().toString(36)}`,
-          name: baseName || (mediaType === 'video' ? 'Custom Video' : 'Custom Upload'),
-          category: 'Minimalist',
-          imageUrl: mediaUrl,
-          defaultTextColor: '#FFFDF8',
-          recommendedBackdrop: 'soft',
-          mediaType,
-          isCustom: true,
-        };
-        setCustomTemplates((prev) => [newTemplate, ...prev]);
-        setDesign((prev) => ({
-          ...prev,
-          templateId: newTemplate.id,
-          textColor: newTemplate.defaultTextColor,
-          styleConfig: {
-            ...prev.styleConfig,
-            bgZoom: 100,
-            bgPanX: 0,
-            bgPanY: 0,
-            headlineColor: newTemplate.defaultTextColor,
-            bodyColor: newTemplate.defaultTextColor,
-            backdropStyle:
-              prev.styleConfig.backdropStyle === 'none'
-                ? 'frosted-glass'
-                : prev.styleConfig.backdropStyle,
-            backdropColor: '#0F1C2E',
-            backdropOpacity: 62,
-          },
-        }));
+        void probeMediaDimensions(mediaUrl, mediaType).then((dims) => {
+          const newTemplate: EviteTemplate = {
+            id: `custom-${Date.now().toString(36)}`,
+            name: baseName || (mediaType === 'video' ? 'Custom Video' : 'Custom Upload'),
+            category: 'Minimalist',
+            imageUrl: mediaUrl,
+            defaultTextColor: '#FFFDF8',
+            recommendedBackdrop: 'soft',
+            mediaType,
+            isCustom: true,
+          };
+          setCustomTemplates((prev) => [newTemplate, ...prev]);
+          setDesign((prev) => {
+            const detectedRatio = dims
+              ? detectOrientationFromDimensions(
+                  dims.width,
+                  dims.height,
+                  prev.styleConfig.aspectRatio
+                )
+              : prev.styleConfig.aspectRatio;
+            return {
+              ...prev,
+              templateId: newTemplate.id,
+              textColor: newTemplate.defaultTextColor,
+              styleConfig: {
+                ...prev.styleConfig,
+                aspectRatio: detectedRatio,
+                bgZoom: 100,
+                bgPanX: 0,
+                bgPanY: 0,
+                headlineColor: newTemplate.defaultTextColor,
+                bodyColor: newTemplate.defaultTextColor,
+                backdropStyle:
+                  prev.styleConfig.backdropStyle === 'none'
+                    ? 'frosted-glass'
+                    : prev.styleConfig.backdropStyle,
+                backdropColor: '#0F1C2E',
+                backdropOpacity: 62,
+              },
+            };
+          });
+        });
       };
 
       // Use zero-copy blob URL for video/GIF backgrounds to keep mobile & desktop smooth
@@ -695,25 +726,42 @@ export default function App() {
   );
 
   /**
-   * Strictly applies a generated AI background image to the canvas without altering
-   * any invitation text, fonts, colors, effects, layout, or placed SVG stickers.
+   * Strictly applies a generated AI background (or Artist Pad artwork) to the canvas
+   * with automatic orientation detection, without altering invitation text, fonts, colors, or stickers.
    */
   const handleApplyGeneratedBackground = useCallback(
     (imageUrl: string, suggestedName: string) => {
-      const newTemplate: EviteTemplate = {
-        id: `ai-bg-${Date.now().toString(36)}`,
-        name: suggestedName || 'AI Background',
-        category: 'Minimalist',
-        imageUrl,
-        defaultTextColor: design.styleConfig.headlineColor,
-        recommendedBackdrop: 'none',
-        isCustom: true,
-      };
-      setCustomTemplates((prev) => [newTemplate, ...prev]);
-      setDesign((prev) => ({
-        ...prev,
-        templateId: newTemplate.id,
-      }));
+      void probeMediaDimensions(imageUrl, 'image').then((dims) => {
+        const newTemplate: EviteTemplate = {
+          id: `ai-bg-${Date.now().toString(36)}`,
+          name: suggestedName || 'AI Background',
+          category: 'Minimalist',
+          imageUrl,
+          defaultTextColor: design.styleConfig.headlineColor,
+          recommendedBackdrop: 'none',
+          isCustom: true,
+        };
+        setCustomTemplates((prev) => [newTemplate, ...prev]);
+        setDesign((prev) => {
+          const detectedRatio = dims
+            ? detectOrientationFromDimensions(
+                dims.width,
+                dims.height,
+                prev.styleConfig.aspectRatio
+              )
+            : prev.styleConfig.aspectRatio;
+          const switchedOrientation = detectedRatio !== prev.styleConfig.aspectRatio;
+          return {
+            ...prev,
+            templateId: newTemplate.id,
+            styleConfig: {
+              ...prev.styleConfig,
+              aspectRatio: detectedRatio,
+              ...(switchedOrientation ? { bgZoom: 100, bgPanX: 0, bgPanY: 0 } : {}),
+            },
+          };
+        });
+      });
     },
     [design.styleConfig.headlineColor, setDesign]
   );
@@ -1506,16 +1554,36 @@ export default function App() {
       // Let React clear any element selection ring before rasterizing
       await new Promise((resolve) => window.requestAnimationFrame(resolve));
 
+      const targetPng = getAspectRatioConfig(design.styleConfig.aspectRatio).pngDimensions;
+      const cardRect = cardRef.current.getBoundingClientRect();
+      const computedPixelRatio = Math.max(
+        2,
+        Math.min(4.5, targetPng.width / Math.max(1, cardRect.width))
+      );
+
       let dataUrl: string;
-      if (hasMotionEffect) {
-        const exportCanvas = await toCanvas(cardRef.current, {
-          pixelRatio: 3,
-          cacheBust: true,
-        });
-        const exportCtx = exportCanvas.getContext('2d');
-        let tempSpriteBlob: string | undefined;
-        try {
-          if (exportCtx) {
+      const capturedCanvas = await toCanvas(cardRef.current, {
+        pixelRatio: computedPixelRatio,
+        cacheBust: true,
+      });
+
+      const exportCanvas = document.createElement('canvas');
+      exportCanvas.width = targetPng.width;
+      exportCanvas.height = targetPng.height;
+      const exportCtx = exportCanvas.getContext('2d');
+
+      if (exportCtx) {
+        exportCtx.drawImage(
+          capturedCanvas,
+          0,
+          0,
+          targetPng.width,
+          targetPng.height
+        );
+
+        if (hasMotionEffect) {
+          let tempSpriteBlob: string | undefined;
+          try {
             let customSpriteImg: HTMLImageElement | null = null;
             if (
               design.styleConfig.motionEffect === 'custom-sprite' &&
@@ -1537,16 +1605,16 @@ export default function App() {
               design.styleConfig.customParticle ?? null,
               customSpriteImg
             );
-          }
-          dataUrl = exportCanvas.toDataURL('image/png');
-        } finally {
-          if (tempSpriteBlob) {
-            URL.revokeObjectURL(tempSpriteBlob);
+          } finally {
+            if (tempSpriteBlob) {
+              URL.revokeObjectURL(tempSpriteBlob);
+            }
           }
         }
+        dataUrl = exportCanvas.toDataURL('image/png');
       } else {
         dataUrl = await toPng(cardRef.current, {
-          pixelRatio: 3,
+          pixelRatio: computedPixelRatio,
           cacheBust: true,
         });
       }
@@ -2038,7 +2106,13 @@ export default function App() {
           <div className="lg:sticky lg:top-20 lg:col-span-6">
             <div className="iqc-stage-bg flex flex-col items-center rounded-[24px] border border-[var(--iqc-border)] px-4 py-4 sm:px-6 sm:py-5">
               {/* Studio Toolbar above Canvas: Undo / Redo + Mode / Ratio Indicator */}
-              <div className="mb-4 flex w-full max-w-[420px] items-center justify-between gap-2">
+              <div
+                className={`mb-4 flex w-full items-center justify-between gap-2 ${
+                  design.styleConfig.aspectRatio === '7:5'
+                    ? 'max-w-[520px]'
+                    : 'max-w-[420px]'
+                }`}
+              >
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
@@ -2074,9 +2148,7 @@ export default function App() {
                   </button>
                 ) : (
                   <span className="rounded-[10px] border border-[var(--iqc-divider)] bg-[var(--iqc-surface)]/80 px-3 py-2 text-[12px] font-medium text-[var(--iqc-text-muted)]">
-                    {design.styleConfig.aspectRatio === '9:16'
-                      ? '9:16 Story'
-                      : '5:7 Invite'}
+                    {getAspectRatioConfig(design.styleConfig.aspectRatio).label}
                   </span>
                 )}
               </div>

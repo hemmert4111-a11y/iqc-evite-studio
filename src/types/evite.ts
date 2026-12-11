@@ -42,7 +42,7 @@ export type TemplateCategory =
   | 'Dinner & Cocktail'
   | 'Minimalist';
 
-export type AspectRatioMode = '5:7' | '9:16';
+export type AspectRatioMode = '5:7' | '7:5' | '9:16';
 
 export type TextLayoutPreset =
   | 'classic'

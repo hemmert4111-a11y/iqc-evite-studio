@@ -9,7 +9,9 @@ function buildPrompt({ theme, artStyle, colorMood, composition, aspectRatio }) {
   const ratioNote =
     aspectRatio === '9:16'
       ? 'Vertical 9:16 mobile story aspect ratio.'
-      : 'Vertical 5:7 portrait invitation card aspect ratio.';
+      : aspectRatio === '7:5'
+        ? 'Horizontal 7:5 wide landscape postcard invitation aspect ratio.'
+        : 'Vertical 5:7 portrait invitation card aspect ratio.';
 
   return `Invitation card background artwork only, ${artStyle} style depicting ${motif}, ${colorMood} color palette, ${composition} layout with clean open negative space in the center for event typography, flat stationery texture, strictly NO text, NO words, NO letters, NO numbers, NO watermarks, NO signatures. ${ratioNote}`;
 }
@@ -20,7 +22,8 @@ async function callGeminiImageApi(apiKey, prompt, aspectRatio) {
     model
   )}:generateContent`;
 
-  const geminiAspect = aspectRatio === '9:16' ? '9:16' : '3:4';
+  const geminiAspect =
+    aspectRatio === '9:16' ? '9:16' : aspectRatio === '7:5' ? '4:3' : '3:4';
 
   const makeRequest = (includeImageConfig) =>
     fetch(endpoint, {
@@ -129,7 +132,12 @@ export const handler = async (event) => {
     typeof body.composition === 'string' && body.composition.trim()
       ? body.composition.trim()
       : 'Open Center';
-  const aspectRatio = body.aspectRatio === '9:16' ? '9:16' : '5:7';
+  const aspectRatio =
+    body.aspectRatio === '9:16'
+      ? '9:16'
+      : body.aspectRatio === '7:5'
+        ? '7:5'
+        : '5:7';
   const mode = body.mode === 'admin' ? 'admin' : 'buyer';
 
   const prompt = buildPrompt({

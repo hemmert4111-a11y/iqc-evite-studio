@@ -887,7 +887,7 @@ export function AdminUploaderModal({
                     Target aspect ratio
                   </span>
                   <div className="inline-flex rounded-[8px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)] p-0.5">
-                    {(['5:7', '9:16'] as const).map((ratio) => (
+                    {(['5:7', '7:5', '9:16'] as const).map((ratio) => (
                       <button
                         key={ratio}
                         type="button"

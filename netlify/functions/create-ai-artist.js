@@ -7,7 +7,8 @@ async function callGeminiArtistApi(apiKey, parts, aspectRatio) {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model
   )}:generateContent`;
-  const geminiAspect = aspectRatio === '9:16' ? '9:16' : '3:4';
+  const geminiAspect =
+    aspectRatio === '9:16' ? '9:16' : aspectRatio === '7:5' ? '4:3' : '3:4';
 
   const makeRequest = (includeImageConfig) =>
     fetch(endpoint, {
@@ -105,7 +106,12 @@ export const handler = async (event) => {
     typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 180) : '';
   const textPhrase =
     typeof body.text === 'string' ? body.text.trim().slice(0, 80) : '';
-  const aspectRatio = body.aspectRatio === '9:16' ? '9:16' : '5:7';
+  const aspectRatio =
+    body.aspectRatio === '9:16'
+      ? '9:16'
+      : body.aspectRatio === '7:5'
+        ? '7:5'
+        : '5:7';
 
   if (mode === 'stylize-text' && !textPhrase) {
     return {

@@ -7,6 +7,7 @@ import {
   Frame,
   Image,
   ImagePlus,
+  RectangleHorizontal,
   RectangleVertical,
   RotateCcw,
   Smartphone,
@@ -125,6 +126,17 @@ export function TemplatesTab({
   >('All');
 
   const [showAiGenerator, setShowAiGenerator] = useState(false);
+  const [landscapeTemplateIds, setLandscapeTemplateIds] = useState<
+    Record<string, boolean>
+  >({});
+
+  const markTemplateOrientation = (id: string, width: number, height: number) => {
+    if (width <= 0 || height <= 0) return;
+    const isLandscape = width > height;
+    setLandscapeTemplateIds((prev) =>
+      prev[id] === isLandscape ? prev : { ...prev, [id]: isLandscape }
+    );
+  };
   const [autoRemoveFrameBg, setAutoRemoveFrameBg] = useState(true);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const customFrameInputRef = useRef<HTMLInputElement>(null);
@@ -359,6 +371,13 @@ export function TemplatesTab({
                 loop
                 muted
                 playsInline
+                onLoadedMetadata={(e) => {
+                  markTemplateOrientation(
+                    tpl.id,
+                    e.currentTarget.videoWidth,
+                    e.currentTarget.videoHeight
+                  );
+                }}
                 onMouseEnter={(e) => {
                   void e.currentTarget.play().catch(() => {});
                 }}
@@ -373,6 +392,13 @@ export function TemplatesTab({
                 src={tpl.imageUrl}
                 alt={tpl.name}
                 crossOrigin="anonymous"
+                onLoad={(e) => {
+                  markTemplateOrientation(
+                    tpl.id,
+                    e.currentTarget.naturalWidth,
+                    e.currentTarget.naturalHeight
+                  );
+                }}
                 className="h-full w-full object-cover transition-transform duration-200 ease-out group-hover:scale-[1.03]"
                 draggable={false}
               />
@@ -385,12 +411,20 @@ export function TemplatesTab({
                 {badgeLabel}
               </span>
             )}
-            {mediaType !== 'image' && (
-              <span className="absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white backdrop-blur-xs">
-                <Film className="h-2.5 w-2.5 text-[#F3D89B]" />
-                {mediaType === 'video' ? 'Video' : 'GIF'}
-              </span>
-            )}
+            <div className="pointer-events-none absolute bottom-1.5 left-1.5 flex flex-wrap items-center gap-1">
+              {mediaType !== 'image' && (
+                <span className="inline-flex items-center gap-1 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white backdrop-blur-xs">
+                  <Film className="h-2.5 w-2.5 text-[#F3D89B]" />
+                  {mediaType === 'video' ? 'Video' : 'GIF'}
+                </span>
+              )}
+              {landscapeTemplateIds[tpl.id] && (
+                <span className="inline-flex items-center gap-1 rounded bg-black/75 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-[#F3D89B] backdrop-blur-xs">
+                  <RectangleHorizontal className="h-2.5 w-2.5" />
+                  Landscape
+                </span>
+              )}
+            </div>
             {isSelected && (
               <span className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)] shadow-sm">
                 <Check className="h-3 w-3 stroke-[2.75]" />
@@ -871,7 +905,7 @@ export function TemplatesTab({
           <div
             role="radiogroup"
             aria-label="Canvas aspect ratio"
-            className="grid grid-cols-2 gap-2"
+            className="grid grid-cols-1 gap-2 sm:grid-cols-3"
           >
             {(
               [
@@ -880,6 +914,12 @@ export function TemplatesTab({
                   label: '5:7 Invite',
                   sub: 'Classic card',
                   icon: RectangleVertical,
+                },
+                {
+                  id: '7:5',
+                  label: '7:5 Landscape',
+                  sub: 'Postcard / Wide',
+                  icon: RectangleHorizontal,
                 },
                 {
                   id: '9:16',
@@ -898,7 +938,7 @@ export function TemplatesTab({
                   role="radio"
                   aria-checked={active}
                   onClick={() => onUpdateStyle('aspectRatio', opt.id as AspectRatioMode)}
-                  className={`flex min-h-[48px] items-center gap-2.5 rounded-[10px] border px-3 py-2 text-left transition-[background-color,border-color] duration-150 ${
+                  className={`flex min-h-[48px] items-center gap-2 rounded-[10px] border px-2.5 py-2 text-left transition-[background-color,border-color] duration-150 ${
                     active
                       ? 'border-[var(--iqc-accent)] bg-[var(--iqc-gold-bg)] text-[var(--iqc-text)]'
                       : 'border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] text-[var(--iqc-text-muted)] hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)]'
@@ -910,10 +950,12 @@ export function TemplatesTab({
                     }`}
                   />
                   <div className="min-w-0">
-                    <div className="text-[13px] font-semibold leading-tight text-[var(--iqc-text)]">
+                    <div className="truncate text-[12.5px] font-semibold leading-tight text-[var(--iqc-text)]">
                       {opt.label}
                     </div>
-                    <div className="text-[12px] text-[var(--iqc-text-muted)]">{opt.sub}</div>
+                    <div className="truncate text-[11px] text-[var(--iqc-text-muted)]">
+                      {opt.sub}
+                    </div>
                   </div>
                 </button>
               );
