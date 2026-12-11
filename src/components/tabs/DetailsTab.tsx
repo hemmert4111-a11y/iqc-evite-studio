@@ -1,4 +1,4 @@
-import { RotateCcw } from 'lucide-react';
+import { Link2, RotateCcw, Unlink2 } from 'lucide-react';
 import type {
   EviteDesign,
   StudioStyleConfig,
@@ -17,6 +17,7 @@ interface DetailsTabProps {
     value: StudioStyleConfig[K],
     options?: { coalesce?: boolean }
   ) => void;
+  onToggleTextUnlinked: (unlinked: boolean) => void;
   onReset: () => void;
 }
 
@@ -81,8 +82,10 @@ export function DetailsTab({
   design,
   onUpdateField,
   onUpdateStyle,
+  onToggleTextUnlinked,
   onReset,
 }: DetailsTabProps) {
+  const isTextUnlinked = design.styleConfig.isTextUnlinked === true;
   return (
     <div className="space-y-5">
       {/* Event Input Fields */}
@@ -184,9 +187,39 @@ export function DetailsTab({
 
       {/* Text Layout Presets */}
       <div className="border-t border-[var(--iqc-divider)] pt-4">
-        <span className="mb-2 block text-[14px] font-semibold text-[var(--iqc-text)]">
-          Text layout preset
-        </span>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <span className="text-[14px] font-semibold text-[var(--iqc-text)]">
+            Text layout preset
+          </span>
+          <button
+            type="button"
+            data-details-unlink-toggle="true"
+            onClick={() => onToggleTextUnlinked(!isTextUnlinked)}
+            className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full border px-2.5 text-[11.5px] font-semibold transition-[background-color,border-color,color] duration-150 ${
+              isTextUnlinked
+                ? 'border-[var(--iqc-accent)] bg-[var(--iqc-gold-bg)] text-[var(--iqc-accent-text)]'
+                : 'border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] text-[var(--iqc-text-muted)] hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)]'
+            }`}
+            title="Switch between Linked unified layout and Unlinked independent Headline, Accent, and Body layers"
+          >
+            {isTextUnlinked ? (
+              <>
+                <Unlink2 className="h-3.5 w-3.5" />
+                Unlinked Layers
+              </>
+            ) : (
+              <>
+                <Link2 className="h-3.5 w-3.5" />
+                Linked Layers
+              </>
+            )}
+          </button>
+        </div>
+        {isTextUnlinked && (
+          <p className="mb-2.5 rounded-[10px] border border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] px-3 py-2 text-[11.5px] leading-snug text-[var(--iqc-text-muted)]">
+            Headline, Accent, and Body are currently <strong className="text-[var(--iqc-text)]">Unlinked</strong>. Switch back to Linked or click any preset below to use a unified layout.
+          </p>
+        )}
         <div
           role="radiogroup"
           aria-label="Text layout preset"

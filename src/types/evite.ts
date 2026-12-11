@@ -32,6 +32,7 @@ import type {
   HolidaySubcategory,
   StudioMainCategory,
 } from '../data/categories';
+import type { TextElementStyle } from '../utils/textElements';
 
 export type { ElementMainCategory, HolidaySubcategory, StudioMainCategory };
 
@@ -319,6 +320,14 @@ export interface StudioStyleConfig {
   textOffsetY: number;
   /** Legacy vertical text offset in px (retained for backward compatibility with older drafts) */
   verticalOffset?: number;
+  /** When true, Headline, Accent, and Body render & drag as independent layers */
+  isTextUnlinked?: boolean;
+  /** Per-element style/offset override for Headline when unlinked */
+  headlineStyle?: TextElementStyle;
+  /** Per-element style/offset override for Accent when unlinked */
+  accentStyle?: TextElementStyle;
+  /** Per-element style/offset override for Body when unlinked */
+  bodyStyle?: TextElementStyle;
   textEffect: TextEffectMode;
   /** Effect intensity (0 - 100 %) */
   effectIntensity: number;

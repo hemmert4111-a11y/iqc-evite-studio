@@ -76,6 +76,12 @@ import {
 import { getFallbackSolidColor } from './utils/colorGradients';
 import { clampTextOffset } from './utils/textPositioning';
 import {
+  createInitialUnlinkedStyles,
+  patchUnlinkedElementInStyleConfig,
+  type TextElementRole,
+  type TextElementStyle,
+} from './utils/textElements';
+import {
   detectOrientationFromDimensions,
   getAspectRatioConfig,
   probeMediaDimensions,
@@ -217,6 +223,8 @@ export default function App() {
   );
   const [selectedElementUid, setSelectedElementUid] = useState<string | null>(null);
   const [selectedFrameUid, setSelectedFrameUid] = useState<string | null>(null);
+  const [activeUnlinkedRole, setActiveUnlinkedRole] =
+    useState<TextElementRole>('headline');
   const [remoteCustomFrames, setRemoteCustomFrames] = useState<SavedCustomFrame[]>([]);
   const [savedCustomFrames, setSavedCustomFrames] = useState<SavedCustomFrame[]>([]);
   const [remoteCustomElements, setRemoteCustomElements] = useState<SavedCustomElement[]>(
@@ -526,6 +534,7 @@ export default function App() {
             styleConfig: {
               ...prev.styleConfig,
               [key]: value,
+              ...(key === 'layoutPreset' ? { isTextUnlinked: false } : {}),
               ...(shouldClearFoil ? { textEffect: 'none' as TextEffectMode } : {}),
             },
           };
@@ -562,6 +571,59 @@ export default function App() {
     },
     [setDesign]
   );
+
+  const handleToggleTextUnlinked = useCallback(
+    (unlinked: boolean) => {
+      setDesign((prev) => {
+        if (Boolean(prev.styleConfig.isTextUnlinked) === unlinked) return prev;
+        if (!unlinked) {
+          return {
+            ...prev,
+            styleConfig: {
+              ...prev.styleConfig,
+              isTextUnlinked: false,
+            },
+          };
+        }
+        // Initialize independent element styles from the current linked state on first unlink
+        const initial = createInitialUnlinkedStyles(prev);
+        return {
+          ...prev,
+          styleConfig: {
+            ...prev.styleConfig,
+            isTextUnlinked: true,
+            headlineStyle: prev.styleConfig.headlineStyle ?? initial.headlineStyle,
+            accentStyle: prev.styleConfig.accentStyle ?? initial.accentStyle,
+            bodyStyle: prev.styleConfig.bodyStyle ?? initial.bodyStyle,
+          },
+        };
+      });
+    },
+    [setDesign]
+  );
+
+  const handleUpdateUnlinkedTextElement = useCallback(
+    (
+      role: TextElementRole,
+      patch: Partial<TextElementStyle>,
+      options?: { coalesce?: boolean; record?: boolean }
+    ) => {
+      setDesign(
+        (prev) => ({
+          ...prev,
+          styleConfig: patchUnlinkedElementInStyleConfig(prev, role, patch),
+        }),
+        options
+      );
+    },
+    [setDesign]
+  );
+
+  const handleSelectUnlinkedRoleFromCanvas = useCallback((role: TextElementRole) => {
+    setActiveUnlinkedRole(role);
+    setSelectedElementUid(null);
+    setSelectedFrameUid(null);
+  }, []);
 
   const handleRecordRecentColor = useCallback((hex: string) => {
     const normalized = getFallbackSolidColor(hex, '').trim().toLowerCase();
@@ -2100,6 +2162,10 @@ export default function App() {
                 onUpdateField={handleUpdateField}
                 onUpdateStyle={handleUpdateStyle}
                 onUpdateTextOffset={handleUpdateTextOffset}
+                activeUnlinkedRole={activeUnlinkedRole}
+                onSelectUnlinkedRole={setActiveUnlinkedRole}
+                onToggleTextUnlinked={handleToggleTextUnlinked}
+                onUpdateUnlinkedTextElement={handleUpdateUnlinkedTextElement}
                 onSyncAllTextColors={handleSyncAllTextColors}
                 onApplyColorPreset={handleApplyColorPreset}
                 onSelectTemplate={handleSelectTemplate}
@@ -2225,6 +2291,9 @@ export default function App() {
                   onUpdatePhotoFrame={handleUpdatePhotoFrame}
                   onUploadPhotoIntoFrame={handleUploadPhotoIntoFrame}
                   onUpdateTextOffset={handleUpdateTextOffset}
+                  activeUnlinkedRole={activeUnlinkedRole}
+                  onSelectUnlinkedRole={handleSelectUnlinkedRoleFromCanvas}
+                  onUpdateUnlinkedTextElement={handleUpdateUnlinkedTextElement}
                 />
               )}
 

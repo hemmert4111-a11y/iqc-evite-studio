@@ -272,6 +272,7 @@ export function createDefaultStyleConfig(textColor = '#1B3B2B'): StudioStyleConf
     textOffsetX: 0,
     textOffsetY: 0,
     verticalOffset: 0,
+    isTextUnlinked: false,
     textEffect: 'none',
     effectIntensity: 65,
     motionEffect: 'none',

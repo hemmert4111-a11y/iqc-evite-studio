@@ -23,6 +23,7 @@ import { TypographyTab } from './tabs/TypographyTab';
 import { ColorFrameTab } from './tabs/ColorFrameTab';
 import { ElementsTab } from './tabs/ElementsTab';
 import type { DownloadAccessState } from '../utils/downloadGate';
+import type { TextElementRole, TextElementStyle } from '../utils/textElements';
 
 export type StudioTabId =
   | 'templates'
@@ -72,6 +73,14 @@ interface StudioSidebarProps {
   onUpdateTextOffset: (
     offsetX: number,
     offsetY: number,
+    options?: { coalesce?: boolean; record?: boolean }
+  ) => void;
+  activeUnlinkedRole: TextElementRole;
+  onSelectUnlinkedRole: (role: TextElementRole) => void;
+  onToggleTextUnlinked: (unlinked: boolean) => void;
+  onUpdateUnlinkedTextElement: (
+    role: TextElementRole,
+    patch: Partial<TextElementStyle>,
     options?: { coalesce?: boolean; record?: boolean }
   ) => void;
   onSyncAllTextColors: (hex: string) => void;
@@ -169,6 +178,10 @@ export function StudioSidebar({
   onUpdateField,
   onUpdateStyle,
   onUpdateTextOffset,
+  activeUnlinkedRole,
+  onSelectUnlinkedRole,
+  onToggleTextUnlinked,
+  onUpdateUnlinkedTextElement,
   onSyncAllTextColors,
   onApplyColorPreset,
   onSelectTemplate,
@@ -266,6 +279,7 @@ export function StudioSidebar({
             design={design}
             onUpdateField={onUpdateField}
             onUpdateStyle={onUpdateStyle}
+            onToggleTextUnlinked={onToggleTextUnlinked}
             onReset={onReset}
           />
         )}
@@ -274,6 +288,10 @@ export function StudioSidebar({
           <TypographyTab
             design={design}
             recentColors={recentColors}
+            activeUnlinkedRole={activeUnlinkedRole}
+            onSelectUnlinkedRole={onSelectUnlinkedRole}
+            onToggleTextUnlinked={onToggleTextUnlinked}
+            onUpdateUnlinkedTextElement={onUpdateUnlinkedTextElement}
             onRecordRecentColor={onRecordRecentColor}
             onRemoveRecentColor={onRemoveRecentColor}
             onClearRecentColors={onClearRecentColors}

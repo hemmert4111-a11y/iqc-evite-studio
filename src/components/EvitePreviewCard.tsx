@@ -50,6 +50,8 @@ import {
   resolveTextOffsets,
 } from '../utils/textPositioning';
 import { MotionOverlayCanvas } from './MotionOverlayCanvas';
+import { UnlinkedTextLayer } from './UnlinkedTextLayer';
+import type { TextElementRole, TextElementStyle } from '../utils/textElements';
 
 interface EvitePreviewCardProps {
   design: EviteDesign;
@@ -74,6 +76,13 @@ interface EvitePreviewCardProps {
   onUpdateTextOffset?: (
     offsetX: number,
     offsetY: number,
+    options?: { coalesce?: boolean; record?: boolean }
+  ) => void;
+  activeUnlinkedRole?: TextElementRole;
+  onSelectUnlinkedRole?: (role: TextElementRole) => void;
+  onUpdateUnlinkedTextElement?: (
+    role: TextElementRole,
+    patch: Partial<TextElementStyle>,
     options?: { coalesce?: boolean; record?: boolean }
   ) => void;
 }
@@ -107,6 +116,9 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
       onUpdatePhotoFrame,
       onUploadPhotoIntoFrame,
       onUpdateTextOffset,
+      activeUnlinkedRole = 'headline',
+      onSelectUnlinkedRole,
+      onUpdateUnlinkedTextElement,
     },
     ref
   ) {
@@ -1339,6 +1351,19 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
           </div>
         )}
 
+        {/* Custom Text Layer: Independent Unlinked Layers OR Unified Linked Text Layout */}
+        {styleConfig.isTextUnlinked ? (
+          <UnlinkedTextLayer
+            design={design}
+            activeRole={activeUnlinkedRole}
+            isExporting={isExporting}
+            hideBackgroundForOverlayCapture={hideBackgroundForOverlayCapture}
+            isStoryAspect={styleConfig.aspectRatio === '9:16'}
+            onSelectRole={onSelectUnlinkedRole}
+            onUpdateElementStyle={onUpdateUnlinkedTextElement}
+          />
+        ) : (
+        <>
         {/* Non-exporting Center-Alignment Crosshairs & Live 2D Position Badge while dragging text */}
         {!isExporting && !hideBackgroundForOverlayCapture && textDragUi.active && (
           <div
@@ -2320,6 +2345,8 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
             )}
           </div>
         </div>
+        </>
+        )}
 
         {/* Interactive Placed SVG Elements / Stickers Layer (100% borderless) */}
         <div className="pointer-events-none absolute inset-0 z-[15]">

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Move, RotateCcw, Sparkles } from 'lucide-react';
+import { Link2, Move, RotateCcw, Sparkles, Unlink2 } from 'lucide-react';
 import type {
   BackdropCornerRadius,
   EviteDesign,
@@ -16,13 +16,23 @@ import {
   TEXT_OFFSET_MAX,
   TEXT_OFFSET_MIN,
 } from '../../utils/textPositioning';
+import type { TextElementRole, TextElementStyle } from '../../utils/textElements';
 import { FontStyleDropdown } from '../FontStyleDropdown';
 import { SpectrumColorPicker } from '../SpectrumColorPicker';
 import { TouchSlider } from '../TouchSlider';
+import { UnlinkedTextControls } from './UnlinkedTextControls';
 
 interface TypographyTabProps {
   design: EviteDesign;
   recentColors: string[];
+  activeUnlinkedRole: TextElementRole;
+  onSelectUnlinkedRole: (role: TextElementRole) => void;
+  onToggleTextUnlinked: (unlinked: boolean) => void;
+  onUpdateUnlinkedTextElement: (
+    role: TextElementRole,
+    patch: Partial<TextElementStyle>,
+    options?: { coalesce?: boolean; record?: boolean }
+  ) => void;
   onRecordRecentColor: (hex: string) => void;
   onRemoveRecentColor: (hex: string) => void;
   onClearRecentColors: () => void;
@@ -79,6 +89,10 @@ function getWeightLabel(weight: number): string {
 export function TypographyTab({
   design,
   recentColors,
+  activeUnlinkedRole,
+  onSelectUnlinkedRole,
+  onToggleTextUnlinked,
+  onUpdateUnlinkedTextElement,
   onRecordRecentColor,
   onRemoveRecentColor,
   onClearRecentColors,
@@ -87,6 +101,7 @@ export function TypographyTab({
   onUpdateTextOffset,
 }: TypographyTabProps) {
   const { styleConfig } = design;
+  const isTextUnlinked = styleConfig.isTextUnlinked === true;
   const resolvedOffsets = resolveTextOffsets(styleConfig);
   const isOffsetMoved = resolvedOffsets.x !== 0 || resolvedOffsets.y !== 0;
   const [colorTarget, setColorTarget] = useState<
@@ -97,6 +112,67 @@ export function TypographyTab({
 
   return (
     <div className="space-y-5">
+      {/* Text Layers Mode Toggle: Linked | Unlinked */}
+      <div className="rounded-[14px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)]/75 p-2.5">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <span className="text-[12.5px] font-semibold text-[var(--iqc-text)]">
+            Text Layers
+          </span>
+          <span className="text-[11px] text-[var(--iqc-text-muted)]">
+            {isTextUnlinked ? 'Independent layers' : 'Unified layout'}
+          </span>
+        </div>
+        <div
+          role="radiogroup"
+          aria-label="Text layers mode"
+          className="grid grid-cols-2 gap-1 rounded-[10px] border border-[var(--iqc-border)] bg-[var(--iqc-surface)] p-1"
+        >
+          <button
+            type="button"
+            role="radio"
+            aria-checked={!isTextUnlinked}
+            data-text-layers-mode="linked"
+            onClick={() => onToggleTextUnlinked(false)}
+            className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-[8px] px-2.5 text-[12.5px] font-semibold transition-[background-color,color] duration-150 ${
+              !isTextUnlinked
+                ? 'bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                : 'text-[var(--iqc-text-muted)] hover:text-[var(--iqc-text)]'
+            }`}
+          >
+            <Link2 className="h-3.5 w-3.5" />
+            Linked
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={isTextUnlinked}
+            data-text-layers-mode="unlinked"
+            onClick={() => onToggleTextUnlinked(true)}
+            className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-[8px] px-2.5 text-[12.5px] font-semibold transition-[background-color,color] duration-150 ${
+              isTextUnlinked
+                ? 'bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                : 'text-[var(--iqc-text-muted)] hover:text-[var(--iqc-text)]'
+            }`}
+          >
+            <Unlink2 className="h-3.5 w-3.5" />
+            Unlinked
+          </button>
+        </div>
+      </div>
+
+      {isTextUnlinked ? (
+        <UnlinkedTextControls
+          design={design}
+          activeRole={activeUnlinkedRole}
+          onSelectRole={onSelectUnlinkedRole}
+          onUpdateElementStyle={onUpdateUnlinkedTextElement}
+          recentColors={recentColors}
+          onRecordRecentColor={onRecordRecentColor}
+          onRemoveRecentColor={onRemoveRecentColor}
+          onClearRecentColors={onClearRecentColors}
+        />
+      ) : (
+        <>
       {/* Headline & Body Fonts */}
       <div className="space-y-3">
         <div>
@@ -354,6 +430,8 @@ export function TypographyTab({
           onChange={(v, opts) => onUpdateStyle('effectIntensity', v, opts)}
         />
       </div>
+        </>
+      )}
 
       {/* Motion Overlay & Animation (Optional 4-Second Loop) */}
       <div className="space-y-2.5 border-t border-[var(--iqc-divider)] pt-4">
@@ -396,7 +474,8 @@ export function TypographyTab({
         </div>
       </div>
 
-      {/* Text Backdrop Selector (Behind Event Text Container) */}
+      {/* Text Backdrop Selector (Behind Event Text Container - Linked Mode Only) */}
+      {!isTextUnlinked && (
       <div className="space-y-3 border-t border-[var(--iqc-divider)] pt-4">
         <div>
           <span className="mb-2 block text-[14px] font-semibold text-[var(--iqc-text)]">
@@ -503,6 +582,7 @@ export function TypographyTab({
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }
