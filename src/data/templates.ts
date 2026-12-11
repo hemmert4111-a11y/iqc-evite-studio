@@ -269,6 +269,8 @@ export function createDefaultStyleConfig(textColor = '#1B3B2B'): StudioStyleConf
     bodyWeight: 500,
     letterSpacing: 0,
     lineHeight: 1.45,
+    textOffsetX: 0,
+    textOffsetY: 0,
     verticalOffset: 0,
     textEffect: 'none',
     effectIntensity: 65,

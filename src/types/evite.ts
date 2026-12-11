@@ -313,8 +313,12 @@ export interface StudioStyleConfig {
   letterSpacing: number;
   /** Line height multiplier (1.1 to 2.0) */
   lineHeight: number;
-  /** Vertical text offset in px (-80 to 80) */
-  verticalOffset: number;
+  /** Horizontal text offset percentage (-45 to 45, default 0) */
+  textOffsetX: number;
+  /** Vertical text offset percentage (-45 to 45, default 0) */
+  textOffsetY: number;
+  /** Legacy vertical text offset in px (retained for backward compatibility with older drafts) */
+  verticalOffset?: number;
   textEffect: TextEffectMode;
   /** Effect intensity (0 - 100 %) */
   effectIntensity: number;

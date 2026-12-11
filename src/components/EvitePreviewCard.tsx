@@ -42,6 +42,13 @@ import {
   parseColorGradient,
 } from '../utils/colorGradients';
 import { getAspectRatioConfig } from '../utils/aspectRatios';
+import {
+  applyMagneticCenterSnap,
+  clampTextOffset,
+  computeDynamicTextBounds,
+  formatTextOffsetPercent,
+  resolveTextOffsets,
+} from '../utils/textPositioning';
 import { MotionOverlayCanvas } from './MotionOverlayCanvas';
 
 interface EvitePreviewCardProps {
@@ -64,6 +71,11 @@ interface EvitePreviewCardProps {
     options?: { coalesce?: boolean }
   ) => void;
   onUploadPhotoIntoFrame?: (uid: string, photoDataUrl: string) => void;
+  onUpdateTextOffset?: (
+    offsetX: number,
+    offsetY: number,
+    options?: { coalesce?: boolean; record?: boolean }
+  ) => void;
 }
 
 const WATERMARK_ROWS = Array.from({ length: 11 }, (_, i) => i);
@@ -94,6 +106,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
       onMovePhotoFrame,
       onUpdatePhotoFrame,
       onUploadPhotoIntoFrame,
+      onUpdateTextOffset,
     },
     ref
   ) {
@@ -101,6 +114,129 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
     const isEffectivePaid = isUnlocked ?? design.isPaid;
     const headlineFont = getFontStyleOption(design.fontStyle);
     const bodyFont = getFontStyleOption(styleConfig.bodyFontStyle);
+    const resolvedTextOffsets = resolveTextOffsets(styleConfig);
+    const [textDragUi, setTextDragUi] = useState<{
+      active: boolean;
+      snappedX: boolean;
+      snappedY: boolean;
+      x: number;
+      y: number;
+    }>({
+      active: false,
+      snappedX: false,
+      snappedY: false,
+      x: 0,
+      y: 0,
+    });
+    const textDragRef = useRef<{
+      pointerId: number;
+      startClientX: number;
+      startClientY: number;
+      startOffsetX: number;
+      startOffsetY: number;
+      cardRect: DOMRect;
+      bounds: { minX: number; maxX: number; minY: number; maxY: number };
+      hasMoved: boolean;
+      recordedHistory: boolean;
+    } | null>(null);
+
+    const canDragText =
+      !isExporting && !hideBackgroundForOverlayCapture && Boolean(onUpdateTextOffset);
+
+    const handleTextPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!canDragText || !onUpdateTextOffset) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.stopPropagation();
+
+      const canvasEl = e.currentTarget.closest('[data-evite-canvas="true"]');
+      if (!canvasEl) return;
+      const cardRect = canvasEl.getBoundingClientRect();
+      if (cardRect.width <= 0 || cardRect.height <= 0) return;
+
+      const contentRect = e.currentTarget.getBoundingClientRect();
+      const bounds = computeDynamicTextBounds(
+        cardRect.width,
+        cardRect.height,
+        contentRect.width,
+        contentRect.height
+      );
+
+      onSelectElement(null);
+      onSelectPhotoFrame?.(null);
+
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer capture is unsupported
+      }
+
+      textDragRef.current = {
+        pointerId: e.pointerId,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        startOffsetX: resolvedTextOffsets.x,
+        startOffsetY: resolvedTextOffsets.y,
+        cardRect,
+        bounds,
+        hasMoved: false,
+        recordedHistory: false,
+      };
+    };
+
+    const handleTextPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+      const drag = textDragRef.current;
+      if (!drag || e.pointerId !== drag.pointerId || !onUpdateTextOffset) return;
+      e.stopPropagation();
+
+      const dxPx = e.clientX - drag.startClientX;
+      const dyPx = e.clientY - drag.startClientY;
+      if (!drag.hasMoved && Math.hypot(dxPx, dyPx) < 2.5) return;
+      drag.hasMoved = true;
+
+      const rawX = clampTextOffset(
+        drag.startOffsetX + (dxPx / drag.cardRect.width) * 100,
+        drag.bounds.minX,
+        drag.bounds.maxX
+      );
+      const rawY = clampTextOffset(
+        drag.startOffsetY + (dyPx / drag.cardRect.height) * 100,
+        drag.bounds.minY,
+        drag.bounds.maxY
+      );
+      const snapped = applyMagneticCenterSnap(rawX, rawY);
+
+      setTextDragUi({
+        active: true,
+        snappedX: snapped.snappedX,
+        snappedY: snapped.snappedY,
+        x: snapped.x,
+        y: snapped.y,
+      });
+
+      // Record a single Undo/Redo snapshot on the first move of this drag gesture
+      const shouldRecord = !drag.recordedHistory;
+      drag.recordedHistory = true;
+      onUpdateTextOffset(snapped.x, snapped.y, { record: shouldRecord });
+    };
+
+    const handleTextPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+      const drag = textDragRef.current;
+      if (!drag || e.pointerId !== drag.pointerId) return;
+      e.stopPropagation();
+      try {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore
+      }
+      textDragRef.current = null;
+      setTextDragUi((prev) =>
+        prev.active
+          ? { ...prev, active: false, snappedX: false, snappedY: false }
+          : prev
+      );
+    };
     const bgVideoRef = useRef<HTMLVideoElement>(null);
     const isVideoBackground =
       detectMediaTypeFromUrl(template.imageUrl, template.mediaType) === 'video';
@@ -1203,6 +1339,26 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
           </div>
         )}
 
+        {/* Non-exporting Center-Alignment Crosshairs & Live 2D Position Badge while dragging text */}
+        {!isExporting && !hideBackgroundForOverlayCapture && textDragUi.active && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-[25]"
+          >
+            {textDragUi.snappedX && (
+              <div className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 border-l border-dashed border-[#C8A23A]/85 shadow-[0_0_6px_rgba(200,162,58,0.5)]" />
+            )}
+            {textDragUi.snappedY && (
+              <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 border-t border-dashed border-[#C8A23A]/85 shadow-[0_0_6px_rgba(200,162,58,0.5)]" />
+            )}
+            <div className="absolute left-1/2 top-3 -translate-x-1/2 rounded-full border border-[#C8A23A]/60 bg-[#0B1220]/90 px-3 py-1 text-[11px] font-semibold tracking-wide text-[#F3D77D] shadow-lg backdrop-blur-md">
+              {textDragUi.x === 0 && textDragUi.y === 0
+                ? 'Centered (0%, 0%)'
+                : `X: ${formatTextOffsetPercent(textDragUi.x)} · Y: ${formatTextOffsetPercent(textDragUi.y)}`}
+            </div>
+          </div>
+        )}
+
         {/* Custom Text Layer + Text Backdrop */}
         <div
           className={`pointer-events-none relative z-10 flex h-full w-full flex-col items-center p-6 sm:p-8 ${
@@ -1212,7 +1368,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
               : 'justify-center'
           }`}
           style={{
-            transform: `translateY(${styleConfig.verticalOffset}px)`,
+            transform: `translate(${resolvedTextOffsets.x}%, ${resolvedTextOffsets.y}%)`,
           }}
         >
           <div
@@ -1221,10 +1377,34 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                 ? `foil-${motionReplayKey}`
                 : 'static-text'
             }
+            data-evite-text-block="true"
+            onPointerDown={handleTextPointerDown}
+            onPointerMove={handleTextPointerMove}
+            onPointerUp={handleTextPointerEnd}
+            onPointerCancel={handleTextPointerEnd}
+            onClick={(e) => {
+              if (canDragText) {
+                e.stopPropagation();
+              }
+            }}
+            title={canDragText ? 'Drag to reposition text anywhere on the card' : undefined}
             className={`relative w-full transition-[background-color,border-color,padding,border-radius] duration-200 ${
               styleConfig.layoutPreset === 'top-bottom-split' ||
               styleConfig.layoutPreset === 'asymmetric-cascade'
                 ? 'flex h-full flex-col justify-between'
+                : ''
+            } ${
+              canDragText
+                ? `${
+                    styleConfig.layoutPreset === 'top-bottom-split' ||
+                    styleConfig.layoutPreset === 'asymmetric-cascade'
+                      ? 'pointer-events-none [&>*:not([aria-hidden="true"])]:pointer-events-auto'
+                      : 'pointer-events-auto'
+                  } touch-none select-none rounded-xl ${
+                    textDragUi.active
+                      ? 'cursor-grabbing outline outline-2 outline-dashed outline-[#C8A23A] outline-offset-4'
+                      : 'cursor-grab hover:outline hover:outline-1 hover:outline-dashed hover:outline-[#C8A23A]/60 hover:outline-offset-4'
+                  }`
                 : ''
             } ${
               styleConfig.motionEffect === 'foil-shimmer' && !isExporting

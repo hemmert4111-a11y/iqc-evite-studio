@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Sparkles } from 'lucide-react';
+import { Move, RotateCcw, Sparkles } from 'lucide-react';
 import type {
   BackdropCornerRadius,
   EviteDesign,
@@ -10,6 +10,12 @@ import type {
 } from '../../types/evite';
 import { MOTION_EFFECT_OPTIONS } from '../../utils/motionEngine';
 import { getSwatchBackgroundStyle } from '../../utils/colorGradients';
+import {
+  formatTextOffsetPercent,
+  resolveTextOffsets,
+  TEXT_OFFSET_MAX,
+  TEXT_OFFSET_MIN,
+} from '../../utils/textPositioning';
 import { FontStyleDropdown } from '../FontStyleDropdown';
 import { SpectrumColorPicker } from '../SpectrumColorPicker';
 import { TouchSlider } from '../TouchSlider';
@@ -25,6 +31,11 @@ interface TypographyTabProps {
     key: K,
     value: StudioStyleConfig[K],
     options?: { coalesce?: boolean }
+  ) => void;
+  onUpdateTextOffset: (
+    offsetX: number,
+    offsetY: number,
+    options?: { coalesce?: boolean; record?: boolean }
   ) => void;
 }
 
@@ -73,8 +84,11 @@ export function TypographyTab({
   onClearRecentColors,
   onUpdateField,
   onUpdateStyle,
+  onUpdateTextOffset,
 }: TypographyTabProps) {
   const { styleConfig } = design;
+  const resolvedOffsets = resolveTextOffsets(styleConfig);
+  const isOffsetMoved = resolvedOffsets.x !== 0 || resolvedOffsets.y !== 0;
   const [colorTarget, setColorTarget] = useState<
     'headlineColor' | 'accentColor' | 'bodyColor'
   >('headlineColor');
@@ -245,20 +259,54 @@ export function TypographyTab({
           onChange={(v, opts) => onUpdateStyle('lineHeight', v, opts)}
         />
 
-        <TouchSlider
-          id="slider-vertical-offset"
-          label="Vertical text offset"
-          value={styleConfig.verticalOffset}
-          min={-80}
-          max={80}
-          step={2}
-          valueLabel={
-            styleConfig.verticalOffset > 0
-              ? `+${styleConfig.verticalOffset}px`
-              : `${styleConfig.verticalOffset}px`
-          }
-          onChange={(v, opts) => onUpdateStyle('verticalOffset', v, opts)}
-        />
+        <div className="space-y-3 rounded-[12px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)]/60 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--iqc-text)]">
+                <Move className="h-3.5 w-3.5 text-[var(--iqc-accent-text)]" />
+                Text position (2D)
+              </span>
+              <p className="text-[11px] text-[var(--iqc-text-muted)]">
+                Drag text directly on the card or fine-tune below
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={!isOffsetMoved}
+              onClick={() => onUpdateTextOffset(0, 0)}
+              className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-[8px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-2.5 text-[11px] font-semibold text-[var(--iqc-text)] transition-[border-color,color,opacity] duration-150 hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-accent-text)] disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <RotateCcw className="h-3 w-3" />
+              Center / Reset
+            </button>
+          </div>
+
+          <TouchSlider
+            id="slider-vertical-offset"
+            label="Vertical offset (Top ↔ Bottom)"
+            value={resolvedOffsets.y}
+            min={TEXT_OFFSET_MIN}
+            max={TEXT_OFFSET_MAX}
+            step={1}
+            valueLabel={formatTextOffsetPercent(resolvedOffsets.y)}
+            onChange={(v, opts) =>
+              onUpdateTextOffset(resolvedOffsets.x, v, opts)
+            }
+          />
+
+          <TouchSlider
+            id="slider-horizontal-offset"
+            label="Horizontal offset (Left ↔ Right)"
+            value={resolvedOffsets.x}
+            min={TEXT_OFFSET_MIN}
+            max={TEXT_OFFSET_MAX}
+            step={1}
+            valueLabel={formatTextOffsetPercent(resolvedOffsets.x)}
+            onChange={(v, opts) =>
+              onUpdateTextOffset(v, resolvedOffsets.y, opts)
+            }
+          />
+        </div>
       </div>
 
       {/* Text Effects Selector (Headline & Accent) */}

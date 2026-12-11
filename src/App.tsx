@@ -74,6 +74,7 @@ import {
   type DownloadAccessState,
 } from './utils/downloadGate';
 import { getFallbackSolidColor } from './utils/colorGradients';
+import { clampTextOffset } from './utils/textPositioning';
 import {
   detectOrientationFromDimensions,
   getAspectRatioConfig,
@@ -534,6 +535,30 @@ export default function App() {
       if (key === 'motionEffect') {
         setMotionReplayKey((k) => k + 1);
       }
+    },
+    [setDesign]
+  );
+
+  const handleUpdateTextOffset = useCallback(
+    (
+      offsetX: number,
+      offsetY: number,
+      options?: { coalesce?: boolean; record?: boolean }
+    ) => {
+      const clampedX = clampTextOffset(offsetX);
+      const clampedY = clampTextOffset(offsetY);
+      setDesign(
+        (prev) => ({
+          ...prev,
+          styleConfig: {
+            ...prev.styleConfig,
+            textOffsetX: clampedX,
+            textOffsetY: clampedY,
+            verticalOffset: 0,
+          },
+        }),
+        options
+      );
     },
     [setDesign]
   );
@@ -2074,6 +2099,7 @@ export default function App() {
                 onClearRecentColors={handleClearRecentColors}
                 onUpdateField={handleUpdateField}
                 onUpdateStyle={handleUpdateStyle}
+                onUpdateTextOffset={handleUpdateTextOffset}
                 onSyncAllTextColors={handleSyncAllTextColors}
                 onApplyColorPreset={handleApplyColorPreset}
                 onSelectTemplate={handleSelectTemplate}
@@ -2198,6 +2224,7 @@ export default function App() {
                   onMovePhotoFrame={handleMovePhotoFrame}
                   onUpdatePhotoFrame={handleUpdatePhotoFrame}
                   onUploadPhotoIntoFrame={handleUploadPhotoIntoFrame}
+                  onUpdateTextOffset={handleUpdateTextOffset}
                 />
               )}
 

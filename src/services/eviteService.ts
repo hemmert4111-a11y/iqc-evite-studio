@@ -10,6 +10,7 @@ import {
   FONT_STYLE_OPTIONS,
 } from '../data/templates';
 import { supabase } from '../lib/supabase';
+import { resolveTextOffsets } from '../utils/textPositioning';
 
 export const CHECKOUT_DRAFT_KEY = 'iqc_evite_draft';
 const LEGACY_STORAGE_PREFIX = 'iqc_evite_';
@@ -57,9 +58,12 @@ function mergeStyleConfig(
   if (!raw || typeof raw !== 'object') {
     return { ...base, bodyFontStyle: fallbackFont };
   }
+  const resolvedOffsets = resolveTextOffsets(raw);
   return {
     ...base,
     ...raw,
+    textOffsetX: resolvedOffsets.x,
+    textOffsetY: resolvedOffsets.y,
     frameColor: raw.frameColor ?? raw.accentColor ?? base.frameColor,
     bgZoom: raw.bgZoom ?? base.bgZoom,
     bgPanX: raw.bgPanX ?? base.bgPanX,

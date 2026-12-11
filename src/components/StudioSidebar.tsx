@@ -69,6 +69,11 @@ interface StudioSidebarProps {
     value: StudioStyleConfig[K],
     options?: { coalesce?: boolean }
   ) => void;
+  onUpdateTextOffset: (
+    offsetX: number,
+    offsetY: number,
+    options?: { coalesce?: boolean; record?: boolean }
+  ) => void;
   onSyncAllTextColors: (hex: string) => void;
   onApplyColorPreset: (preset: ColorThemePreset) => void;
   onSelectTemplate: (templateId: string) => void;
@@ -163,6 +168,7 @@ export function StudioSidebar({
   onClearRecentColors,
   onUpdateField,
   onUpdateStyle,
+  onUpdateTextOffset,
   onSyncAllTextColors,
   onApplyColorPreset,
   onSelectTemplate,
@@ -273,6 +279,7 @@ export function StudioSidebar({
             onClearRecentColors={onClearRecentColors}
             onUpdateField={onUpdateField}
             onUpdateStyle={onUpdateStyle}
+            onUpdateTextOffset={onUpdateTextOffset}
           />
         )}
 
