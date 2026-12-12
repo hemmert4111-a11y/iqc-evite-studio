@@ -7,8 +7,28 @@ const STICKER_INTENT_PATTERN =
 const ELEMENT_INTENT_PATTERN =
   /\b(divider|horizontal line|separator|filigree|corner bracket|ornamental border|page border|frame border|full background|wallpaper|scene background|card background|backdrop|texture background|structural line|flourish divider|art deco border)\b/i;
 
+const PARTICLE_OVERLAY_INTENT_PATTERN =
+  /\b(animated|falling|overlay|full\s*screen|fullscreen|particles?|drifting|floating|snowing|raining|shower|confetti\s+overlay)\b/i;
+
+export function isParticleOverlayPrompt(prompt: string): boolean {
+  return PARTICLE_OVERLAY_INTENT_PATTERN.test((prompt || '').trim());
+}
+
+export function sanitizeParticleSubjectPrompt(rawPrompt: string): string {
+  const cleaned = (rawPrompt || '')
+    .replace(
+      /\b(animated|falling|drifting|floating|snowing|raining|looping|full[\s-]*screen|overlay|overlays|particles?|sprites?|effects?|background|across\s+the\s+card|on\s+screen)\b/gi,
+      ' '
+    )
+    .replace(/[.,;:/|]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned || (rawPrompt || '').trim();
+}
+
 export interface ScopeCheckResult {
   allowed: boolean;
+  isParticleIntent?: boolean;
   redirectTarget?: 'elements' | 'stickers';
   message?: string;
 }
@@ -23,17 +43,20 @@ export function validateAiAssetPromptScope(
       allowed: false,
       message:
         agentKind === 'element'
-          ? 'Describe a decorative element (e.g., "gold foil laurel wreath" or "art deco filigree divider").'
+          ? 'Describe a decorative element (e.g., "gold foil laurel wreath" or "pink teddy bear falling overlay").'
           : 'Describe a sticker (e.g., "clinking champagne glasses" or "cute birthday cake with candles").',
     };
   }
 
-  if (agentKind === 'element' && STICKER_INTENT_PATTERN.test(clean)) {
+  const isParticleIntent = isParticleOverlayPrompt(clean);
+
+  // Allow any subject in Elements AI when explicitly generating a falling particle overlay sprite
+  if (agentKind === 'element' && !isParticleIntent && STICKER_INTENT_PATTERN.test(clean)) {
     return {
       allowed: false,
       redirectTarget: 'stickers',
       message:
-        'That sounds like a Sticker! Switch to the Stickers tab to generate holiday icons, characters, party items, or speech bubbles.',
+        'That sounds like a Sticker! Switch to the Stickers tab to generate holiday icons, characters, party items, or speech bubbles (or include "falling overlay" to generate a particle sprite).',
     };
   }
 
@@ -46,13 +69,14 @@ export function validateAiAssetPromptScope(
     };
   }
 
-  return { allowed: true };
+  return { allowed: true, isParticleIntent };
 }
 
 export interface GeneratedAiAsset {
   name: string;
   transparentDataUrl: string;
   agentKind: CustomItemKind;
+  isParticleIntent?: boolean;
 }
 
 export class AiAssetScopeError extends Error {
@@ -98,6 +122,8 @@ export async function generateCategoryLockedAiAsset(
     imageUrl?: string;
     error?: string;
     redirectTarget?: 'elements' | 'stickers' | null;
+    isParticleIntent?: boolean;
+    cleanedSubject?: string;
   };
 
   if (response.status === 422 && data.error) {
@@ -125,14 +151,21 @@ export async function generateCategoryLockedAiAsset(
     // Fall back to raw returned image if knockout fails
   }
 
-  const cleanTitle = prompt
+  const isParticleIntent = Boolean(data.isParticleIntent ?? scope.isParticleIntent);
+  const rawName = (
+    isParticleIntent
+      ? data.cleanedSubject || sanitizeParticleSubjectPrompt(prompt)
+      : prompt
+  )
     .trim()
     .replace(/\s+/g, ' ')
     .slice(0, 36);
+  const cleanTitle = rawName.replace(/\b\w/g, (ch) => ch.toUpperCase());
 
   return {
     name: cleanTitle || (agentKind === 'element' ? 'AI Element' : 'AI Sticker'),
     transparentDataUrl,
     agentKind,
+    isParticleIntent,
   };
 }

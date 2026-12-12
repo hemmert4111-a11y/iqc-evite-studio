@@ -75,12 +75,16 @@ export function MotionOverlayCanvas({
     let cssHeight = 0;
     let dpr = 1;
 
+    const getHostElement = () => canvas.parentElement ?? canvas;
+
     const syncSize = () => {
-      const rect = canvas.getBoundingClientRect();
+      const host = getHostElement();
+      const rect = host.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const nextDpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 3);
       cssWidth = rect.width;
       cssHeight = rect.height;
+      dpr = nextDpr;
       const targetW = Math.max(2, Math.round(cssWidth * dpr));
       const targetH = Math.max(2, Math.round(cssHeight * dpr));
       if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -94,8 +98,12 @@ export function MotionOverlayCanvas({
     let resizeObserver: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
       resizeObserver = new ResizeObserver(syncSize);
-      resizeObserver.observe(canvas);
+      resizeObserver.observe(getHostElement());
+      if (canvas.parentElement) {
+        resizeObserver.observe(canvas);
+      }
     }
+    window.addEventListener('resize', syncSize);
 
     const prefersReducedMotion =
       typeof window !== 'undefined' &&
@@ -103,7 +111,9 @@ export function MotionOverlayCanvas({
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     const renderFrame = (progress: number) => {
-      if (cssWidth <= 0 || cssHeight <= 0) syncSize();
+      // Re-sync live host bounds & DPR every frame so aspect-ratio transitions
+      // (5:7 <-> 7:5 <-> 9:16) and browser zoom (125%-200% DPI) never clip or stall
+      syncSize();
       if (cssWidth <= 0 || cssHeight <= 0) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, cssWidth, cssHeight);
@@ -122,6 +132,7 @@ export function MotionOverlayCanvas({
     if (prefersReducedMotion) {
       renderFrame(0.28);
       return () => {
+        window.removeEventListener('resize', syncSize);
         resizeObserver?.disconnect();
       };
     }
@@ -130,8 +141,9 @@ export function MotionOverlayCanvas({
     const startTime = performance.now();
 
     const tick = (now: number) => {
-      const elapsed = now - startTime;
-      const progress = (elapsed % MOTION_LOOP_DURATION_MS) / MOTION_LOOP_DURATION_MS;
+      const elapsed = Math.max(0, now - startTime);
+      // Continuous progress (no modulo jump) so custom sprites & particles fall seamlessly
+      const progress = elapsed / MOTION_LOOP_DURATION_MS;
       renderFrame(progress);
       rafId = window.requestAnimationFrame(tick);
     };
@@ -140,6 +152,7 @@ export function MotionOverlayCanvas({
 
     return () => {
       window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', syncSize);
       resizeObserver?.disconnect();
     };
   }, [preset, density, customParticle, loadedSpriteImg, replayKey, hidden]);
@@ -156,7 +169,14 @@ export function MotionOverlayCanvas({
       draggable={false}
       onContextMenu={(e) => e.preventDefault()}
       onDragStart={(e) => e.preventDefault()}
-      className="pointer-events-none absolute inset-0 z-[18] h-full w-full select-none"
+      style={{
+        position: 'absolute',
+        inset: 0,
+        width: '100%',
+        height: '100%',
+        pointerEvents: 'none',
+      }}
+      className="pointer-events-none absolute inset-0 z-[18] block h-full w-full select-none"
     />
   );
 }

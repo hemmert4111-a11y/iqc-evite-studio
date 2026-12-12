@@ -133,7 +133,7 @@ const BUILTIN_ANIMATED_OVERLAYS: AnimatedOverlayTile[] = [
     shortName: 'Rose Petals',
     category: 'Weddings',
     subcategory: "Valentine's Day",
-    categories: ['Weddings', 'Holidays', 'Baby Shower'],
+    categories: ['Weddings', 'Holidays'],
     svgPreview: `
       <path d="M26 14 C36 16, 38 28, 26 36 C16 30, 16 18, 26 14 Z" transform="rotate(-18 26 25)" fill="#F9A8B8"/>
       <path d="M54 16 C64 18, 65 30, 54 37 C44 31, 45 20, 54 16 Z" transform="rotate(24 54 26)" fill="#E11D48" opacity="0.88"/>
@@ -179,6 +179,7 @@ interface PendingCustomDraft {
   elementUrl: string;
   mediaType: SavedCustomElement['mediaType'];
   savedLocally: boolean;
+  isParticleIntent?: boolean;
 }
 
 interface ElementsTabProps {
@@ -505,6 +506,7 @@ export function ElementsTab({
         elementUrl: result.transparentDataUrl,
         mediaType: 'image',
         savedLocally: false,
+        isParticleIntent: Boolean(result.isParticleIntent),
       });
     } catch (err) {
       if (err instanceof AiAssetScopeError) {
@@ -536,6 +538,32 @@ export function ElementsTab({
       fromSupabase: false,
     });
     setPendingDraft({ ...pendingDraft, savedLocally: true });
+  };
+
+  const handleUseAsFallingOverlay = (name: string, spriteUrl: string) => {
+    const nextConfig: CustomParticleConfig = {
+      name: name.trim() || 'Custom Falling Sprite',
+      spriteUrl,
+      motionPattern: activeCustomParticle?.motionPattern ?? 'gentle-fall',
+      includeSparkles: activeCustomParticle?.includeSparkles ?? true,
+      particleSize: activeCustomParticle?.particleSize ?? 28,
+      particleDensity: activeCustomParticle?.particleDensity ?? 28,
+      particleSpeed: activeCustomParticle?.particleSpeed ?? 1,
+    };
+
+    const alreadySaved = savedCustomParticles.some(
+      (p) => p.spriteUrl === spriteUrl
+    );
+    if (!alreadySaved) {
+      onSaveBuyerCustomParticle({
+        ...nextConfig,
+        category: 'Custom',
+        subcategory: null,
+        isFeatured: false,
+        fromSupabase: false,
+      });
+    }
+    onSelectCustomParticle(nextConfig);
   };
 
   const handleAdminPublishDraft = async () => {
@@ -628,13 +656,16 @@ export function ElementsTab({
     }
   };
 
-  // Particle overlays live inside the Elements tab only
+  // Always keep all 5 built-in falling overlays + custom particle overlays cleanly accessible in Elements tab
+  const [overlayScope, setOverlayScope] = useState<'all' | 'category'>('all');
+
   const matchingCustomParticles = useMemo<SavedCustomParticleOverlay[]>(() => {
     if (isStickerTab) return [];
-    if (selectedCategory === 'featured') {
-      return savedCustomParticles.filter((p) => p.fromSupabase).slice(0, 4);
-    }
-    if (selectedCategory === 'animated-effects') {
+    if (
+      overlayScope === 'all' ||
+      selectedCategory === 'featured' ||
+      selectedCategory === 'animated-effects'
+    ) {
       return savedCustomParticles;
     }
     if (selectedCategory === 'Custom') {
@@ -648,11 +679,15 @@ export function ElementsTab({
       });
     }
     return savedCustomParticles.filter((p) => p.category === selectedCategory);
-  }, [isStickerTab, savedCustomParticles, selectedCategory, selectedHoliday]);
+  }, [isStickerTab, overlayScope, savedCustomParticles, selectedCategory, selectedHoliday]);
 
   const matchingAnimatedOverlays = useMemo<AnimatedOverlayTile[]>(() => {
     if (isStickerTab) return [];
-    if (selectedCategory === 'featured' || selectedCategory === 'animated-effects') {
+    if (
+      overlayScope === 'all' ||
+      selectedCategory === 'featured' ||
+      selectedCategory === 'animated-effects'
+    ) {
       return BUILTIN_ANIMATED_OVERLAYS;
     }
     if (selectedCategory === 'Custom') return [];
@@ -666,7 +701,7 @@ export function ElementsTab({
     return BUILTIN_ANIMATED_OVERLAYS.filter((ov) =>
       ov.categories.includes(selectedCategory)
     );
-  }, [isStickerTab, selectedCategory, selectedHoliday]);
+  }, [isStickerTab, overlayScope, selectedCategory, selectedHoliday]);
 
   const activeOverlayTile = BUILTIN_ANIMATED_OVERLAYS.find(
     (ov) => ov.id === activeMotionEffect
@@ -879,6 +914,27 @@ export function ElementsTab({
             </div>
 
             <div className="grid grid-cols-2 gap-1.5">
+              {!isStickerTab && pendingDraft.mediaType !== 'video' && (
+                <button
+                  type="button"
+                  data-use-as-falling-overlay="ai-draft"
+                  onClick={() =>
+                    handleUseAsFallingOverlay(
+                      pendingDraft.name,
+                      pendingDraft.elementUrl
+                    )
+                  }
+                  className={`col-span-2 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[10px] px-3 text-[12.5px] font-semibold transition-colors ${
+                    pendingDraft.isParticleIntent
+                      ? 'bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)] shadow-sm hover:bg-[var(--iqc-accent-hover)]'
+                      : 'border border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] text-[var(--iqc-accent-text)] hover:bg-[var(--iqc-accent)] hover:text-[var(--iqc-on-accent)]'
+                  }`}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Use as Falling Overlay (Full Card)
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() =>
@@ -889,7 +945,11 @@ export function ElementsTab({
                     defaultAnimation: 'none',
                   })
                 }
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[10px] bg-[var(--iqc-accent)] px-2.5 text-[12px] font-semibold text-[var(--iqc-on-accent)] transition-colors hover:bg-[var(--iqc-accent-hover)]"
+                className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[10px] px-2.5 text-[12px] font-semibold transition-colors ${
+                  !isStickerTab && pendingDraft.isParticleIntent
+                    ? 'border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] text-[var(--iqc-text)] hover:border-[var(--iqc-accent)]'
+                    : 'bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)] hover:bg-[var(--iqc-accent-hover)]'
+                }`}
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 Add to Canvas
@@ -1130,25 +1190,84 @@ export function ElementsTab({
       )}
 
       {/* Built-In + Published Custom Animated Falling & Particle Overlays (Elements tab only) */}
-      {!isStickerTab &&
-        (matchingAnimatedOverlays.length > 0 || matchingCustomParticles.length > 0) && (
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
+      {!isStickerTab && (
+          <div className="space-y-2.5 rounded-[14px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)]/45 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--iqc-accent-text)]">
                 <Sparkles className="h-3.5 w-3.5" />
                 Animated Falling Overlays
               </span>
-              {activeMotionEffect !== 'none' && (
+              <div className="flex items-center gap-1.5">
+                {selectedCategory !== 'featured' &&
+                  selectedCategory !== 'animated-effects' &&
+                  selectedCategory !== 'Custom' && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOverlayScope((prev) =>
+                          prev === 'all' ? 'category' : 'all'
+                        )
+                      }
+                      className="inline-flex min-h-[34px] items-center rounded-full border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-2.5 text-[11px] font-medium text-[var(--iqc-text-muted)] transition-colors hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)]"
+                    >
+                      {overlayScope === 'all' ? 'Showing All' : `Only ${selectedCategory}`}
+                    </button>
+                  )}
                 <button
                   type="button"
-                  onClick={() => onSelectMotionEffect('none')}
-                  className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-2.5 text-[11px] font-semibold text-[var(--iqc-text-muted)] transition-colors hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)] active:scale-95"
+                  onClick={() => setShowParticleBuilder((prev) => !prev)}
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] px-2.5 text-[11px] font-semibold text-[var(--iqc-accent-text)] transition-colors hover:bg-[var(--iqc-accent)] hover:text-[var(--iqc-on-accent)]"
                 >
-                  <X className="h-3 w-3" />
-                  Turn Off
+                  <Upload className="h-3 w-3" />
+                  {showParticleBuilder ? 'Close Builder' : '+ Custom Sprite'}
                 </button>
-              )}
+                {activeMotionEffect !== 'none' && (
+                  <button
+                    type="button"
+                    data-remove-falling-overlay="true"
+                    onClick={() => onSelectMotionEffect('none')}
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-red-400/50 bg-red-500/15 px-2.5 text-[11px] font-semibold text-red-300 transition-colors hover:bg-red-600 hover:text-white active:scale-95"
+                  >
+                    <X className="h-3 w-3" />
+                    Remove Overlay
+                  </button>
+                )}
+              </div>
             </div>
+
+            {/* Inline Custom Particle Sprite Uploader (accessible from any category) */}
+            {showParticleBuilder && selectedCategory !== 'Custom' && (
+              <div className="space-y-2.5 rounded-[10px] border border-[var(--iqc-gold-border)]/60 bg-[var(--iqc-surface)] p-2.5">
+                <button
+                  type="button"
+                  disabled={uploadingParticleSprite}
+                  onClick={() => buyerParticleInputRef.current?.click()}
+                  className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[10px] bg-[var(--iqc-accent)] px-3.5 py-2 text-[12.5px] font-semibold text-[var(--iqc-on-accent)] transition-colors hover:bg-[var(--iqc-accent-hover)] disabled:opacity-60"
+                >
+                  <Upload className="h-4 w-4" />
+                  {uploadingParticleSprite
+                    ? 'Processing Particle Sprite...'
+                    : 'Upload Custom Falling Sprite (.png, .svg, .webp)'}
+                </button>
+                <input
+                  ref={buyerParticleInputRef}
+                  type="file"
+                  accept=".png,.svg,.webp,.jpg,.jpeg,image/png,image/svg+xml,image/webp,image/jpeg"
+                  onChange={(e) => void handleBuyerUploadParticleSprite(e)}
+                  className="sr-only"
+                  aria-label="Upload custom animated particle sprite"
+                />
+                <label className="flex cursor-pointer items-center gap-2 text-[11.5px] text-[var(--iqc-text-muted)]">
+                  <input
+                    type="checkbox"
+                    checked={particleAutoRemoveBg}
+                    onChange={(e) => setParticleAutoRemoveBg(e.target.checked)}
+                    className="h-4 w-4 rounded accent-[var(--iqc-accent)]"
+                  />
+                  <span>Auto-remove solid background on PNG/JPG sprites</span>
+                </label>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {matchingAnimatedOverlays.map((ov) => {
@@ -1157,14 +1276,20 @@ export function ElementsTab({
                   <button
                     key={ov.id}
                     type="button"
+                    data-falling-overlay-tile={ov.id}
                     aria-pressed={isActive}
                     onClick={() => onSelectMotionEffect(isActive ? 'none' : ov.id)}
-                    className={`flex min-h-[90px] flex-col items-center justify-center gap-1 rounded-[12px] border-0 bg-transparent p-2 text-center shadow-none outline-none transition-all duration-150 hover:scale-105 hover:bg-[var(--iqc-gold-bg)]/35 active:scale-95 ${
+                    className={`relative flex min-h-[92px] flex-col items-center justify-center gap-1 rounded-[12px] border p-2 text-center shadow-none outline-none transition-all duration-150 hover:scale-[1.03] hover:bg-[var(--iqc-gold-bg)]/35 active:scale-95 ${
                       isActive
-                        ? 'bg-[var(--iqc-gold-bg)]/45 ring-2 ring-[var(--iqc-accent)]'
-                        : ''
+                        ? 'border-[var(--iqc-accent)] bg-[var(--iqc-gold-bg)]/55 ring-2 ring-[var(--iqc-accent)]'
+                        : 'border-transparent bg-transparent'
                     }`}
                   >
+                    {isActive && (
+                      <span className="absolute right-1.5 top-1.5 rounded-full bg-[var(--iqc-accent)] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[var(--iqc-on-accent)]">
+                        Active
+                      </span>
+                    )}
                     <svg
                       viewBox="0 0 84 64"
                       className="h-12 w-16 overflow-visible"
@@ -1174,7 +1299,7 @@ export function ElementsTab({
                       {ov.shortName}
                     </span>
                     <span className="text-[10px] text-[var(--iqc-accent-text)]">
-                      {isActive ? 'Active • Tap to turn off' : ov.category}
+                      {isActive ? 'Tap to turn off' : ov.category}
                     </span>
                   </button>
                 );
@@ -1436,6 +1561,24 @@ export function ElementsTab({
 
                   {isBuyerLocal && item.customElement && (
                     <div className="absolute right-1 top-1 flex items-center gap-1">
+                      {!isStickerTab && item.customElement.mediaType !== 'video' && (
+                        <button
+                          type="button"
+                          data-use-as-falling-overlay={item.customElement.id}
+                          aria-label={`Use ${item.name} as falling overlay`}
+                          title="Use as full-screen falling overlay"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleUseAsFallingOverlay(
+                              item.name,
+                              item.customElement!.elementUrl
+                            );
+                          }}
+                          className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--iqc-navy)]/85 text-[#F3D89B] opacity-95 transition-colors hover:bg-[var(--iqc-accent)] hover:text-[var(--iqc-on-accent)]"
+                        >
+                          <Sparkles className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                       <button
                         type="button"
                         aria-label={

@@ -10,6 +10,27 @@ const STICKER_INTENT_PATTERN =
 const ELEMENT_INTENT_PATTERN =
   /\b(divider|horizontal line|separator|filigree|corner bracket|ornamental border|page border|frame border|full background|wallpaper|scene background|card background|backdrop|texture background|structural line|flourish divider|art deco border)\b/i;
 
+// Detect when a user is asking for a falling/particle overlay sprite
+const PARTICLE_OVERLAY_INTENT_PATTERN =
+  /\b(animated|falling|overlay|full\s*screen|fullscreen|particles?|drifting|floating|snowing|raining|shower|confetti\s+overlay)\b/i;
+
+/**
+ * Strips layout/motion filler words (like "animated", "falling overlay",
+ * "full screen", "particles") so Gemini generates a single clean, centered,
+ * isolated illustration of the actual subject (e.g., "pink teddy bear").
+ */
+function sanitizeParticleSubjectPrompt(rawPrompt) {
+  const cleaned = (rawPrompt || '')
+    .replace(
+      /\b(animated|falling|drifting|floating|snowing|raining|looping|full[\s-]*screen|overlay|overlays|particles?|sprites?|effects?|background|across\s+the\s+card|on\s+screen)\b/gi,
+      ' '
+    )
+    .replace(/[.,;:/|]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned || (rawPrompt || '').trim();
+}
+
 function checkScope(agentKind, userPrompt) {
   const clean = (userPrompt || '').trim();
   if (!clean) {
@@ -17,17 +38,20 @@ function checkScope(agentKind, userPrompt) {
       allowed: false,
       message:
         agentKind === 'element'
-          ? 'Please describe a decorative element (e.g., "gold foil laurel wreath" or "art deco filigree divider").'
+          ? 'Please describe a decorative element (e.g., "gold foil laurel wreath" or "pink teddy bear falling overlay").'
           : 'Please describe a sticker (e.g., "champagne flutes clinking" or "cute birthday cake with candles").',
     };
   }
 
-  if (agentKind === 'element' && STICKER_INTENT_PATTERN.test(clean)) {
+  const isParticleIntent = PARTICLE_OVERLAY_INTENT_PATTERN.test(clean);
+
+  // Allow any subject in Elements AI when the user explicitly requests a falling/particle overlay sprite
+  if (agentKind === 'element' && !isParticleIntent && STICKER_INTENT_PATTERN.test(clean)) {
     return {
       allowed: false,
       redirectTarget: 'stickers',
       message:
-        'That sounds like an expressive Sticker! Please switch to the Stickers tab to generate holiday icons, characters, party items, or speech bubbles.',
+        'That sounds like an expressive Sticker! Please switch to the Stickers tab to generate holiday icons, characters, party items, or speech bubbles (or include "falling overlay" to generate a particle sprite).',
     };
   }
 
@@ -40,13 +64,26 @@ function checkScope(agentKind, userPrompt) {
     };
   }
 
-  return { allowed: true };
+  return { allowed: true, isParticleIntent };
 }
 
-function buildStrictAssetPrompt(agentKind, userPrompt) {
+function buildStrictAssetPrompt(agentKind, userPrompt, isParticleIntent = false) {
+  const subject = isParticleIntent
+    ? sanitizeParticleSubjectPrompt(userPrompt)
+    : userPrompt;
+
+  if (isParticleIntent) {
+    return [
+      `Single isolated cute illustrated graphic sprite of ONE ${subject}, designed to be tiled as a falling particle overlay.`,
+      'Draw ONLY ONE single centered subject (not a pattern, not a scattered grid, not an abstract icon, not a full card scene).',
+      'Centered with generous white margins on a 100% pure solid flat #FFFFFF white background, crisp clean silhouette edges, zero drop shadow on the background.',
+      'Strictly NO text, NO words, NO letters, NO numbers, NO watermarks, NO rectangular borders.',
+    ].join(' ');
+  }
+
   if (agentKind === 'element') {
     return [
-      `Isolated single decorative fine-stationery invitation design element ONLY: ${userPrompt}.`,
+      `Isolated single decorative fine-stationery invitation design element ONLY: ${subject}.`,
       'Strictly ornamental structural graphic (metallic foil divider, filigree corner, laurel wreath, starburst, ribbon flourish, geometric accent, or particle sprite).',
       'Centered with generous white margins on a 100% pure solid flat #FFFFFF white background, crisp clean silhouette edges, zero drop shadow on the background.',
       'Strictly NO text, NO words, NO letters, NO numbers, NO people, NO characters, NO faces, NO full-card scenes, NO watermarks.',
@@ -54,7 +91,7 @@ function buildStrictAssetPrompt(agentKind, userPrompt) {
   }
 
   return [
-    `Isolated single die-cut borderless invitation sticker illustration ONLY: ${userPrompt}.`,
+    `Isolated single die-cut borderless invitation sticker illustration ONLY: ${subject}.`,
     'Expressive celebratory graphic or festive party icon with polished illustration detail and crisp clean outer silhouette edges.',
     'Centered with generous white margins on a 100% pure solid flat #FFFFFF white background, zero drop shadow on the background.',
     'Strictly NO full-page background scene, NO page borders, NO rectangular card frame, NO watermarks.',
@@ -170,7 +207,11 @@ export const handler = async (event) => {
   }
 
   try {
-    const strictPrompt = buildStrictAssetPrompt(agentKind, prompt);
+    const isParticleIntent = Boolean(scope.isParticleIntent);
+    const cleanedSubject = isParticleIntent
+      ? sanitizeParticleSubjectPrompt(prompt)
+      : prompt;
+    const strictPrompt = buildStrictAssetPrompt(agentKind, prompt, isParticleIntent);
     const { base64, mimeType } = await callGeminiAssetApi(apiKey, strictPrompt);
     return {
       statusCode: 200,
@@ -178,6 +219,8 @@ export const handler = async (event) => {
       body: JSON.stringify({
         imageUrl: `data:${mimeType};base64,${base64}`,
         agentKind,
+        isParticleIntent,
+        cleanedSubject,
       }),
     };
   } catch (err) {

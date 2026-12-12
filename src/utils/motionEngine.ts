@@ -931,7 +931,7 @@ function drawPresetPass(
       drawChampagneBokeh(ctx, width, height, t, scale);
       break;
     case 'foil-shimmer':
-      drawFoilShimmer(ctx, width, height, t, scale);
+      drawFoilShimmer(ctx, width, height, wrap01(t), scale);
       break;
   }
 }
@@ -951,9 +951,11 @@ interface CustomSpriteParticleSeed {
 
 const CUSTOM_SPRITE_SEEDS: CustomSpriteParticleSeed[] = (() => {
   const rng = createRng(48271);
-  return Array.from({ length: 75 }, () => ({
+  const total = 75;
+  return Array.from({ length: total }, (_, idx) => ({
     x0: rng(),
-    y0: rng(),
+    // Stratified vertical pre-seeding so particles evenly span top-to-bottom from frame 1
+    y0: wrap01((idx + rng() * 0.85) / total),
     speedMult: 0.72 + rng() * 0.62,
     swayAmp: 0.025 + rng() * 0.06,
     swayCycles: 1 + Math.floor(rng() * 2),
@@ -961,7 +963,7 @@ const CUSTOM_SPRITE_SEEDS: CustomSpriteParticleSeed[] = (() => {
     scaleVar: 0.62 + rng() * 0.68,
     rotSpeed: (rng() < 0.5 ? 1 : -1) * (0.5 + rng() * 1.5),
     flipSpeed: 1 + Math.floor(rng() * 2),
-    alpha: 0.72 + rng() * 0.28,
+    alpha: 0.78 + rng() * 0.22,
   }));
 })();
 
@@ -1118,7 +1120,8 @@ export function drawMotionOverlay(
 ): void {
   if (preset === 'none' || width <= 0 || height <= 0) return;
 
-  const t = wrap01(progress);
+  // Preserve continuous progress >= 0 so non-integer particle speeds never jump at 4s boundaries
+  const t = Number.isFinite(progress) ? Math.max(0, progress) : 0;
   const scale = Math.min(width, height) / 376;
 
   if (preset === 'custom-sprite') {
