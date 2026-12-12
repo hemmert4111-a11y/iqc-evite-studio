@@ -355,12 +355,16 @@ export function StudioSidebar({
             savedCustomParticles={savedCustomParticles}
             activeMotionEffect={design.styleConfig.motionEffect}
             motionDensity={design.styleConfig.motionDensity ?? 'medium'}
+            motionTuning={design.styleConfig.motionTuning ?? null}
             activeCustomParticle={design.styleConfig.customParticle ?? null}
             isAdminSignedIn={isAdminSignedIn}
             downloadAccess={downloadAccess}
             onRequestUnlockCheckout={onRequestUnlockCheckout}
             onSelectMotionEffect={(preset) => onUpdateStyle('motionEffect', preset)}
             onChangeMotionDensity={(density) => onUpdateStyle('motionDensity', density)}
+            onChangeMotionTuning={(tuning, opts) =>
+              onUpdateStyle('motionTuning', tuning, opts)
+            }
             onSelectCustomParticle={onSelectCustomParticle}
             onUpdateCustomParticle={onUpdateCustomParticle}
             onSaveBuyerCustomParticle={onSaveBuyerCustomParticle}
@@ -392,12 +396,16 @@ export function StudioSidebar({
             savedCustomParticles={savedCustomParticles}
             activeMotionEffect={design.styleConfig.motionEffect}
             motionDensity={design.styleConfig.motionDensity ?? 'medium'}
+            motionTuning={design.styleConfig.motionTuning ?? null}
             activeCustomParticle={design.styleConfig.customParticle ?? null}
             isAdminSignedIn={isAdminSignedIn}
             downloadAccess={downloadAccess}
             onRequestUnlockCheckout={onRequestUnlockCheckout}
             onSelectMotionEffect={(preset) => onUpdateStyle('motionEffect', preset)}
             onChangeMotionDensity={(density) => onUpdateStyle('motionDensity', density)}
+            onChangeMotionTuning={(tuning, opts) =>
+              onUpdateStyle('motionTuning', tuning, opts)
+            }
             onSelectCustomParticle={onSelectCustomParticle}
             onUpdateCustomParticle={onUpdateCustomParticle}
             onSaveBuyerCustomParticle={onSaveBuyerCustomParticle}

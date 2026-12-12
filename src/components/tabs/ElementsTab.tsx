@@ -27,6 +27,7 @@ import type {
   HolidaySubcategory,
   MotionEffectDensity,
   MotionEffectPreset,
+  ParticleTuningConfig,
   PlacedElement,
   SavedCustomElement,
   SavedCustomParticleOverlay,
@@ -68,6 +69,13 @@ import {
 } from '../../utils/downloadGate';
 import { SpectrumColorPicker } from '../SpectrumColorPicker';
 import { TouchSlider } from '../TouchSlider';
+import {
+  BUILTIN_PARTICLE_PRESETS,
+  doesPresetMatchCategory,
+  type BuiltinParticlePresetDef,
+} from '../../utils/particlePresets';
+import { ParticleTuningControls } from '../overlays/ParticleTuningControls';
+import { AiParticleAgentPanel } from '../overlays/AiParticleAgentPanel';
 import { ELEMENT_DROP_CATEGORIES } from '../../utils/savedElementsStorage';
 import {
   ELEMENT_DRAG_MIME,
@@ -78,92 +86,7 @@ import { ElementDeleteConfirmModal } from '../elements/ElementDeleteConfirmModal
 
 type ElementCategoryFilter = 'featured' | 'animated-effects' | ElementMainCategory;
 
-interface AnimatedOverlayTile {
-  id: Exclude<MotionEffectPreset, 'none' | 'champagne-bokeh' | 'foil-shimmer' | 'custom-sprite'>;
-  name: string;
-  shortName: string;
-  category: ElementMainCategory;
-  subcategory: HolidaySubcategory | null;
-  categories: ElementMainCategory[];
-  svgPreview: string;
-}
-
-const BUILTIN_ANIMATED_OVERLAYS: AnimatedOverlayTile[] = [
-  {
-    id: 'winter-snow',
-    name: 'Falling Snowflakes & Sparkles',
-    shortName: 'Snowflakes & Sparkles',
-    category: 'Holidays',
-    subcategory: 'Christmas',
-    categories: ['Holidays', 'General / Accents'],
-    svgPreview: `
-      <g stroke="#E0F2FE" stroke-width="2.2" stroke-linecap="round">
-        <line x1="36" y1="10" x2="36" y2="54"/><line x1="17" y1="21" x2="55" y2="43"/><line x1="55" y1="21" x2="17" y2="43"/>
-        <path d="M31 15 L36 20 L41 15 M31 49 L36 44 L41 49" fill="none"/>
-        <path d="M21 26 L26 26 L24 21 M51 38 L46 38 L48 43" fill="none"/>
-      </g>
-      <path d="M68 12 L70 18 L76 20 L70 22 L68 28 L66 22 L60 20 L66 18 Z" fill="#FDE68A"/>
-      <path d="M16 44 L17.5 48 L21.5 49.5 L17.5 51 L16 55 L14.5 51 L10.5 49.5 L14.5 48 Z" fill="#FFFDF5"/>
-    `,
-  },
-  {
-    id: 'golden-confetti',
-    name: 'Falling Confetti & Sparkles',
-    shortName: 'Confetti & Sparkles',
-    category: 'Birthdays',
-    subcategory: "New Year's Eve",
-    categories: ['Birthdays', 'Holidays', 'Graduation'],
-    svgPreview: `
-      <rect x="16" y="14" width="11" height="6" rx="1.5" transform="rotate(-24 21 17)" fill="#E5C567"/>
-      <rect x="44" y="12" width="10" height="6" rx="1.5" transform="rotate(28 49 15)" fill="#F9A8D4"/>
-      <rect x="28" y="34" width="12" height="6" rx="1.5" transform="rotate(18 34 37)" fill="#FDE047"/>
-      <rect x="54" y="32" width="10" height="6" rx="1.5" transform="rotate(-35 59 35)" fill="#6EE7B7"/>
-      <polygon points="20,46 25,52 20,58 15,52" fill="#D4AF37"/>
-      <path d="M64 14 L66 19 L71 21 L66 23 L64 28 L62 23 L57 21 L62 19 Z" fill="#FFF6D1"/>
-      <path d="M44 42 L45.5 46 L49.5 47.5 L45.5 49 L44 53 L42.5 49 L38.5 47.5 L42.5 46 Z" fill="#FDE68A"/>
-    `,
-  },
-  {
-    id: 'blowing-ribbons',
-    name: 'Blowing Ribbons',
-    shortName: 'Blowing Ribbons',
-    category: 'Graduation',
-    subcategory: null,
-    categories: ['Graduation', 'Birthdays', 'General / Accents'],
-    svgPreview: `
-      <path d="M12 24 C24 10, 34 34, 48 18 C56 10, 64 18, 70 14" fill="none" stroke="#E5C567" stroke-width="4.5" stroke-linecap="round"/>
-      <path d="M14 42 C26 28, 38 52, 54 36 C60 30, 66 36, 72 32" fill="none" stroke="#F472B6" stroke-width="4" stroke-linecap="round"/>
-      <path d="M22 54 C32 46, 44 58, 60 48" fill="none" stroke="#63A8A3" stroke-width="3.5" stroke-linecap="round"/>
-    `,
-  },
-  {
-    id: 'rose-petals',
-    name: 'Falling Rose Petals',
-    shortName: 'Rose Petals',
-    category: 'Weddings',
-    subcategory: "Valentine's Day",
-    categories: ['Weddings', 'Holidays'],
-    svgPreview: `
-      <path d="M26 14 C36 16, 38 28, 26 36 C16 30, 16 18, 26 14 Z" transform="rotate(-18 26 25)" fill="#F9A8B8"/>
-      <path d="M54 16 C64 18, 65 30, 54 37 C44 31, 45 20, 54 16 Z" transform="rotate(24 54 26)" fill="#E11D48" opacity="0.88"/>
-      <path d="M38 36 C47 38, 48 48, 38 55 C29 50, 29 40, 38 36 Z" transform="rotate(10 38 45)" fill="#FBCFE8"/>
-    `,
-  },
-  {
-    id: 'falling-stars',
-    name: 'Falling Stars & Sparkles',
-    shortName: 'Stars & Sparkles',
-    category: 'Baby Shower',
-    subcategory: "New Year's Eve",
-    categories: ['Baby Shower', 'Holidays', 'Graduation', 'General / Accents'],
-    svgPreview: `
-      <polygon points="34,12 38,22 49,22 40,29 43,39 34,33 25,39 28,29 19,22 30,22" fill="#F5D061"/>
-      <polygon points="60,28 62.5,34 69,34 64,38 66,44 60,40.5 54,44 56,38 51,34 57.5,34" fill="#FFF3C4"/>
-      <path d="M20 40 L21.5 44 L25.5 45.5 L21.5 47 L20 51 L18.5 47 L14.5 45.5 L18.5 44 Z" fill="#FDE68A"/>
-      <circle cx="54" cy="15" r="2.2" fill="#FFFDF5"/>
-    `,
-  },
-];
+const BUILTIN_ANIMATED_OVERLAYS: BuiltinParticlePresetDef[] = BUILTIN_PARTICLE_PRESETS;
 
 const DENSITY_OPTIONS: { id: MotionEffectDensity; label: string }[] = [
   { id: 'light', label: 'Light' },
@@ -202,12 +125,17 @@ interface ElementsTabProps {
   savedCustomParticles: SavedCustomParticleOverlay[];
   activeMotionEffect: MotionEffectPreset;
   motionDensity: MotionEffectDensity;
+  motionTuning?: Partial<ParticleTuningConfig> | null;
   activeCustomParticle: CustomParticleConfig | null;
   isAdminSignedIn: boolean;
   downloadAccess: DownloadAccessState;
   onRequestUnlockCheckout: () => void;
   onSelectMotionEffect: (preset: MotionEffectPreset) => void;
   onChangeMotionDensity: (density: MotionEffectDensity) => void;
+  onChangeMotionTuning?: (
+    tuning: ParticleTuningConfig,
+    options?: { coalesce?: boolean }
+  ) => void;
   onSelectCustomParticle: (config: CustomParticleConfig | null) => void;
   onUpdateCustomParticle: (patch: Partial<CustomParticleConfig>) => void;
   onSaveBuyerCustomParticle: (overlay: Omit<SavedCustomParticleOverlay, 'id'>) => void;
@@ -313,12 +241,14 @@ export function ElementsTab({
   savedCustomParticles,
   activeMotionEffect,
   motionDensity,
+  motionTuning,
   activeCustomParticle,
   isAdminSignedIn,
   downloadAccess,
   onRequestUnlockCheckout,
   onSelectMotionEffect,
   onChangeMotionDensity,
+  onChangeMotionTuning,
   onSelectCustomParticle,
   onUpdateCustomParticle,
   onSaveBuyerCustomParticle,
@@ -828,8 +758,9 @@ export function ElementsTab({
     }
   };
 
-  // Always keep all 5 built-in falling overlays + custom particle overlays cleanly accessible in Elements tab
-  const [overlayScope, setOverlayScope] = useState<'all' | 'category'>('all');
+  // Category-aware filtering for all 22 built-in overlays + "All Overlays (22+)" toggle
+  const [overlayScope, setOverlayScope] = useState<'all' | 'category'>('category');
+  const [showAiParticleAgent, setShowAiParticleAgent] = useState(false);
 
   const matchingCustomParticles = useMemo<SavedCustomParticleOverlay[]>(() => {
     if (isStickerTab) return [];
@@ -853,7 +784,7 @@ export function ElementsTab({
     return savedCustomParticles.filter((p) => p.category === selectedCategory);
   }, [isStickerTab, overlayScope, savedCustomParticles, selectedCategory, selectedHoliday]);
 
-  const matchingAnimatedOverlays = useMemo<AnimatedOverlayTile[]>(() => {
+  const matchingAnimatedOverlays = useMemo<BuiltinParticlePresetDef[]>(() => {
     if (isStickerTab) return [];
     if (
       overlayScope === 'all' ||
@@ -862,16 +793,13 @@ export function ElementsTab({
     ) {
       return BUILTIN_ANIMATED_OVERLAYS;
     }
-    if (selectedCategory === 'Custom') return [];
-    if (selectedCategory === 'Holidays') {
-      return BUILTIN_ANIMATED_OVERLAYS.filter((ov) => {
-        if (!ov.categories.includes('Holidays')) return false;
-        if (selectedHoliday === 'all') return true;
-        return ov.subcategory === selectedHoliday;
-      });
+    if (selectedCategory === 'Custom') {
+      return BUILTIN_ANIMATED_OVERLAYS.filter(
+        (ov) => ov.category === 'General / Accents'
+      );
     }
     return BUILTIN_ANIMATED_OVERLAYS.filter((ov) =>
-      ov.categories.includes(selectedCategory)
+      doesPresetMatchCategory(ov, selectedCategory, selectedHoliday)
     );
   }, [isStickerTab, overlayScope, selectedCategory, selectedHoliday]);
 
@@ -1469,27 +1397,46 @@ export function ElementsTab({
               </span>
               <div className="flex items-center gap-1.5">
                 {selectedCategory !== 'featured' &&
-                  selectedCategory !== 'animated-effects' &&
-                  selectedCategory !== 'Custom' && (
+                  selectedCategory !== 'animated-effects' && (
                     <button
                       type="button"
+                      data-toggle-all-overlays="true"
                       onClick={() =>
                         setOverlayScope((prev) =>
                           prev === 'all' ? 'category' : 'all'
                         )
                       }
-                      className="inline-flex min-h-[34px] items-center rounded-full border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-2.5 text-[11px] font-medium text-[var(--iqc-text-muted)] transition-colors hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)]"
+                      className={`inline-flex min-h-[34px] items-center rounded-full border px-2.5 text-[11px] font-semibold transition-colors ${
+                        overlayScope === 'all'
+                          ? 'border-[var(--iqc-accent)] bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                          : 'border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] text-[var(--iqc-text-muted)] hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)]'
+                      }`}
                     >
-                      {overlayScope === 'all' ? 'Showing All' : `Only ${selectedCategory}`}
+                      {overlayScope === 'all'
+                        ? `All Overlays (${BUILTIN_ANIMATED_OVERLAYS.length}+)`
+                        : `All Overlays (${BUILTIN_ANIMATED_OVERLAYS.length}+)`}
                     </button>
                   )}
                 <button
                   type="button"
+                  data-toggle-ai-particle-agent="true"
+                  onClick={() => setShowAiParticleAgent((prev) => !prev)}
+                  className={`inline-flex min-h-[34px] items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold transition-colors ${
+                    showAiParticleAgent
+                      ? 'border-[var(--iqc-accent)] bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                      : 'border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] text-[var(--iqc-accent-text)] hover:bg-[var(--iqc-accent)] hover:text-[var(--iqc-on-accent)]'
+                  }`}
+                >
+                  <Wand2 className="h-3 w-3" />
+                  {showAiParticleAgent ? 'Hide AI Agent' : 'AI Particle Agent'}
+                </button>
+                <button
+                  type="button"
                   onClick={() => setShowParticleBuilder((prev) => !prev)}
-                  className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] px-2.5 text-[11px] font-semibold text-[var(--iqc-accent-text)] transition-colors hover:bg-[var(--iqc-accent)] hover:text-[var(--iqc-on-accent)]"
+                  className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-2.5 text-[11px] font-semibold text-[var(--iqc-text-muted)] transition-colors hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)]"
                 >
                   <Upload className="h-3 w-3" />
-                  {showParticleBuilder ? 'Close Builder' : '+ Custom Sprite'}
+                  {showParticleBuilder ? 'Close Upload' : '+ Custom Sprite'}
                 </button>
                 {activeMotionEffect !== 'none' && (
                   <button
@@ -1504,6 +1451,34 @@ export function ElementsTab({
                 )}
               </div>
             </div>
+
+            {/* Dedicated AI Particle Overlay Agent (inline in Elements tab) */}
+            {showAiParticleAgent && (
+              <AiParticleAgentPanel
+                mode="studio"
+                onApplyOverlay={(result) => {
+                  const nextConfig: CustomParticleConfig = {
+                    name: result.name,
+                    spriteUrl: result.spriteDataUrl,
+                    motionPattern: result.motionPattern,
+                    includeSparkles: result.includeSparkles,
+                    particleSize: 28,
+                    particleDensity: 28,
+                    particleSpeed: 1.0,
+                  };
+                  onSaveBuyerCustomParticle({
+                    ...nextConfig,
+                    category: result.category,
+                    subcategory: result.subcategory,
+                    isFeatured: false,
+                    fromSupabase: false,
+                  });
+                  onSelectCustomParticle(nextConfig);
+                  onChangeMotionTuning?.(result.tuning);
+                  setShowAiParticleAgent(false);
+                }}
+              />
+            )}
 
             {/* Inline Custom Particle Sprite Uploader (accessible from any category) */}
             {showParticleBuilder && selectedCategory !== 'Custom' && (
@@ -1539,7 +1514,7 @@ export function ElementsTab({
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <div className="grid max-h-[260px] grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3">
               {matchingAnimatedOverlays.map((ov) => {
                 const isActive = activeMotionEffect === ov.id;
                 return (
@@ -1568,8 +1543,12 @@ export function ElementsTab({
                     <span className="w-full truncate text-[11.5px] font-semibold text-[var(--iqc-text)]">
                       {ov.shortName}
                     </span>
-                    <span className="text-[10px] text-[var(--iqc-accent-text)]">
-                      {isActive ? 'Tap to turn off' : ov.category}
+                    <span className="w-full truncate text-[10px] text-[var(--iqc-accent-text)]">
+                      {isActive
+                        ? 'Tap to turn off'
+                        : ov.subcategory
+                          ? ov.subcategory
+                          : ov.category}
                     </span>
                   </button>
                 );
@@ -1627,6 +1606,18 @@ export function ElementsTab({
                 );
               })}
             </div>
+
+            {/* Live Speed, Density & Tint Tuning Controls for ANY Active Built-In or Custom Overlay */}
+            {activeMotionEffect !== 'none' && onChangeMotionTuning && (
+              <ParticleTuningControls
+                tuning={motionTuning}
+                onChange={onChangeMotionTuning}
+                recentColors={recentColors}
+                onRecordRecentColor={onRecordRecentColor}
+                onRemoveRecentColor={onRemoveRecentColor}
+                onClearRecentColors={onClearRecentColors}
+              />
+            )}
 
             {/* Compact Density / Intensity Selector for Built-In Overlays */}
             {activeOverlayTile && (

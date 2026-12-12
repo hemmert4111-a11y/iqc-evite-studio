@@ -13,6 +13,7 @@ interface AdminPublishedLibraryProps {
   subtitle: string;
   items: AdminLibraryCardItem[];
   categories: string[];
+  showSourceFilter?: boolean;
   loading: boolean;
   toastMessage: string | null;
   errorMessage: string | null;
@@ -30,6 +31,7 @@ export function AdminPublishedLibrary({
   subtitle,
   items,
   categories,
+  showSourceFilter = false,
   loading,
   toastMessage,
   errorMessage,
@@ -43,11 +45,27 @@ export function AdminPublishedLibrary({
 }: AdminPublishedLibraryProps) {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
+  const [sourceFilter, setSourceFilter] = useState<'all' | 'builtin' | 'custom'>('all');
   const [sortBy, setSortBy] = useState<AdminLibrarySort>('newest');
+
+  const builtInCount = useMemo(
+    () => items.filter((item) => item.isBuiltIn).length,
+    [items]
+  );
+  const customCount = useMemo(
+    () => items.filter((item) => !item.isBuiltIn).length,
+    [items]
+  );
 
   const filteredAndSorted = useMemo(() => {
     const q = search.trim().toLowerCase();
     const filtered = items.filter((item) => {
+      if (showSourceFilter && sourceFilter === 'builtin' && !item.isBuiltIn) {
+        return false;
+      }
+      if (showSourceFilter && sourceFilter === 'custom' && item.isBuiltIn) {
+        return false;
+      }
       if (categoryFilter !== 'All' && item.category !== categoryFilter) {
         return false;
       }
@@ -70,7 +88,7 @@ export function AdminPublishedLibrary({
       return [...filtered].sort((a, b) => Number(b.isFeatured) - Number(a.isFeatured));
     }
     return filtered;
-  }, [items, search, categoryFilter, sortBy]);
+  }, [items, search, categoryFilter, sourceFilter, showSourceFilter, sortBy]);
 
   return (
     <section
@@ -87,7 +105,8 @@ export function AdminPublishedLibrary({
             data-admin-library-count="true"
             className="rounded-full border border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] px-2.5 py-0.5 text-[11.5px] font-bold text-[var(--iqc-accent-text)]"
           >
-            {items.length} {items.length === 1 ? 'Item' : 'Items'}
+            {filteredAndSorted.length}{' '}
+            {filteredAndSorted.length === 1 ? 'Item' : 'Items'}
           </span>
         </div>
 
@@ -104,6 +123,42 @@ export function AdminPublishedLibrary({
       </div>
 
       <p className="-mt-2 text-[12px] text-[var(--iqc-text-muted)]">{subtitle}</p>
+
+      {/* Optional Source Filter Pills: All | Built-in | Custom Published */}
+      {showSourceFilter && (
+        <div
+          role="radiogroup"
+          aria-label="Filter by overlay source"
+          className="flex flex-wrap items-center gap-1.5"
+        >
+          {(
+            [
+              { id: 'all', label: `All (${items.length})` },
+              { id: 'builtin', label: `Built-in (${builtInCount})` },
+              { id: 'custom', label: `Custom Published (${customCount})` },
+            ] as const
+          ).map((pill) => {
+            const active = sourceFilter === pill.id;
+            return (
+              <button
+                key={pill.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                data-admin-source-filter={pill.id}
+                onClick={() => setSourceFilter(pill.id)}
+                className={`min-h-[34px] rounded-full border px-3 text-[11.5px] font-semibold transition-colors ${
+                  active
+                    ? 'border-[var(--iqc-accent)] bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                    : 'border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] text-[var(--iqc-text-muted)] hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)]'
+                }`}
+              >
+                {pill.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Single Clean Toolbar: Search | Category Filter | Sort */}
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">

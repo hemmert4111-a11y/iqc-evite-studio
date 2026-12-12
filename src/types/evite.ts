@@ -69,6 +69,7 @@ export type TextEffectMode =
 
 export type MotionEffectPreset =
   | 'none'
+  // Existing 5 + legacy 2 + custom
   | 'golden-confetti'
   | 'winter-snow'
   | 'blowing-ribbons'
@@ -76,7 +77,36 @@ export type MotionEffectPreset =
   | 'falling-stars'
   | 'champagne-bokeh'
   | 'foil-shimmer'
-  | 'custom-sprite';
+  | 'custom-sprite'
+  // 17 New Built-In Category Overlays (22 total built-ins)
+  | 'floating-hearts'
+  | 'bats-embers'
+  | 'autumn-leaves'
+  | 'champagne-sparkles'
+  | 'spring-blossoms'
+  | 'gold-leaf-flakes'
+  | 'champagne-bubbles'
+  | 'eucalyptus-leaves'
+  | 'floating-balloons'
+  | 'metallic-streamers'
+  | 'soap-bubbles'
+  | 'drifting-feathers'
+  | 'foil-confetti'
+  | 'grad-caps'
+  | 'fairy-lights'
+  | 'luxury-gold-shimmer'
+  | 'petals-light-dust';
+
+export type ParticleMotionMode = 'fall' | 'rise' | 'float';
+
+export interface ParticleTuningConfig {
+  /** Speed multiplier (0.25 to 2.5, default 1.0) */
+  speed: number;
+  /** Density multiplier (0.2 to 2.0, default 1.0) */
+  density: number;
+  /** Optional solid hex tint color (null = original colors) */
+  tintColor: string | null;
+}
 
 export type MotionEffectDensity = 'light' | 'medium' | 'festive';
 
@@ -335,6 +365,8 @@ export interface StudioStyleConfig {
   motionEffect: MotionEffectPreset;
   /** Particle density / intensity for animated falling overlays */
   motionDensity?: MotionEffectDensity;
+  /** Live Speed (0.25-2.5), Density (0.2-2.0), and Tint tuning for active particle overlay */
+  motionTuning?: ParticleTuningConfig;
   /** Active custom sprite particle overlay configuration (when motionEffect === 'custom-sprite') */
   customParticle?: CustomParticleConfig | null;
   backdropStyle: TextBackdropStyle;

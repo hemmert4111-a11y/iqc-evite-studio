@@ -1776,7 +1776,8 @@ export default function App() {
               0.28,
               design.styleConfig.motionDensity ?? 'medium',
               design.styleConfig.customParticle ?? null,
-              customSpriteImg
+              customSpriteImg,
+              design.styleConfig.motionTuning ?? null
             );
           } finally {
             if (tempSpriteBlob) {
@@ -1853,6 +1854,7 @@ export default function App() {
         aspectRatio: design.styleConfig.aspectRatio,
         preset: design.styleConfig.motionEffect,
         density: design.styleConfig.motionDensity ?? 'medium',
+        tuning: design.styleConfig.motionTuning ?? null,
         customParticle: design.styleConfig.customParticle ?? null,
         mediaType: activeBgMediaType,
         backgroundUrl: activeTemplate.imageUrl,

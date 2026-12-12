@@ -3,7 +3,14 @@ import type {
   CustomParticleMotionPattern,
   MotionEffectDensity,
   MotionEffectPreset,
+  ParticleTuningConfig,
 } from '../types/evite';
+import {
+  drawExtendedParticlePreset,
+  getBuiltinParticlePreset,
+  normalizeParticleTuning,
+  type BuiltinParticlePresetId,
+} from './particlePresets';
 
 export const MOTION_LOOP_DURATION_MS = 4000;
 
@@ -105,6 +112,15 @@ export const MOTION_EFFECT_OPTIONS: MotionEffectOption[] = [
 ];
 
 export function getMotionEffectOption(id: MotionEffectPreset): MotionEffectOption {
+  const builtin = getBuiltinParticlePreset(id);
+  if (builtin) {
+    return {
+      id: builtin.id,
+      label: builtin.name,
+      shortLabel: builtin.shortName,
+      description: builtin.description,
+    };
+  }
   return (
     MOTION_EFFECT_OPTIONS.find((opt) => opt.id === id) ?? MOTION_EFFECT_OPTIONS[0]
   );
@@ -1009,6 +1025,78 @@ export async function loadCorsSafeSpriteImage(
   return { img };
 }
 
+// Lightweight offscreen sprite tint cache so 60fps custom-sprite tinting never re-allocates
+let cachedTintKey = '';
+let cachedTintedSprite: HTMLCanvasElement | null = null;
+
+function getTintedSpriteSource(
+  spriteImg: HTMLImageElement,
+  tintColor: string | null
+): HTMLImageElement | HTMLCanvasElement {
+  if (!tintColor || typeof document === 'undefined') return spriteImg;
+  const key = `${spriteImg.src}|${tintColor}`;
+  if (cachedTintKey === key && cachedTintedSprite) return cachedTintedSprite;
+
+  const w = Math.max(1, spriteImg.naturalWidth || 64);
+  const h = Math.max(1, spriteImg.naturalHeight || 64);
+  const off = document.createElement('canvas');
+  off.width = w;
+  off.height = h;
+  const octx = off.getContext('2d');
+  if (!octx) return spriteImg;
+
+  octx.drawImage(spriteImg, 0, 0, w, h);
+  octx.globalCompositeOperation = 'source-atop';
+  octx.fillStyle = tintColor;
+  octx.globalAlpha = 0.72;
+  octx.fillRect(0, 0, w, h);
+  octx.globalCompositeOperation = 'source-over';
+
+  cachedTintKey = key;
+  cachedTintedSprite = off;
+  return off;
+}
+
+// Reusable offscreen buffer for cleanly tinting legacy 5 built-in presets at 60fps
+let legacyTintCanvas: HTMLCanvasElement | null = null;
+
+function drawWithOptionalTint(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  tintColor: string | null,
+  drawFn: (targetCtx: CanvasRenderingContext2D) => void
+) {
+  if (!tintColor || typeof document === 'undefined') {
+    drawFn(ctx);
+    return;
+  }
+  if (!legacyTintCanvas) {
+    legacyTintCanvas = document.createElement('canvas');
+  }
+  const tw = Math.max(2, Math.round(width));
+  const th = Math.max(2, Math.round(height));
+  if (legacyTintCanvas.width !== tw || legacyTintCanvas.height !== th) {
+    legacyTintCanvas.width = tw;
+    legacyTintCanvas.height = th;
+  }
+  const octx = legacyTintCanvas.getContext('2d');
+  if (!octx) {
+    drawFn(ctx);
+    return;
+  }
+  octx.setTransform(1, 0, 0, 1, 0, 0);
+  octx.clearRect(0, 0, tw, th);
+  drawFn(octx);
+  octx.globalCompositeOperation = 'source-atop';
+  octx.fillStyle = tintColor;
+  octx.globalAlpha = 0.78;
+  octx.fillRect(0, 0, tw, th);
+  octx.globalCompositeOperation = 'source-over';
+  octx.globalAlpha = 1;
+  ctx.drawImage(legacyTintCanvas, 0, 0, width, height);
+}
+
 function drawCustomSpriteParticles(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -1016,18 +1104,26 @@ function drawCustomSpriteParticles(
   spriteImg: HTMLImageElement,
   config: CustomParticleConfig,
   t: number,
-  scale: number
+  scale: number,
+  tuning: ParticleTuningConfig
 ) {
   const natW = spriteImg.naturalWidth || 64;
   const natH = spriteImg.naturalHeight || 64;
   if (natW <= 0 || natH <= 0) return;
 
+  const drawable = getTintedSpriteSource(spriteImg, tuning.tintColor);
   const aspect = natW / natH;
   const count = Math.max(
     6,
-    Math.min(CUSTOM_SPRITE_SEEDS.length, Math.round(config.particleDensity || 28))
+    Math.min(
+      CUSTOM_SPRITE_SEEDS.length,
+      Math.round((config.particleDensity || 28) * tuning.density)
+    )
   );
-  const speed = Math.max(0.5, Math.min(2, config.particleSpeed || 1));
+  const speed = Math.max(
+    0.25,
+    Math.min(3.0, (config.particleSpeed || 1) * tuning.speed)
+  );
   const baseSizePx = Math.max(12, Math.min(56, config.particleSize || 26)) * scale;
   const pad = baseSizePx * 1.6;
   const spanX = width + pad * 2;
@@ -1082,7 +1178,7 @@ function drawCustomSpriteParticles(
     ctx.rotate(rot);
     ctx.scale(1, scaleYMult);
     ctx.globalAlpha = p.alpha * edgeFade;
-    ctx.drawImage(spriteImg, -drawW / 2, -drawH / 2, drawW, drawH);
+    ctx.drawImage(drawable, -drawW / 2, -drawH / 2, drawW, drawH);
     ctx.restore();
   }
 
@@ -1090,7 +1186,7 @@ function drawCustomSpriteParticles(
   if (config.includeSparkles) {
     for (let i = 0; i < TWINKLE_STARS.length; i += 2) {
       const s = TWINKLE_STARS[i];
-      const wave = 0.5 + 0.5 * Math.sin(TWO_PI * (t * (s.cycles + 1) + s.phase));
+      const wave = 0.5 + 0.5 * Math.sin(TWO_PI * (t * tuning.speed * (s.cycles + 1) + s.phase));
       const pulse = Math.pow(wave, 2.2);
       drawFourPointStar(
         ctx,
@@ -1098,7 +1194,7 @@ function drawCustomSpriteParticles(
         s.y * height,
         s.size * scale * (0.45 + 0.65 * pulse),
         pulse * 0.85,
-        i % 4 === 0 ? '#FFFDF5' : '#FDE68A'
+        tuning.tintColor ?? (i % 4 === 0 ? '#FFFDF5' : '#FDE68A')
       );
     }
   }
@@ -1106,7 +1202,7 @@ function drawCustomSpriteParticles(
 
 /**
  * Renders a single deterministic frame of the selected 4-second motion overlay.
- * `progress` should be in `[0, 1)`.
+ * `progress` can be in `[0, 1)` (export) or continuous `>= 0` (live preview).
  */
 export function drawMotionOverlay(
   ctx: CanvasRenderingContext2D,
@@ -1116,13 +1212,15 @@ export function drawMotionOverlay(
   progress: number,
   density: MotionEffectDensity = 'medium',
   customParticle?: CustomParticleConfig | null,
-  customSpriteImg?: HTMLImageElement | null
+  customSpriteImg?: HTMLImageElement | null,
+  rawTuning?: Partial<ParticleTuningConfig> | null
 ): void {
   if (preset === 'none' || width <= 0 || height <= 0) return;
 
   // Preserve continuous progress >= 0 so non-integer particle speeds never jump at 4s boundaries
   const t = Number.isFinite(progress) ? Math.max(0, progress) : 0;
   const scale = Math.min(width, height) / 376;
+  const tuning = normalizeParticleTuning(rawTuning);
 
   if (preset === 'custom-sprite') {
     if (!customParticle || !customSpriteImg) return;
@@ -1133,28 +1231,63 @@ export function drawMotionOverlay(
       customSpriteImg,
       customParticle,
       t,
-      scale
+      scale,
+      tuning
     );
     return;
   }
 
-  if (density === 'light') {
-    ctx.save();
-    ctx.globalAlpha = 0.65;
-    drawPresetPass(ctx, width, height, preset, t, scale * 0.9);
-    ctx.restore();
+  // Handle all 17 newly added built-in Canvas 2D category presets directly
+  const densityFactor =
+    density === 'light' ? 0.65 : density === 'festive' ? 1.45 : 1.0;
+  const effectiveTuning: ParticleTuningConfig = {
+    ...tuning,
+    density: Math.max(0.2, Math.min(2.0, tuning.density * densityFactor)),
+  };
+
+  if (
+    drawExtendedParticlePreset(
+      ctx,
+      width,
+      height,
+      preset as BuiltinParticlePresetId,
+      t,
+      scale,
+      effectiveTuning
+    )
+  ) {
     return;
   }
 
-  drawPresetPass(ctx, width, height, preset, t, scale);
+  // Legacy 5 + bokeh/shimmer presets with full Speed, Density, and Tint support
+  const speedT = t * tuning.speed;
 
-  if (density === 'festive') {
-    // Second phase-shifted & horizontally mirrored pass for lush festive density
-    ctx.save();
-    ctx.translate(width, 0);
-    ctx.scale(-1, 1);
-    ctx.globalAlpha = 0.72;
-    drawPresetPass(ctx, width, height, preset, wrap01(t + 0.47), scale * 0.88);
-    ctx.restore();
-  }
+  drawWithOptionalTint(ctx, width, height, tuning.tintColor, (targetCtx) => {
+    if (effectiveTuning.density <= 0.72) {
+      targetCtx.save();
+      targetCtx.globalAlpha = Math.max(0.45, effectiveTuning.density);
+      drawPresetPass(targetCtx, width, height, preset, speedT, scale * 0.92);
+      targetCtx.restore();
+      return;
+    }
+
+    drawPresetPass(targetCtx, width, height, preset, speedT, scale);
+
+    if (effectiveTuning.density >= 1.32) {
+      // Second phase-shifted & horizontally mirrored pass for lush density
+      targetCtx.save();
+      targetCtx.translate(width, 0);
+      targetCtx.scale(-1, 1);
+      targetCtx.globalAlpha = Math.min(0.88, (effectiveTuning.density - 0.85) * 0.85);
+      drawPresetPass(
+        targetCtx,
+        width,
+        height,
+        preset,
+        speedT + 0.47,
+        scale * 0.88
+      );
+      targetCtx.restore();
+    }
+  });
 }

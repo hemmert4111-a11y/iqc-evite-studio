@@ -5,6 +5,7 @@ import type {
   CustomParticleConfig,
   MotionEffectDensity,
   MotionEffectPreset,
+  ParticleTuningConfig,
   PlacedElement,
 } from '../types/evite';
 import { getStickerById, renderStickerSvgMarkup } from '../data/stickers';
@@ -37,6 +38,7 @@ export interface AnimatedExportOptions {
   aspectRatio: AspectRatioMode;
   preset: MotionEffectPreset;
   density?: MotionEffectDensity;
+  tuning?: Partial<ParticleTuningConfig> | null;
   customParticle?: CustomParticleConfig | null;
   mediaType: BackgroundMediaType;
   backgroundUrl: string;
@@ -420,6 +422,7 @@ export async function exportAnimatedInvite(
     aspectRatio,
     preset,
     density = 'medium',
+    tuning = null,
     customParticle = null,
     mediaType,
     backgroundUrl,
@@ -789,7 +792,8 @@ export async function exportAnimatedInvite(
         progress,
         density,
         customParticle,
-        customParticleSpriteImg
+        customParticleSpriteImg,
+        tuning
       );
     }
 

@@ -3,6 +3,7 @@ import type {
   CustomParticleConfig,
   MotionEffectDensity,
   MotionEffectPreset,
+  ParticleTuningConfig,
 } from '../types/evite';
 import {
   drawMotionOverlay,
@@ -13,6 +14,7 @@ import {
 interface MotionOverlayCanvasProps {
   preset: MotionEffectPreset;
   density?: MotionEffectDensity;
+  tuning?: Partial<ParticleTuningConfig> | null;
   customParticle?: CustomParticleConfig | null;
   replayKey: number;
   hidden?: boolean;
@@ -21,6 +23,7 @@ interface MotionOverlayCanvasProps {
 export function MotionOverlayCanvas({
   preset,
   density = 'medium',
+  tuning = null,
   customParticle = null,
   replayKey,
   hidden = false,
@@ -125,7 +128,8 @@ export function MotionOverlayCanvas({
         progress,
         density,
         customParticle,
-        loadedSpriteImg
+        loadedSpriteImg,
+        tuning
       );
     };
 
@@ -155,7 +159,7 @@ export function MotionOverlayCanvas({
       window.removeEventListener('resize', syncSize);
       resizeObserver?.disconnect();
     };
-  }, [preset, density, customParticle, loadedSpriteImg, replayKey, hidden]);
+  }, [preset, density, tuning, customParticle, loadedSpriteImg, replayKey, hidden]);
 
   if (preset === 'none' || hidden) {
     return null;

@@ -28,6 +28,8 @@ import {
   CUSTOM_PARTICLE_MOTION_OPTIONS,
   getCustomParticleMotionLabel,
 } from '../utils/motionEngine';
+import { BUILTIN_PARTICLE_PRESETS } from '../utils/particlePresets';
+import { AiParticleAgentPanel } from './overlays/AiParticleAgentPanel';
 import {
   BUILTIN_PICTURE_FRAMES,
   getCustomFrameBorderRadius,
@@ -236,6 +238,7 @@ export function AdminUploaderModal({
   const elementFileInputRef = useRef<HTMLInputElement>(null);
 
   // ---------------- PARTICLE OVERLAYS TAB STATE ----------------
+  const [particleSourceMode, setParticleSourceMode] = useState<'upload' | 'ai'>('upload');
   const [savedAdminParticles, setSavedAdminParticles] = useState<
     SavedCustomParticleOverlay[]
   >([]);
@@ -845,21 +848,43 @@ export function AdminUploaderModal({
     [savedAdminElements]
   );
 
-  const particleLibraryItems = useMemo<AdminLibraryCardItem[]>(
-    () =>
-      savedAdminParticles.map((ov) => ({
-        id: ov.id,
-        name: ov.name,
-        previewUrl: ov.spriteUrl,
+  const particleLibraryItems = useMemo<AdminLibraryCardItem[]>(() => {
+    const customItems: AdminLibraryCardItem[] = savedAdminParticles.map((ov) => ({
+      id: ov.id,
+      name: ov.name,
+      previewUrl: ov.spriteUrl,
+      mediaKind: 'image',
+      category: ov.category,
+      subcategory: ov.subcategory,
+      badgeText: getCustomParticleMotionLabel(ov.motionPattern),
+      isFeatured: ov.isFeatured === true,
+      isBuiltIn: false,
+      isTransparentAsset: true,
+    }));
+
+    const builtInItems: AdminLibraryCardItem[] = BUILTIN_PARTICLE_PRESETS.map(
+      (preset) => ({
+        id: `builtin-${preset.id}`,
+        name: preset.name,
+        previewUrl: '',
+        svgPreview: preset.svgPreview,
         mediaKind: 'image',
-        category: ov.category,
-        subcategory: ov.subcategory,
-        badgeText: getCustomParticleMotionLabel(ov.motionPattern),
-        isFeatured: ov.isFeatured === true,
+        category: preset.category,
+        subcategory: preset.subcategory,
+        badgeText:
+          preset.motionMode === 'rise'
+            ? 'Rise'
+            : preset.motionMode === 'float'
+              ? 'Float'
+              : 'Fall',
+        isFeatured: false,
+        isBuiltIn: true,
         isTransparentAsset: true,
-      })),
-    [savedAdminParticles]
-  );
+      })
+    );
+
+    return [...customItems, ...builtInItems];
+  }, [savedAdminParticles]);
 
   if (!isOpen) return null;
 
@@ -898,7 +923,7 @@ export function AdminUploaderModal({
             templates: publishedTemplates.length,
             frames: savedAdminFrames.length,
             elements: savedAdminElements.length,
-            particles: savedAdminParticles.length,
+            particles: BUILTIN_PARTICLE_PRESETS.length + savedAdminParticles.length,
           }}
           isAdminSandboxEnabled={isAdminSandboxEnabled}
           onToggleAdminSandbox={onToggleAdminSandbox}
@@ -1799,38 +1824,103 @@ export function AdminUploaderModal({
                     onSubmit={handlePublishParticle}
                     className="space-y-4 rounded-[20px] border border-[var(--iqc-border)] bg-[var(--iqc-surface)] p-4 sm:p-5"
                   >
-                    <div>
-                      <h3 className="font-iqc-display text-[17px] font-semibold text-[var(--iqc-text)]">
-                        Quick Upload · Particle Overlay
-                      </h3>
-                      <p className="text-[11.5px] text-[var(--iqc-text-muted)]">
-                        Animated falling sprite saved to{' '}
-                        <code>public.custom_particle_overlays</code>
-                      </p>
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h3 className="font-iqc-display text-[17px] font-semibold text-[var(--iqc-text)]">
+                          Quick Upload · Particle Overlay
+                        </h3>
+                        <p className="text-[11.5px] text-[var(--iqc-text-muted)]">
+                          Animated sprite saved to{' '}
+                          <code>public.custom_particle_overlays</code>
+                        </p>
+                      </div>
+                      <div className="inline-flex rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] p-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setParticleSourceMode('upload')}
+                          className={`inline-flex min-h-[34px] items-center gap-1 rounded-[8px] px-2.5 text-[11.5px] font-semibold transition-colors ${
+                            particleSourceMode === 'upload'
+                              ? 'bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                              : 'text-[var(--iqc-text-muted)] hover:text-[var(--iqc-text)]'
+                          }`}
+                        >
+                          <Upload className="h-3 w-3" />
+                          Upload
+                        </button>
+                        <button
+                          type="button"
+                          data-admin-particle-ai-tab="true"
+                          onClick={() => setParticleSourceMode('ai')}
+                          className={`inline-flex min-h-[34px] items-center gap-1 rounded-[8px] px-2.5 text-[11.5px] font-semibold transition-colors ${
+                            particleSourceMode === 'ai'
+                              ? 'bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
+                              : 'text-[var(--iqc-text-muted)] hover:text-[var(--iqc-text)]'
+                          }`}
+                        >
+                          <Sparkles className="h-3 w-3" />
+                          AI Agent
+                        </button>
+                      </div>
                     </div>
 
-                    <AdminAssetDropzone
-                      label="Upload Particle Sprite"
-                      helperText="PNG, SVG, WebP, or JPG (auto background knockout)"
-                      accept=".png,.svg,.webp,.jpg,.jpeg,image/png,image/svg+xml,image/webp,image/jpeg"
-                      inputRef={particleFileInputRef}
-                      previewUrl={particlePreviewUrl}
-                      fileName={particleFile?.name}
-                      fileSizeBytes={particleFile?.size}
-                      isTransparentPreview
-                      onSelectFile={handlePickParticleFile}
-                      onClearFile={handleClearParticleFile}
-                    />
-
-                    <label className="flex cursor-pointer items-center gap-2 text-[12px] text-[var(--iqc-text-muted)]">
-                      <input
-                        type="checkbox"
-                        checked={particleAutoRemoveBg}
-                        onChange={(e) => setParticleAutoRemoveBg(e.target.checked)}
-                        className="h-4 w-4 accent-[var(--iqc-accent)]"
+                    {particleSourceMode === 'ai' ? (
+                      <AiParticleAgentPanel
+                        mode="admin"
+                        onApplyOverlay={async (result) => {
+                          setParticleName(result.name);
+                          setParticleCategory(result.category);
+                          setParticleSubcategory(result.subcategory ?? '');
+                          setParticleMotion(result.motionPattern);
+                          setParticleSpeed(result.tuning.speed);
+                          setParticleDensity(Math.round(28 * result.tuning.density));
+                          setParticleSparkles(result.includeSparkles);
+                          setParticlePreviewUrl(result.spriteDataUrl);
+                          try {
+                            const blob = await fetch(result.spriteDataUrl).then((r) =>
+                              r.blob()
+                            );
+                            const f = new File(
+                              [blob],
+                              `${result.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'ai-particle'}.png`,
+                              { type: 'image/png' }
+                            );
+                            setParticleFile(f);
+                            setParticleAutoRemoveBg(false);
+                            setParticleSourceMode('upload');
+                            setParticleToast(
+                              `AI Particle "${result.name}" loaded! Review details and click Publish.`
+                            );
+                          } catch {
+                            setParticleError('Could not load generated sprite into form.');
+                          }
+                        }}
                       />
-                      <span>Auto-remove solid background on PNG/JPG sprite</span>
-                    </label>
+                    ) : (
+                      <>
+                        <AdminAssetDropzone
+                          label="Upload Particle Sprite"
+                          helperText="PNG, SVG, WebP, or JPG (auto background knockout)"
+                          accept=".png,.svg,.webp,.jpg,.jpeg,image/png,image/svg+xml,image/webp,image/jpeg"
+                          inputRef={particleFileInputRef}
+                          previewUrl={particlePreviewUrl}
+                          fileName={particleFile?.name}
+                          fileSizeBytes={particleFile?.size}
+                          isTransparentPreview
+                          onSelectFile={handlePickParticleFile}
+                          onClearFile={handleClearParticleFile}
+                        />
+
+                        <label className="flex cursor-pointer items-center gap-2 text-[12px] text-[var(--iqc-text-muted)]">
+                          <input
+                            type="checkbox"
+                            checked={particleAutoRemoveBg}
+                            onChange={(e) => setParticleAutoRemoveBg(e.target.checked)}
+                            className="h-4 w-4 accent-[var(--iqc-accent)]"
+                          />
+                          <span>Auto-remove solid background on PNG/JPG sprite</span>
+                        </label>
+                      </>
+                    )}
 
                     <div className="space-y-3 border-t border-[var(--iqc-divider)] pt-3">
                       <span className="block text-[11px] font-bold uppercase tracking-[0.07em] text-[var(--iqc-text-muted)]">
@@ -2149,9 +2239,10 @@ export function AdminUploaderModal({
                 {activeTab === 'particles' && (
                   <AdminPublishedLibrary
                     title="Published Library"
-                    subtitle="Animated particle overlays in public.custom_particle_overlays"
+                    subtitle="22 built-in studio overlays + custom overlays in public.custom_particle_overlays"
                     items={particleLibraryItems}
                     categories={ELEMENT_ADMIN_CATEGORIES}
+                    showSourceFilter
                     loading={loadingParticles}
                     toastMessage={particleToast}
                     errorMessage={particleError}
