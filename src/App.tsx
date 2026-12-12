@@ -732,13 +732,16 @@ export default function App() {
           const userFrames = (prev.styleConfig.photoFrames ?? []).filter(
             (f) => !f.fromTemplate
           );
-          const detectedRatio = dims
-            ? detectOrientationFromDimensions(
-                dims.width,
-                dims.height,
-                prev.styleConfig.aspectRatio
-              )
-            : prev.styleConfig.aspectRatio;
+          const detectedRatio =
+            tpl.aspectRatio === '7:5' || tpl.aspectRatio === '9:16'
+              ? tpl.aspectRatio
+              : dims
+                ? detectOrientationFromDimensions(
+                    dims.width,
+                    dims.height,
+                    prev.styleConfig.aspectRatio
+                  )
+                : prev.styleConfig.aspectRatio;
           const switchedOrientation = detectedRatio !== prev.styleConfig.aspectRatio;
 
           return {
@@ -2659,6 +2662,12 @@ export default function App() {
         onTemplateUploaded={handleAdminTemplateUploaded}
         onTemplateUpdated={handleAdminTemplateUpdated}
         onTemplateDeleted={handleAdminTemplateDeleted}
+        isAdminSandboxEnabled={isAdminSandboxEnabled}
+        onToggleAdminSandbox={() => setIsAdminSandboxEnabled((prev) => !prev)}
+        theme={theme}
+        onToggleTheme={() =>
+          setTheme((prev) => (prev === 'night' ? 'paper' : 'night'))
+        }
       />
     </div>
   );

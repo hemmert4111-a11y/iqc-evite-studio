@@ -56,6 +56,7 @@ create table if not exists public.templates (
   default_font text not null default 'serif',
   default_color text not null default '#1B3B2B',
   recommended_layout text not null default 'classic',
+  aspect_ratio text not null default '5:7' check (aspect_ratio in ('5:7', '7:5', '9:16')),
   default_frame_id text,
   custom_frame_url text,
   frame_shape text,
@@ -64,10 +65,11 @@ create table if not exists public.templates (
   created_at timestamptz not null default now()
 );
 
--- Safe migration if public.templates already exists without pre-attached frame or spotlight columns
+-- Safe migration if public.templates already exists without pre-attached frame, spotlight, or aspect_ratio columns
 alter table public.templates
   add column if not exists subcategory text,
   add column if not exists is_featured boolean not null default false,
+  add column if not exists aspect_ratio text not null default '5:7',
   add column if not exists default_frame_id text,
   add column if not exists custom_frame_url text,
   add column if not exists frame_shape text,

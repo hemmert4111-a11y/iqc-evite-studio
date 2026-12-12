@@ -370,6 +370,7 @@ export interface EviteTemplate {
   accentColor?: string;
   defaultEffect?: TextEffectMode;
   recommendedBackdrop: TextBackdropMode;
+  aspectRatio?: AspectRatioMode;
   mediaType?: BackgroundMediaType;
   defaultFrameId?: PictureFramePresetId | null;
   customFrameUrl?: string | null;

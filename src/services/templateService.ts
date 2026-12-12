@@ -13,6 +13,7 @@ import {
 import { normalizeCustomParticleMotionPattern } from '../utils/motionEngine';
 import { detectMediaTypeFromUrl } from '../utils/mediaUtils';
 import type {
+  AspectRatioMode,
   CustomFramePhotoShape,
   CustomItemKind,
   CustomParticleMotionPattern,
@@ -43,6 +44,7 @@ interface TemplateRow {
   default_font?: string | null;
   default_color?: string | null;
   recommended_layout?: string | null;
+  aspect_ratio?: string | null;
   default_frame_id?: string | null;
   custom_frame_url?: string | null;
   frame_shape?: string | null;
@@ -74,7 +76,13 @@ export interface UploadTemplateInput extends PreAttachedFrameInput {
   defaultTextColor: string;
   defaultFontStyle: FontStyle;
   defaultLayout: TextLayoutPreset;
+  aspectRatio?: AspectRatioMode;
   file: File;
+}
+
+function normalizeAspectRatio(raw?: string | null): AspectRatioMode {
+  if (raw === '7:5' || raw === '9:16' || raw === '5:7') return raw;
+  return '5:7';
 }
 
 function normalizeCategory(raw: string): StudioMainCategory {
@@ -196,6 +204,7 @@ function mapTemplateRow(row: TemplateRow): EviteTemplate {
     defaultEffect: 'none',
     defaultLayout: layout,
     recommendedBackdrop: normalizeBackdrop(row.recommended_backdrop),
+    aspectRatio: normalizeAspectRatio(row.aspect_ratio),
     mediaType: detectMediaTypeFromUrl(row.image_url),
     defaultFrameId: normalizeFrameId(row.default_frame_id),
     customFrameUrl: row.custom_frame_url || null,
@@ -365,6 +374,7 @@ export async function uploadAdminTemplate(
     default_font: input.defaultFontStyle,
     default_color: input.defaultTextColor,
     recommended_layout: input.defaultLayout,
+    aspect_ratio: normalizeAspectRatio(input.aspectRatio),
     ...frameFields,
   };
   if (input.subcategory) {
@@ -374,11 +384,24 @@ export async function uploadAdminTemplate(
     basePayload.is_featured = true;
   }
 
-  const { data: inserted, error: insertError } = await supabase
+  let { data: inserted, error: insertError } = await supabase
     .from('templates')
     .insert([basePayload])
     .select('*')
     .single<TemplateRow>();
+
+  // Graceful fallback if `aspect_ratio` column has not been migrated in Supabase yet
+  if (insertError && /aspect_ratio/i.test(insertError.message || '')) {
+    const fallbackPayload = { ...basePayload };
+    delete fallbackPayload.aspect_ratio;
+    const retry = await supabase
+      .from('templates')
+      .insert([fallbackPayload])
+      .select('*')
+      .single<TemplateRow>();
+    inserted = retry.data;
+    insertError = retry.error;
+  }
 
   if (insertError || !inserted) {
     console.error('[templateService] public.templates insert failed:', insertError);
@@ -397,6 +420,7 @@ export interface PublishTemplateUrlInput extends PreAttachedFrameInput {
   defaultTextColor: string;
   defaultFontStyle: FontStyle;
   defaultLayout: TextLayoutPreset;
+  aspectRatio?: AspectRatioMode;
 }
 
 /**
@@ -429,6 +453,7 @@ export async function publishTemplateUrl(
     default_font: input.defaultFontStyle,
     default_color: input.defaultTextColor,
     recommended_layout: input.defaultLayout,
+    aspect_ratio: normalizeAspectRatio(input.aspectRatio),
     ...frameFields,
   };
   if (input.subcategory) {
@@ -438,11 +463,23 @@ export async function publishTemplateUrl(
     basePayload.is_featured = true;
   }
 
-  const { data: inserted, error } = await supabase
+  let { data: inserted, error } = await supabase
     .from('templates')
     .insert([basePayload])
     .select('*')
     .single<TemplateRow>();
+
+  if (error && /aspect_ratio/i.test(error.message || '')) {
+    const fallbackPayload = { ...basePayload };
+    delete fallbackPayload.aspect_ratio;
+    const retry = await supabase
+      .from('templates')
+      .insert([fallbackPayload])
+      .select('*')
+      .single<TemplateRow>();
+    inserted = retry.data;
+    error = retry.error;
+  }
 
   if (error || !inserted) {
     console.error('[templateService] public.templates insert failed:', error);
