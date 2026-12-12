@@ -2,8 +2,10 @@ import { useMemo, useRef, useState } from 'react';
 import {
   Bookmark,
   Check,
+  CheckCircle2,
   CloudUpload,
   Download,
+  GripVertical,
   Loader2,
   Lock,
   Move,
@@ -66,6 +68,13 @@ import {
 } from '../../utils/downloadGate';
 import { SpectrumColorPicker } from '../SpectrumColorPicker';
 import { TouchSlider } from '../TouchSlider';
+import { ELEMENT_DROP_CATEGORIES } from '../../utils/savedElementsStorage';
+import {
+  ELEMENT_DRAG_MIME,
+  ElementCategoryDropBar,
+  type DraggedElementPayload,
+} from '../elements/ElementCategoryDropBar';
+import { ElementDeleteConfirmModal } from '../elements/ElementDeleteConfirmModal';
 
 type ElementCategoryFilter = 'featured' | 'animated-effects' | ElementMainCategory;
 
@@ -175,10 +184,12 @@ interface UnifiedElementItem {
 }
 
 interface PendingCustomDraft {
+  id?: string;
   name: string;
   elementUrl: string;
   mediaType: SavedCustomElement['mediaType'];
   savedLocally: boolean;
+  savedCategory?: ElementMainCategory;
   isParticleIntent?: boolean;
 }
 
@@ -223,8 +234,17 @@ interface ElementsTabProps {
       defaultAnimation?: ElementAnimationPreset;
     }
   ) => void;
-  onSaveBuyerCustomElement: (el: Omit<SavedCustomElement, 'id'>) => void;
-  onRemoveBuyerCustomElement: (id: string) => void;
+  onSaveBuyerCustomElement: (
+    el: Omit<SavedCustomElement, 'id'>
+  ) => { ok: boolean; error?: string; savedItem?: SavedCustomElement; wasUpdated?: boolean } | void;
+  onMoveBuyerCustomElement?: (
+    id: string,
+    itemKind: CustomItemKind,
+    newCategory: ElementMainCategory,
+    newSubcategory?: HolidaySubcategory | null
+  ) => { ok: boolean; error?: string; movedItem?: SavedCustomElement | null };
+  onRemoveBuyerCustomElement: (id: string, itemKind?: CustomItemKind) => void;
+  onAdminDeletePublishedElement?: (item: SavedCustomElement) => Promise<void>;
   onSelectElement: (uid: string | null) => void;
   onUpdateElement: (
     uid: string,
@@ -310,7 +330,9 @@ export function ElementsTab({
   onClearRecentColors,
   onAddElement,
   onSaveBuyerCustomElement,
+  onMoveBuyerCustomElement,
   onRemoveBuyerCustomElement,
+  onAdminDeletePublishedElement,
   onSelectElement,
   onUpdateElement,
   onMatchElementToTheme,
@@ -346,6 +368,23 @@ export function ElementsTab({
   const [publishFeatured, setPublishFeatured] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [publishNotice, setPublishNotice] = useState<string | null>(null);
+  const [activeDrag, setActiveDrag] = useState<DraggedElementPayload | null>(null);
+  const [pendingDeleteItem, setPendingDeleteItem] = useState<SavedCustomElement | null>(
+    null
+  );
+  const [saveTargetCategory, setSaveTargetCategory] =
+    useState<Exclude<ElementMainCategory, 'Custom'>>('General / Accents');
+  const [categoryToast, setCategoryToast] = useState<{
+    kind: 'success' | 'error';
+    message: string;
+  } | null>(null);
+
+  const showCategoryToast = (message: string, kind: 'success' | 'error' = 'success') => {
+    setCategoryToast({ kind, message });
+    window.setTimeout(() => {
+      setCategoryToast((curr) => (curr?.message === message ? null : curr));
+    }, 3800);
+  };
 
   const buyerUploadInputRef = useRef<HTMLInputElement>(null);
   const buyerParticleInputRef = useRef<HTMLInputElement>(null);
@@ -389,7 +428,31 @@ export function ElementsTab({
     return [...customItems, ...builtinItems];
   }, [scopedCustomElements, itemKind]);
 
-  // Featured Spotlight: 1 item per curated category (preferring isFeatured, falling back to newest)
+  // Count locally saved items per drop category for live badge counts
+  const savedCategoryCounts = useMemo<Record<string, number>>(() => {
+    const counts: Record<string, number> = {};
+    for (const cat of ELEMENT_DROP_CATEGORIES) {
+      counts[cat] = 0;
+    }
+    for (const ce of scopedCustomElements) {
+      if (ce.fromSupabase) continue;
+      const norm = normalizeElementCategory(ce.category);
+      const bucket = norm === 'Custom' ? 'General / Accents' : norm;
+      counts[bucket] = (counts[bucket] ?? 0) + 1;
+    }
+    return counts;
+  }, [scopedCustomElements]);
+
+  const getDefaultSaveCategory = (): Exclude<ElementMainCategory, 'Custom'> => {
+    if (
+      selectedCategory !== 'featured' &&
+      selectedCategory !== 'animated-effects' &&
+      selectedCategory !== 'Custom'
+    ) {
+      return selectedCategory;
+    }
+    return saveTargetCategory;
+  };
   const spotlightItems = useMemo<UnifiedElementItem[]>(() => {
     const picks: UnifiedElementItem[] = [];
     for (const cat of ELEMENT_SPOTLIGHT_CATEGORIES) {
@@ -461,24 +524,35 @@ export function ElementsTab({
         });
       }
 
-      setPendingDraft({
-        name: cleanName,
-        elementUrl,
-        mediaType,
-        savedLocally: true,
-      });
-
-      onSaveBuyerCustomElement({
+      const defaultCat = getDefaultSaveCategory();
+      const saveRes = onSaveBuyerCustomElement({
         name: cleanName,
         elementUrl,
         mediaType,
         itemKind,
-        category: 'Custom',
-        subcategory: null,
+        category: defaultCat,
+        subcategory: defaultCat === 'Holidays' ? 'Christmas' : null,
         defaultAnimation: 'none',
         isFeatured: false,
         fromSupabase: false,
       });
+
+      setPendingDraft({
+        id: saveRes && 'savedItem' in saveRes ? saveRes.savedItem?.id : undefined,
+        name: cleanName,
+        elementUrl,
+        mediaType,
+        savedLocally: !(saveRes && !saveRes.ok),
+        savedCategory: defaultCat,
+      });
+      setSaveTargetCategory(defaultCat);
+      setPublishCategory(defaultCat);
+
+      if (saveRes && !saveRes.ok && saveRes.error) {
+        showCategoryToast(saveRes.error, 'error');
+      } else {
+        showCategoryToast(`Saved "${cleanName}" to ${defaultCat}`);
+      }
 
       onAddElement('custom', {
         customUrl: elementUrl,
@@ -524,20 +598,118 @@ export function ElementsTab({
     }
   };
 
-  const handleSavePendingLocally = () => {
-    if (!pendingDraft || pendingDraft.savedLocally) return;
-    onSaveBuyerCustomElement({
+  const handleSavePendingToCategory = (
+    targetCat: Exclude<ElementMainCategory, 'Custom'>
+  ) => {
+    if (!pendingDraft) return;
+    const res = onSaveBuyerCustomElement({
       name: pendingDraft.name,
       elementUrl: pendingDraft.elementUrl,
       mediaType: pendingDraft.mediaType,
       itemKind,
-      category: 'Custom',
-      subcategory: null,
+      category: targetCat,
+      subcategory: targetCat === 'Holidays' ? 'Christmas' : null,
       defaultAnimation: 'none',
       isFeatured: false,
       fromSupabase: false,
     });
-    setPendingDraft({ ...pendingDraft, savedLocally: true });
+
+    if (res && !res.ok && res.error) {
+      showCategoryToast(res.error, 'error');
+      return;
+    }
+
+    setPendingDraft({
+      ...pendingDraft,
+      id: res && 'savedItem' in res ? res.savedItem?.id ?? pendingDraft.id : pendingDraft.id,
+      savedLocally: true,
+      savedCategory: targetCat,
+    });
+    setSaveTargetCategory(targetCat);
+    setPublishCategory(targetCat);
+    showCategoryToast(`Saved "${pendingDraft.name}" to ${targetCat}`);
+  };
+
+  const handleSavePendingLocally = () => {
+    if (!pendingDraft) return;
+    handleSavePendingToCategory(saveTargetCategory);
+  };
+
+  const handleDropToCategory = (
+    targetCat: Exclude<ElementMainCategory, 'Custom'>,
+    droppedPayload: DraggedElementPayload | null
+  ) => {
+    const payload = droppedPayload ?? activeDrag;
+    setActiveDrag(null);
+    if (!payload) return;
+
+    if (payload.source === 'saved' && payload.id && onMoveBuyerCustomElement) {
+      const res = onMoveBuyerCustomElement(
+        payload.id,
+        itemKind,
+        targetCat,
+        targetCat === 'Holidays' ? 'Christmas' : null
+      );
+      if (!res.ok && res.error) {
+        showCategoryToast(res.error, 'error');
+        return;
+      }
+      showCategoryToast(`Moved "${payload.name}" to ${targetCat}`);
+      return;
+    }
+
+    const res = onSaveBuyerCustomElement({
+      name: payload.name,
+      elementUrl: payload.elementUrl,
+      mediaType: payload.mediaType,
+      itemKind,
+      category: targetCat,
+      subcategory: targetCat === 'Holidays' ? 'Christmas' : null,
+      defaultAnimation: 'none',
+      isFeatured: false,
+      fromSupabase: false,
+    });
+    if (res && !res.ok && res.error) {
+      showCategoryToast(res.error, 'error');
+      return;
+    }
+    if (pendingDraft && pendingDraft.elementUrl === payload.elementUrl) {
+      setPendingDraft({
+        ...pendingDraft,
+        id: res && 'savedItem' in res ? res.savedItem?.id ?? pendingDraft.id : pendingDraft.id,
+        savedLocally: true,
+        savedCategory: targetCat,
+      });
+      setSaveTargetCategory(targetCat);
+      setPublishCategory(targetCat);
+    }
+    showCategoryToast(`Saved "${payload.name}" to ${targetCat}`);
+  };
+
+  const handleDropToDelete = (droppedPayload: DraggedElementPayload | null) => {
+    const payload = droppedPayload ?? activeDrag;
+    setActiveDrag(null);
+    if (!payload || payload.source !== 'saved' || !payload.id) return;
+    const match = scopedCustomElements.find(
+      (ce) => ce.id === payload.id && !ce.fromSupabase
+    );
+    if (match) {
+      setPendingDeleteItem(match);
+    }
+  };
+
+  const handleConfirmDeleteElement = async (item: SavedCustomElement) => {
+    if (item.fromSupabase) {
+      if (!onAdminDeletePublishedElement) return;
+      await onAdminDeletePublishedElement(item);
+      showCategoryToast(`Deleted "${item.name}" from published library`);
+      return;
+    }
+    onRemoveBuyerCustomElement(item.id, itemKind);
+    if (pendingDraft && pendingDraft.id === item.id) {
+      setPendingDraft((prev) => (prev ? { ...prev, savedLocally: false, id: undefined } : null));
+    }
+    showCategoryToast(`Deleted "${item.name}" from ${item.category}`);
   };
 
   const handleUseAsFallingOverlay = (name: string, spriteUrl: string) => {
@@ -751,6 +923,13 @@ export function ElementsTab({
             const next = e.target.value as ElementCategoryFilter;
             setSelectedCategory(next);
             if (next !== 'Holidays') setSelectedHoliday('all');
+            if (
+              next !== 'featured' &&
+              next !== 'animated-effects' &&
+              next !== 'Custom'
+            ) {
+              setSaveTargetCategory(next);
+            }
           }}
           className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3 py-2 text-[13px] font-semibold text-[var(--iqc-text)] transition-[border-color] duration-150 hover:border-[var(--iqc-accent)]"
         >
@@ -801,6 +980,36 @@ export function ElementsTab({
                 ))}
               </optgroup>
             </select>
+          </div>
+        )}
+        {/* Interactive Category Drop Bar (Drag-and-Drop Save/Move + Quick Retrieval) */}
+        <ElementCategoryDropBar
+          selectedCategory={selectedCategory}
+          isDraggingItem={Boolean(activeDrag)}
+          isDraggingSavedItem={activeDrag?.source === 'saved'}
+          categoryCounts={savedCategoryCounts}
+          onSelectCategory={(cat) => {
+            setSelectedCategory(cat);
+            setSaveTargetCategory(cat);
+            if (cat !== 'Holidays') setSelectedHoliday('all');
+          }}
+          onDropToCategory={handleDropToCategory}
+          onDropToDelete={handleDropToDelete}
+        />
+
+        {categoryToast && (
+          <div
+            role="status"
+            aria-live="polite"
+            data-element-category-toast="true"
+            className={`flex items-center gap-2 rounded-[10px] border px-3 py-2 text-[12px] font-medium ${
+              categoryToast.kind === 'error'
+                ? 'border-[var(--iqc-oxblood-border)] bg-[var(--iqc-oxblood-bg)] text-[var(--iqc-oxblood-text)]'
+                : 'border-[var(--iqc-teal-border)] bg-[var(--iqc-teal-bg)] text-[var(--iqc-teal-text)]'
+            }`}
+          >
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{categoryToast.message}</span>
           </div>
         )}
       </div>
@@ -870,10 +1079,35 @@ export function ElementsTab({
           </div>
         )}
 
-        {/* Generated / Uploaded Custom Asset Action Card (Add, Save, Add to Templates, Download) */}
+        {/* Generated / Uploaded Custom Asset Action Card (Draggable to Category Drop Bar + Add, Save, Add to Templates, Download) */}
         {pendingDraft && (
-          <div className="space-y-2.5 rounded-[12px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] p-3">
-            <div className="flex items-center gap-3">
+          <div
+            draggable
+            data-draggable-draft-card="true"
+            onDragStart={(e) => {
+              const payload: DraggedElementPayload = {
+                source: 'draft',
+                id: pendingDraft.id,
+                name: pendingDraft.name,
+                elementUrl: pendingDraft.elementUrl,
+                mediaType: pendingDraft.mediaType,
+                currentCategory: pendingDraft.savedCategory,
+              };
+              setActiveDrag(payload);
+              e.dataTransfer.effectAllowed = 'move';
+              e.dataTransfer.setData(ELEMENT_DRAG_MIME, JSON.stringify(payload));
+              e.dataTransfer.setData('text/plain', JSON.stringify(payload));
+            }}
+            onDragEnd={() => setActiveDrag(null)}
+            className="cursor-grab space-y-2.5 rounded-[12px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] p-3 transition-colors active:cursor-grabbing hover:border-[var(--iqc-accent)]"
+          >
+            <div className="flex items-center gap-2.5">
+              <span
+                title="Drag into a category pill above to save"
+                className="flex h-8 w-5 shrink-0 items-center justify-center text-[var(--iqc-text-muted)]"
+              >
+                <GripVertical className="h-4 w-4" />
+              </span>
               <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-transparent p-1">
                 {pendingDraft.mediaType === 'video' ? (
                   <video
@@ -888,6 +1122,7 @@ export function ElementsTab({
                   <img
                     src={pendingDraft.elementUrl}
                     alt={pendingDraft.name}
+                    draggable={false}
                     className="max-h-full max-w-full object-contain"
                   />
                 )}
@@ -896,8 +1131,10 @@ export function ElementsTab({
                 <div className="truncate text-[13px] font-semibold text-[var(--iqc-text)]">
                   {pendingDraft.name}
                 </div>
-                <div className="text-[11px] text-[var(--iqc-text-muted)]">
-                  Transparent borderless {singularLabel.toLowerCase()} ready
+                <div className="text-[11px] text-[var(--iqc-accent-text)]">
+                  {pendingDraft.savedLocally && pendingDraft.savedCategory
+                    ? `Saved in ${pendingDraft.savedCategory} • Drag to move`
+                    : 'Drag into a category pill above to save'}
                 </div>
               </div>
               <button
@@ -955,19 +1192,41 @@ export function ElementsTab({
                 Add to Canvas
               </button>
 
-              <button
-                type="button"
-                onClick={handleSavePendingLocally}
-                disabled={pendingDraft.savedLocally}
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-2.5 text-[12px] font-semibold text-[var(--iqc-text)] transition-colors hover:border-[var(--iqc-accent)] disabled:opacity-65"
-              >
-                {pendingDraft.savedLocally ? (
-                  <Check className="h-3.5 w-3.5 text-[var(--iqc-teal-text)]" />
-                ) : (
-                  <Bookmark className="h-3.5 w-3.5 text-[var(--iqc-accent-text)]" />
-                )}
-                {pendingDraft.savedLocally ? 'Saved Locally' : 'Save Locally'}
-              </button>
+              {/* Mobile / Touch Fallback: Pick Category & Save Locally in 1 tap */}
+              <div className="col-span-2 flex items-center gap-1.5">
+                <select
+                  aria-label="Save to category"
+                  value={saveTargetCategory}
+                  onChange={(e) =>
+                    setSaveTargetCategory(
+                      e.target.value as Exclude<ElementMainCategory, 'Custom'>
+                    )
+                  }
+                  className="min-h-[44px] flex-1 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-2.5 text-[12px] font-medium text-[var(--iqc-text)] focus:border-[var(--iqc-accent)] focus:outline-none"
+                >
+                  {ELEMENT_DROP_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      Save to: {cat}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={handleSavePendingLocally}
+                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3 text-[12px] font-semibold text-[var(--iqc-text)] transition-colors hover:border-[var(--iqc-accent)]"
+                >
+                  {pendingDraft.savedLocally &&
+                  pendingDraft.savedCategory === saveTargetCategory ? (
+                    <Check className="h-3.5 w-3.5 text-[var(--iqc-teal-text)]" />
+                  ) : (
+                    <Bookmark className="h-3.5 w-3.5 text-[var(--iqc-accent-text)]" />
+                  )}
+                  {pendingDraft.savedLocally &&
+                  pendingDraft.savedCategory === saveTargetCategory
+                    ? 'Saved'
+                    : 'Save'}
+                </button>
+              </div>
 
               <button
                 type="button"
@@ -998,7 +1257,18 @@ export function ElementsTab({
               {isAdminSignedIn && onPublishToTemplates && (
                 <button
                   type="button"
-                  onClick={() => setPublishOpen((prev) => !prev)}
+                  onClick={() => {
+                    if (
+                      pendingDraft.savedCategory &&
+                      pendingDraft.savedCategory !== 'Custom'
+                    ) {
+                      setPublishCategory(pendingDraft.savedCategory);
+                      if (pendingDraft.savedCategory !== 'Holidays') {
+                        setPublishSubcategory('');
+                      }
+                    }
+                    setPublishOpen((prev) => !prev);
+                  }}
                   className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[10px] border border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] px-2.5 text-[12px] font-semibold text-[var(--iqc-accent-text)] transition-colors hover:bg-[var(--iqc-accent)] hover:text-[var(--iqc-on-accent)]"
                 >
                   <CloudUpload className="h-3.5 w-3.5" />
@@ -1502,8 +1772,56 @@ export function ElementsTab({
             {displayedItems.map((item) => {
               const isBuyerLocal =
                 item.kind === 'custom' && !item.customElement?.fromSupabase;
+              const isAdminSupabaseItem =
+                isAdminSignedIn &&
+                item.kind === 'custom' &&
+                Boolean(item.customElement?.fromSupabase);
               return (
-                <div key={item.key} className="group relative">
+                <div
+                  key={item.key}
+                  draggable={isBuyerLocal && Boolean(item.customElement)}
+                  data-saved-element-card={
+                    isBuyerLocal && item.customElement ? item.customElement.id : undefined
+                  }
+                  onDragStart={
+                    isBuyerLocal && item.customElement
+                      ? (e) => {
+                          const ce = item.customElement!;
+                          const payload: DraggedElementPayload = {
+                            source: 'saved',
+                            id: ce.id,
+                            name: ce.name,
+                            elementUrl: ce.elementUrl,
+                            mediaType: ce.mediaType,
+                            currentCategory: ce.category,
+                          };
+                          setActiveDrag(payload);
+                          e.dataTransfer.effectAllowed = 'move';
+                          e.dataTransfer.setData(
+                            ELEMENT_DRAG_MIME,
+                            JSON.stringify(payload)
+                          );
+                          e.dataTransfer.setData(
+                            'text/plain',
+                            JSON.stringify(payload)
+                          );
+                        }
+                      : undefined
+                  }
+                  onDragEnd={isBuyerLocal ? () => setActiveDrag(null) : undefined}
+                  className={`group relative ${
+                    isBuyerLocal ? 'cursor-grab active:cursor-grabbing' : ''
+                  }`}
+                >
+                  {isBuyerLocal && (
+                    <span
+                      aria-hidden="true"
+                      title="Drag to another category pill to move"
+                      className="pointer-events-none absolute left-1 top-1 z-10 flex h-6 w-5 items-center justify-center rounded bg-[var(--iqc-navy)]/70 text-[var(--iqc-text-muted)] opacity-70 transition-opacity group-hover:opacity-100"
+                    >
+                      <GripVertical className="h-3 w-3" />
+                    </span>
+                  )}
                   <button
                     type="button"
                     onClick={() => handlePlaceItem(item)}
@@ -1611,15 +1929,35 @@ export function ElementsTab({
                       </button>
                       <button
                         type="button"
-                        aria-label={`Remove saved ${singularLabel.toLowerCase()} ${item.name}`}
-                        title="Remove"
+                        data-delete-saved-element={item.customElement.id}
+                        aria-label={`Delete saved ${singularLabel.toLowerCase()} ${item.name}`}
+                        title="Delete permanently"
                         onClick={(e) => {
                           e.stopPropagation();
-                          onRemoveBuyerCustomElement(item.customElement!.id);
+                          setPendingDeleteItem(item.customElement!);
                         }}
-                        className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--iqc-navy)]/85 text-[var(--iqc-cream)] opacity-90 transition-colors hover:bg-[var(--iqc-oxblood)]"
+                        className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--iqc-navy)]/85 text-red-300 opacity-95 transition-colors hover:bg-red-600 hover:text-white"
                       >
-                        <X className="h-3.5 w-3.5" />
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Admin-Only Delete Button on Supabase-Published Custom Elements/Stickers */}
+                  {isAdminSupabaseItem && item.customElement && onAdminDeletePublishedElement && (
+                    <div className="absolute right-1 top-1 z-10">
+                      <button
+                        type="button"
+                        data-admin-delete-element={item.customElement.id}
+                        aria-label={`Delete published ${singularLabel.toLowerCase()} ${item.name}`}
+                        title="Delete from Supabase library"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPendingDeleteItem(item.customElement!);
+                        }}
+                        className="flex h-7 w-7 items-center justify-center rounded-full border border-red-400/50 bg-[#0F1C2E]/90 text-red-300 shadow-sm transition-colors hover:bg-red-600 hover:text-white"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
                   )}
@@ -1911,6 +2249,13 @@ export function ElementsTab({
           </div>
         )}
       </div>
+      {/* Delete Confirmation Modal for Saved & Admin-Published Elements/Stickers */}
+      <ElementDeleteConfirmModal
+        item={pendingDeleteItem}
+        singularLabel={singularLabel}
+        onClose={() => setPendingDeleteItem(null)}
+        onConfirmDelete={handleConfirmDeleteElement}
+      />
     </div>
   );
 }

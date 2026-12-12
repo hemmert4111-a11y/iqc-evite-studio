@@ -55,6 +55,7 @@ import {
   saveCheckoutDraft,
 } from './services/eviteService';
 import {
+  deleteAdminCustomElement,
   deleteTemplate,
   fetchTemplatesWithFallback,
   listSavedSupabaseCustomElements,
@@ -70,6 +71,15 @@ import {
   readArtistDraftsFromStorage,
   writeArtistDraftsToStorage,
 } from './utils/artistDraftStorage';
+import {
+  deleteSavedElement,
+  getSavedStorageKey,
+  moveSavedElementCategory,
+  readSavedElementsFromStorage,
+  SAVED_ELEMENTS_STORAGE_KEY,
+  SAVED_STICKERS_STORAGE_KEY,
+  saveElementToCategory,
+} from './utils/savedElementsStorage';
 import {
   canDownloadFiles,
   guardedDownloadBlob,
@@ -236,22 +246,10 @@ export default function App() {
     []
   );
   const [savedCustomElements, setSavedCustomElements] = useState<SavedCustomElement[]>(
-    () => {
-      try {
-        const els = JSON.parse(
-          window.localStorage.getItem('iqc_saved_elements') || '[]'
-        ) as SavedCustomElement[];
-        const stks = JSON.parse(
-          window.localStorage.getItem('iqc_saved_stickers') || '[]'
-        ) as SavedCustomElement[];
-        return [
-          ...(Array.isArray(els) ? els.map((i) => ({ ...i, itemKind: 'element' as const })) : []),
-          ...(Array.isArray(stks) ? stks.map((i) => ({ ...i, itemKind: 'sticker' as const })) : []),
-        ];
-      } catch {
-        return [];
-      }
-    }
+    () => [
+      ...readSavedElementsFromStorage(SAVED_ELEMENTS_STORAGE_KEY),
+      ...readSavedElementsFromStorage(SAVED_STICKERS_STORAGE_KEY),
+    ]
   );
   const [isAdminSignedIn, setIsAdminSignedIn] = useState(false);
   const [isAdminSandboxEnabled, setIsAdminSandboxEnabled] = useState(true);
@@ -1004,16 +1002,75 @@ export default function App() {
   );
 
   const handleSaveBuyerCustomElement = useCallback(
-    (el: Omit<SavedCustomElement, 'id'>) => {
-      const id = `buyer-el-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
-      setSavedCustomElements((prev) => [{ id, ...el }, ...prev]);
+    (
+      el: Omit<SavedCustomElement, 'id'>
+    ): { ok: boolean; error?: string; savedItem?: SavedCustomElement; wasUpdated?: boolean } => {
+      const storageKey = getSavedStorageKey(el.itemKind ?? 'element');
+      const res = saveElementToCategory(storageKey, el, el.category, el.subcategory);
+      if (res.error) {
+        return { ok: false, error: res.error };
+      }
+      setSavedCustomElements((prev) => {
+        const otherKind = prev.filter(
+          (item) => (item.itemKind ?? 'element') !== (el.itemKind ?? 'element')
+        );
+        return [...res.items, ...otherKind];
+      });
+      return { ok: true, savedItem: res.savedItem, wasUpdated: res.wasUpdated };
     },
     []
   );
 
-  const handleRemoveBuyerCustomElement = useCallback((id: string) => {
-    setSavedCustomElements((prev) => prev.filter((item) => item.id !== id));
-  }, []);
+  const handleMoveBuyerCustomElement = useCallback(
+    (
+      id: string,
+      itemKind: CustomItemKind,
+      newCategory: ElementMainCategory,
+      newSubcategory?: HolidaySubcategory | null
+    ): { ok: boolean; error?: string; movedItem?: SavedCustomElement | null } => {
+      const storageKey = getSavedStorageKey(itemKind);
+      const res = moveSavedElementCategory(storageKey, id, newCategory, newSubcategory);
+      if (res.error) {
+        return { ok: false, error: res.error };
+      }
+      setSavedCustomElements((prev) => {
+        const otherKind = prev.filter(
+          (item) => (item.itemKind ?? 'element') !== itemKind
+        );
+        return [...res.items, ...otherKind];
+      });
+      return { ok: true, movedItem: res.movedItem };
+    },
+    []
+  );
+
+  const handleRemoveBuyerCustomElement = useCallback(
+    (id: string, itemKind?: CustomItemKind) => {
+      if (itemKind) {
+        const storageKey = getSavedStorageKey(itemKind);
+        const res = deleteSavedElement(storageKey, id);
+        setSavedCustomElements((prev) => {
+          const otherKind = prev.filter(
+            (item) => (item.itemKind ?? 'element') !== itemKind
+          );
+          return [...res.items, ...otherKind];
+        });
+        return;
+      }
+      deleteSavedElement(SAVED_ELEMENTS_STORAGE_KEY, id);
+      deleteSavedElement(SAVED_STICKERS_STORAGE_KEY, id);
+      setSavedCustomElements((prev) => prev.filter((item) => item.id !== id));
+    },
+    []
+  );
+
+  const handleAdminDeletePublishedElement = useCallback(
+    async (item: SavedCustomElement) => {
+      await deleteAdminCustomElement(item);
+      setRemoteCustomElements((prev) => prev.filter((el) => el.id !== item.id));
+    },
+    []
+  );
 
   const handlePublishCustomAssetToTemplates = useCallback(
     async (input: {
@@ -2235,7 +2292,9 @@ export default function App() {
                 onReset={handleReset}
                 onAddElement={handleAddElement}
                 onSaveBuyerCustomElement={handleSaveBuyerCustomElement}
+                onMoveBuyerCustomElement={handleMoveBuyerCustomElement}
                 onRemoveBuyerCustomElement={handleRemoveBuyerCustomElement}
+                onAdminDeletePublishedElement={handleAdminDeletePublishedElement}
                 onSelectCustomParticle={handleSelectCustomParticle}
                 onUpdateCustomParticle={handleUpdateCustomParticle}
                 onSaveBuyerCustomParticle={handleSaveBuyerCustomParticle}

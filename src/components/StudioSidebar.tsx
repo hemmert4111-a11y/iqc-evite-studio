@@ -106,8 +106,17 @@ interface StudioSidebarProps {
       defaultAnimation?: ElementAnimationPreset;
     }
   ) => void;
-  onSaveBuyerCustomElement: (el: Omit<SavedCustomElement, 'id'>) => void;
-  onRemoveBuyerCustomElement: (id: string) => void;
+  onSaveBuyerCustomElement: (
+    el: Omit<SavedCustomElement, 'id'>
+  ) => { ok: boolean; error?: string; savedItem?: SavedCustomElement; wasUpdated?: boolean } | void;
+  onMoveBuyerCustomElement?: (
+    id: string,
+    itemKind: CustomItemKind,
+    newCategory: ElementMainCategory,
+    newSubcategory?: HolidaySubcategory | null
+  ) => { ok: boolean; error?: string; movedItem?: SavedCustomElement | null };
+  onRemoveBuyerCustomElement: (id: string, itemKind?: CustomItemKind) => void;
+  onAdminDeletePublishedElement?: (item: SavedCustomElement) => Promise<void>;
   onSelectCustomParticle: (config: CustomParticleConfig | null) => void;
   onUpdateCustomParticle: (patch: Partial<CustomParticleConfig>) => void;
   onSaveBuyerCustomParticle: (overlay: Omit<SavedCustomParticleOverlay, 'id'>) => void;
@@ -200,7 +209,9 @@ export function StudioSidebar({
   onReset,
   onAddElement,
   onSaveBuyerCustomElement,
+  onMoveBuyerCustomElement,
   onRemoveBuyerCustomElement,
+  onAdminDeletePublishedElement,
   onSelectCustomParticle,
   onUpdateCustomParticle,
   onSaveBuyerCustomParticle,
@@ -361,7 +372,9 @@ export function StudioSidebar({
             onClearRecentColors={onClearRecentColors}
             onAddElement={onAddElement}
             onSaveBuyerCustomElement={onSaveBuyerCustomElement}
+            onMoveBuyerCustomElement={onMoveBuyerCustomElement}
             onRemoveBuyerCustomElement={onRemoveBuyerCustomElement}
+            onAdminDeletePublishedElement={onAdminDeletePublishedElement}
             onSelectElement={onSelectElement}
             onUpdateElement={onUpdateElement}
             onMatchElementToTheme={onMatchElementToTheme}
@@ -396,7 +409,9 @@ export function StudioSidebar({
             onClearRecentColors={onClearRecentColors}
             onAddElement={onAddElement}
             onSaveBuyerCustomElement={onSaveBuyerCustomElement}
+            onMoveBuyerCustomElement={onMoveBuyerCustomElement}
             onRemoveBuyerCustomElement={onRemoveBuyerCustomElement}
+            onAdminDeletePublishedElement={onAdminDeletePublishedElement}
             onSelectElement={onSelectElement}
             onUpdateElement={onUpdateElement}
             onMatchElementToTheme={onMatchElementToTheme}
