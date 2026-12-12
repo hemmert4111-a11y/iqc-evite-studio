@@ -1,5 +1,9 @@
 import type { CustomItemKind } from '../types/evite';
 import { processCustomFrameImage } from '../utils/frameTransparency';
+import {
+  buildAssetStylePrompt,
+  type AssetArtStyleId,
+} from '../utils/assetArtStyles';
 
 const STICKER_INTENT_PATTERN =
   /\b(santa|snowman|reindeer|elf|pumpkin|ghost|witch|turkey|bunny|easter egg|cupid|character|mascot|cartoon|animal|puppy|kitten|dog|cat|unicorn|dinosaur|mermaid|cake|cupcake|balloon|balloons|champagne glass|cocktail|martini|beer|taco|pizza|baby bottle|stroller|pacifier|rattle|teddy bear|graduation cap|diploma|speech bubble|emoji|smiley|face|person|bride|groom|couple|sticker)\b/i;
@@ -88,16 +92,26 @@ export class AiAssetScopeError extends Error {
   }
 }
 
+export interface GenerateAiAssetOptions {
+  styleId?: AssetArtStyleId;
+  customStyleText?: string;
+  isRestyle?: boolean;
+}
+
 /**
  * Calls the category-locked Netlify AI Asset function (`create-ai-asset`) and
- * automatically runs corner-color `#FFFFFF` background knockout on the returned image
+ * automatically runs corner-color background knockout on the returned image
  * so every generated element or sticker is 100% borderless and transparent.
  */
 export async function generateCategoryLockedAiAsset(
   agentKind: CustomItemKind,
-  prompt: string
+  prompt: string,
+  options?: GenerateAiAssetOptions
 ): Promise<GeneratedAiAsset> {
-  const scope = validateAiAssetPromptScope(agentKind, prompt);
+  const isRestyle = Boolean(options?.isRestyle);
+  const scope = isRestyle
+    ? { allowed: Boolean(prompt.trim()), isParticleIntent: false }
+    : validateAiAssetPromptScope(agentKind, prompt);
   if (!scope.allowed) {
     throw new AiAssetScopeError(
       scope.message || 'Prompt is outside this generator scope.',
@@ -105,12 +119,26 @@ export async function generateCategoryLockedAiAsset(
     );
   }
 
+  const styleInfo = options?.styleId
+    ? buildAssetStylePrompt(
+        options.styleId,
+        options.customStyleText ?? '',
+        agentKind
+      )
+    : null;
+
   let response: Response;
   try {
     response = await fetch('/.netlify/functions/create-ai-asset', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ agentKind, prompt: prompt.trim() }),
+      body: JSON.stringify({
+        agentKind,
+        prompt: prompt.trim(),
+        styleDirective: styleInfo?.styleDirective ?? '',
+        backdropDirective: styleInfo?.backdropDirective ?? '',
+        isRestyle,
+      }),
     });
   } catch {
     throw new Error(
@@ -160,7 +188,11 @@ export async function generateCategoryLockedAiAsset(
     .trim()
     .replace(/\s+/g, ' ')
     .slice(0, 36);
-  const cleanTitle = rawName.replace(/\b\w/g, (ch) => ch.toUpperCase());
+  const baseTitle = rawName.replace(/\b\w/g, (ch) => ch.toUpperCase());
+  const cleanTitle =
+    isRestyle && styleInfo?.styleLabel
+      ? `${baseTitle} (${styleInfo.styleLabel})`.slice(0, 48)
+      : baseTitle;
 
   return {
     name: cleanTitle || (agentKind === 'element' ? 'AI Element' : 'AI Sticker'),

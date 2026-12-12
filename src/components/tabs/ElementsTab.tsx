@@ -76,6 +76,12 @@ import {
 } from '../../utils/particlePresets';
 import { ParticleTuningControls } from '../overlays/ParticleTuningControls';
 import { AiParticleAgentPanel } from '../overlays/AiParticleAgentPanel';
+import { ArtStylePicker } from '../shared/ArtStylePicker';
+import {
+  ElementRestylePopover,
+  type RestyleTargetItem,
+} from '../elements/ElementRestylePopover';
+import type { AssetArtStyleId } from '../../utils/assetArtStyles';
 import { ELEMENT_DROP_CATEGORIES } from '../../utils/savedElementsStorage';
 import {
   ELEMENT_DRAG_MIME,
@@ -283,6 +289,9 @@ export function ElementsTab({
 
   // Category-Locked AI Generator state
   const [aiPrompt, setAiPrompt] = useState('');
+  const [aiArtStyle, setAiArtStyle] = useState<AssetArtStyleId>('watercolor');
+  const [aiCustomArtStyle, setAiCustomArtStyle] = useState('');
+  const [restyleTarget, setRestyleTarget] = useState<RestyleTargetItem | null>(null);
   const [aiGenerating, setAiGenerating] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiRedirectTab, setAiRedirectTab] = useState<'elements' | 'stickers' | null>(null);
@@ -504,7 +513,10 @@ export function ElementsTab({
     setPublishNotice(null);
     setAiGenerating(true);
     try {
-      const result = await generateCategoryLockedAiAsset(itemKind, aiPrompt);
+      const result = await generateCategoryLockedAiAsset(itemKind, aiPrompt, {
+        styleId: aiArtStyle,
+        customStyleText: aiCustomArtStyle,
+      });
       setPendingDraft({
         name: result.name,
         elementUrl: result.transparentDataUrl,
@@ -953,6 +965,19 @@ export function ElementsTab({
             {isStickerTab ? 'Die-cut stickers only' : 'Decorative elements only'}
           </span>
         </div>
+
+        {/* Artistic Style Picker (Unified 16 Presets + Custom Style) */}
+        <ArtStylePicker
+          compact
+          value={aiArtStyle}
+          customStyleText={aiCustomArtStyle}
+          onChangeStyle={(next) => {
+            if (next !== 'none') setAiArtStyle(next);
+          }}
+          onChangeCustomStyle={setAiCustomArtStyle}
+          label="Artistic Style"
+          selectId={`${itemKind}-ai-art-style-select`}
+        />
 
         <form onSubmit={(e) => void handleGenerateAiAsset(e)} className="flex flex-col gap-2 sm:flex-row">
           <input
@@ -1868,6 +1893,37 @@ export function ElementsTab({
                     )}
                   </button>
 
+                  {/* One-Click Restyle Button (built-in line-art & custom static items) */}
+                  {(item.kind === 'builtin' ||
+                    (item.customElement && item.customElement.mediaType !== 'video')) && (
+                    <button
+                      type="button"
+                      data-restyle-element-btn={item.key}
+                      aria-label={`Restyle ${item.name} with AI`}
+                      title="One-Click Restyle with AI"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setRestyleTarget({
+                          name: item.name,
+                          previewSvgMarkup:
+                            item.kind === 'builtin' && item.sticker
+                              ? renderStickerSvgMarkup(item.sticker, {
+                                  uid: `restyle-${item.sticker.id}`,
+                                })
+                              : undefined,
+                          previewViewBox:
+                            item.kind === 'builtin' && item.sticker
+                              ? item.sticker.viewBox
+                              : undefined,
+                          previewImageUrl: item.customElement?.elementUrl,
+                        });
+                      }}
+                      className="absolute bottom-7 right-1 z-10 flex h-7 w-7 items-center justify-center rounded-full border border-[#F3D89B]/45 bg-[#0F1C2E]/88 text-[#F3D89B] opacity-0 shadow-sm transition-all duration-150 hover:bg-[var(--iqc-accent)] hover:text-[var(--iqc-on-accent)] group-hover:opacity-100 focus:opacity-100"
+                    >
+                      <Wand2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+
                   {isBuyerLocal && item.customElement && (
                     <div className="absolute right-1 top-1 flex items-center gap-1">
                       {!isStickerTab && item.customElement.mediaType !== 'video' && (
@@ -2240,6 +2296,32 @@ export function ElementsTab({
           </div>
         )}
       </div>
+      {/* One-Click AI Restyle Popover for Built-In Line Art & Saved Items */}
+      <ElementRestylePopover
+        item={restyleTarget}
+        itemKind={itemKind}
+        initialStyleId={aiArtStyle}
+        onClose={() => setRestyleTarget(null)}
+        onRestyle={async (target, styleId, customText) => {
+          const result = await generateCategoryLockedAiAsset(
+            itemKind,
+            target.name,
+            {
+              styleId,
+              customStyleText: customText,
+              isRestyle: true,
+            }
+          );
+          setPendingDraft({
+            name: result.name,
+            elementUrl: result.transparentDataUrl,
+            mediaType: 'image',
+            savedLocally: false,
+          });
+          showCategoryToast(`Restyled "${target.name}" — ready to add or drag to a category!`);
+        }}
+      />
+
       {/* Delete Confirmation Modal for Saved & Admin-Published Elements/Stickers */}
       <ElementDeleteConfirmModal
         item={pendingDeleteItem}

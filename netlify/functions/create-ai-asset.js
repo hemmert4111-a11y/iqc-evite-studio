@@ -67,35 +67,54 @@ function checkScope(agentKind, userPrompt) {
   return { allowed: true, isParticleIntent };
 }
 
-function buildStrictAssetPrompt(agentKind, userPrompt, isParticleIntent = false) {
+function buildStrictAssetPrompt(
+  agentKind,
+  userPrompt,
+  isParticleIntent = false,
+  styleDirective = '',
+  backdropDirective = ''
+) {
   const subject = isParticleIntent
     ? sanitizeParticleSubjectPrompt(userPrompt)
     : userPrompt;
+  const cleanStyle = (styleDirective || '').trim();
+  const cleanBackdrop =
+    (backdropDirective || '').trim() ||
+    'Centered with generous white margins on a 100% pure solid flat #FFFFFF white background, crisp clean silhouette edges, zero drop shadow on the background.';
 
   if (isParticleIntent) {
     return [
-      `Single isolated cute illustrated graphic sprite of ONE ${subject}, designed to be tiled as a falling particle overlay.`,
+      `Single isolated illustrated graphic sprite of ONE ${subject}, designed to be tiled as a falling particle overlay.`,
+      cleanStyle,
       'Draw ONLY ONE single centered subject (not a pattern, not a scattered grid, not an abstract icon, not a full card scene).',
-      'Centered with generous white margins on a 100% pure solid flat #FFFFFF white background, crisp clean silhouette edges, zero drop shadow on the background.',
+      cleanBackdrop,
       'Strictly NO text, NO words, NO letters, NO numbers, NO watermarks, NO rectangular borders.',
-    ].join(' ');
+    ]
+      .filter(Boolean)
+      .join(' ');
   }
 
   if (agentKind === 'element') {
     return [
       `Isolated single decorative fine-stationery invitation design element ONLY: ${subject}.`,
-      'Strictly ornamental structural graphic (metallic foil divider, filigree corner, laurel wreath, starburst, ribbon flourish, geometric accent, or particle sprite).',
-      'Centered with generous white margins on a 100% pure solid flat #FFFFFF white background, crisp clean silhouette edges, zero drop shadow on the background.',
+      cleanStyle ||
+        'Strictly ornamental structural graphic (metallic foil divider, filigree corner, laurel wreath, starburst, ribbon flourish, geometric accent, or particle sprite).',
+      cleanBackdrop,
       'Strictly NO text, NO words, NO letters, NO numbers, NO people, NO characters, NO faces, NO full-card scenes, NO watermarks.',
-    ].join(' ');
+    ]
+      .filter(Boolean)
+      .join(' ');
   }
 
   return [
     `Isolated single die-cut borderless invitation sticker illustration ONLY: ${subject}.`,
-    'Expressive celebratory graphic or festive party icon with polished illustration detail and crisp clean outer silhouette edges.',
-    'Centered with generous white margins on a 100% pure solid flat #FFFFFF white background, zero drop shadow on the background.',
+    cleanStyle ||
+      'Expressive celebratory graphic or festive party icon with polished illustration detail and crisp clean outer silhouette edges.',
+    cleanBackdrop,
     'Strictly NO full-page background scene, NO page borders, NO rectangular card frame, NO watermarks.',
-  ].join(' ');
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 
 async function callGeminiAssetApi(apiKey, prompt) {
@@ -193,8 +212,19 @@ export const handler = async (event) => {
   const agentKind = body.agentKind === 'sticker' ? 'sticker' : 'element';
   const prompt =
     typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 160) : '';
+  const styleDirective =
+    typeof body.styleDirective === 'string'
+      ? body.styleDirective.trim().slice(0, 360)
+      : '';
+  const backdropDirective =
+    typeof body.backdropDirective === 'string'
+      ? body.backdropDirective.trim().slice(0, 220)
+      : '';
+  const isRestyle = Boolean(body.isRestyle);
 
-  const scope = checkScope(agentKind, prompt);
+  const scope = isRestyle
+    ? { allowed: Boolean(prompt), isParticleIntent: false, message: 'Missing asset subject.' }
+    : checkScope(agentKind, prompt);
   if (!scope.allowed) {
     return {
       statusCode: 422,
@@ -211,7 +241,13 @@ export const handler = async (event) => {
     const cleanedSubject = isParticleIntent
       ? sanitizeParticleSubjectPrompt(prompt)
       : prompt;
-    const strictPrompt = buildStrictAssetPrompt(agentKind, prompt, isParticleIntent);
+    const strictPrompt = buildStrictAssetPrompt(
+      agentKind,
+      prompt,
+      isParticleIntent,
+      styleDirective,
+      backdropDirective
+    );
     const { base64, mimeType } = await callGeminiAssetApi(apiKey, strictPrompt);
     return {
       statusCode: 200,
