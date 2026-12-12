@@ -270,3 +270,18 @@ create policy "Authenticated upload template-backgrounds"
   for insert
   to authenticated
   with check (bucket_id = 'template-backgrounds');
+
+drop policy if exists "Authenticated update template-backgrounds" on storage.objects;
+create policy "Authenticated update template-backgrounds"
+  on storage.objects
+  for update
+  to authenticated
+  using (bucket_id = 'template-backgrounds')
+  with check (bucket_id = 'template-backgrounds');
+
+drop policy if exists "Authenticated delete template-backgrounds" on storage.objects;
+create policy "Authenticated delete template-backgrounds"
+  on storage.objects
+  for delete
+  to authenticated
+  using (bucket_id = 'template-backgrounds');

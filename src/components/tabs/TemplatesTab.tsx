@@ -2,8 +2,10 @@ import { useMemo, useRef, useState } from 'react';
 import {
   Ban,
   Check,
+  CheckCircle2,
   ChevronDown,
   Film,
+  FolderInput,
   Frame,
   Image,
   ImagePlus,
@@ -13,6 +15,7 @@ import {
   Smartphone,
   Sparkles,
   Star,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
@@ -46,6 +49,10 @@ import {
 } from '../../utils/frameTransparency';
 import { TouchSlider } from '../TouchSlider';
 import { AiBackgroundGenerator } from '../AiBackgroundGenerator';
+import {
+  TemplateCategoryMoveModal,
+  TemplateDeleteConfirmModal,
+} from '../admin/TemplateManageModals';
 
 type CategoryFilterValue = 'featured' | StudioMainCategory;
 
@@ -66,11 +73,18 @@ interface TemplatesTabProps {
   templates: EviteTemplate[];
   savedCustomFrames: SavedCustomFrame[];
   selectedFrameUid: string | null;
+  isAdminSignedIn?: boolean;
   isAdminSandboxActive?: boolean;
   onSelectTemplate: (templateId: string) => void;
   onUploadTemplate: (file: File) => void;
   onApplyGeneratedBackground: (imageUrl: string, suggestedName: string) => void;
   onRemoveCustomTemplate: (templateId: string) => void;
+  onAdminMoveTemplate?: (
+    template: EviteTemplate,
+    nextCategory: StudioMainCategory,
+    nextSubcategory: HolidaySubcategory | null
+  ) => Promise<void>;
+  onAdminDeleteTemplate?: (template: EviteTemplate) => Promise<void>;
   onSelectGalleryFrame: (
     selection:
       | { kind: 'none' }
@@ -103,11 +117,14 @@ export function TemplatesTab({
   templates,
   savedCustomFrames,
   selectedFrameUid,
+  isAdminSignedIn = false,
   isAdminSandboxActive = false,
   onSelectTemplate,
   onUploadTemplate,
   onApplyGeneratedBackground,
   onRemoveCustomTemplate,
+  onAdminMoveTemplate,
+  onAdminDeleteTemplate,
   onSelectGalleryFrame,
   onSaveCustomFrame,
   onRemoveSavedCustomFrame,
@@ -129,6 +146,16 @@ export function TemplatesTab({
   const [landscapeTemplateIds, setLandscapeTemplateIds] = useState<
     Record<string, boolean>
   >({});
+  const [movingTemplate, setMovingTemplate] = useState<EviteTemplate | null>(null);
+  const [deletingTemplate, setDeletingTemplate] = useState<EviteTemplate | null>(null);
+  const [adminToast, setAdminToast] = useState<string | null>(null);
+
+  const showAdminToast = (msg: string) => {
+    setAdminToast(msg);
+    window.setTimeout(() => {
+      setAdminToast((curr) => (curr === msg ? null : curr));
+    }, 4000);
+  };
 
   const markTemplateOrientation = (id: string, width: number, height: number) => {
     if (width <= 0 || height <= 0) return;
@@ -450,6 +477,42 @@ export function TemplatesTab({
             <X className="h-3.5 w-3.5" />
           </button>
         )}
+
+        {/* Admin-Only Quick Move & Delete Controls (strictly hidden for public visitors and built-in starters) */}
+        {isAdminSignedIn && tpl.fromSupabase && !tpl.isCustom && (
+          <div className="absolute right-2 top-2 z-10 flex items-center gap-1 opacity-95 transition-opacity sm:opacity-85 sm:group-hover:opacity-100">
+            {onAdminMoveTemplate && (
+              <button
+                type="button"
+                data-admin-move-template={tpl.id}
+                aria-label={`Move ${tpl.name} category`}
+                title="Move template category"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setMovingTemplate(tpl);
+                }}
+                className="flex h-7 w-7 items-center justify-center rounded-full border border-[#F3D89B]/45 bg-[#0F1C2E]/90 text-[#F3D89B] shadow-sm backdrop-blur-xs transition-colors hover:bg-[var(--iqc-accent)] hover:text-[var(--iqc-on-accent)]"
+              >
+                <FolderInput className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {onAdminDeleteTemplate && (
+              <button
+                type="button"
+                data-admin-delete-template={tpl.id}
+                aria-label={`Delete ${tpl.name}`}
+                title="Delete template permanently"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setDeletingTemplate(tpl);
+                }}
+                className="flex h-7 w-7 items-center justify-center rounded-full border border-red-400/50 bg-[#0F1C2E]/90 text-red-300 shadow-sm backdrop-blur-xs transition-colors hover:bg-red-600 hover:text-white"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        )}
       </div>
     );
   };
@@ -564,6 +627,17 @@ export function TemplatesTab({
 
   return (
     <div className="space-y-5">
+      {adminToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center gap-2 rounded-[12px] border border-[var(--iqc-teal-border)] bg-[var(--iqc-teal-bg)] px-3.5 py-2.5 text-[12.5px] font-medium text-[var(--iqc-teal-text)]"
+        >
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span className="truncate">{adminToast}</span>
+        </div>
+      )}
+
       {/* Top Section Switcher: Background Templates | Picture Frames */}
       <div
         role="tablist"
@@ -1049,6 +1123,32 @@ export function TemplatesTab({
           />
         </div>
       </div>
+
+      {/* Admin-Only Quick Move & Delete Modals */}
+      {isAdminSignedIn && onAdminMoveTemplate && (
+        <TemplateCategoryMoveModal
+          template={movingTemplate}
+          onClose={() => setMovingTemplate(null)}
+          onConfirmMove={async (tpl, nextCat, nextSub) => {
+            await onAdminMoveTemplate(tpl, nextCat, nextSub);
+            showAdminToast(
+              nextSub
+                ? `Moved "${tpl.name}" to ${nextCat} › ${nextSub}`
+                : `Moved "${tpl.name}" to ${nextCat}`
+            );
+          }}
+        />
+      )}
+      {isAdminSignedIn && onAdminDeleteTemplate && (
+        <TemplateDeleteConfirmModal
+          template={deletingTemplate}
+          onClose={() => setDeletingTemplate(null)}
+          onConfirmDelete={async (tpl) => {
+            await onAdminDeleteTemplate(tpl);
+            showAdminToast(`Deleted "${tpl.name}" permanently`);
+          }}
+        />
+      )}
     </div>
   );
 }

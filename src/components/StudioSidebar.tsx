@@ -15,6 +15,7 @@ import type {
   SavedCustomElement,
   SavedCustomFrame,
   SavedCustomParticleOverlay,
+  StudioMainCategory,
   StudioStyleConfig,
 } from '../types/evite';
 import { TemplatesTab } from './tabs/TemplatesTab';
@@ -89,6 +90,12 @@ interface StudioSidebarProps {
   onUploadTemplate: (file: File) => void;
   onApplyGeneratedBackground: (imageUrl: string, suggestedName: string) => void;
   onRemoveCustomTemplate: (templateId: string) => void;
+  onAdminMoveTemplate?: (
+    template: EviteTemplate,
+    nextCategory: StudioMainCategory,
+    nextSubcategory: HolidaySubcategory | null
+  ) => Promise<void>;
+  onAdminDeleteTemplate?: (template: EviteTemplate) => Promise<void>;
   onReset: () => void;
   onAddElement: (
     stickerId: string,
@@ -188,6 +195,8 @@ export function StudioSidebar({
   onUploadTemplate,
   onApplyGeneratedBackground,
   onRemoveCustomTemplate,
+  onAdminMoveTemplate,
+  onAdminDeleteTemplate,
   onReset,
   onAddElement,
   onSaveBuyerCustomElement,
@@ -262,11 +271,14 @@ export function StudioSidebar({
             templates={templates}
             savedCustomFrames={savedCustomFrames}
             selectedFrameUid={selectedFrameUid}
+            isAdminSignedIn={isAdminSignedIn}
             isAdminSandboxActive={isAdminSandboxActive}
             onSelectTemplate={onSelectTemplate}
             onUploadTemplate={onUploadTemplate}
             onApplyGeneratedBackground={onApplyGeneratedBackground}
             onRemoveCustomTemplate={onRemoveCustomTemplate}
+            onAdminMoveTemplate={onAdminMoveTemplate}
+            onAdminDeleteTemplate={onAdminDeleteTemplate}
             onSelectGalleryFrame={onSelectGalleryFrame}
             onSaveCustomFrame={onSaveCustomFrame}
             onRemoveSavedCustomFrame={onRemoveSavedCustomFrame}

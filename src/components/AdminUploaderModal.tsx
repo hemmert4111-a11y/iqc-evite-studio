@@ -2,12 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Film,
+  FolderInput,
   Frame,
   ImagePlus,
   Loader2,
   Lock,
   LogOut,
   RefreshCw,
+  Search,
   ShieldCheck,
   Sparkles,
   Star,
@@ -58,6 +60,7 @@ import {
   toggleCustomFrameFeatured,
   toggleCustomParticleFeatured,
   toggleTemplateFeatured,
+  updateTemplateCategory,
   uploadAdminTemplate,
 } from '../services/templateService';
 import type {
@@ -80,6 +83,10 @@ import type {
 } from '../types/evite';
 import { AiBackgroundGenerator } from './AiBackgroundGenerator';
 import {
+  TemplateCategoryMoveModal,
+  TemplateDeleteConfirmModal,
+} from './admin/TemplateManageModals';
+import {
   detectMediaTypeFromFile,
   detectMediaTypeFromUrl,
 } from '../utils/mediaUtils';
@@ -93,6 +100,7 @@ interface AdminUploaderModalProps {
   isOpen: boolean;
   onClose: () => void;
   onTemplateUploaded: (template: EviteTemplate) => void;
+  onTemplateUpdated?: (template: EviteTemplate) => void;
   onTemplateDeleted?: (templateId: string) => void;
 }
 
@@ -100,6 +108,7 @@ export function AdminUploaderModal({
   isOpen,
   onClose,
   onTemplateUploaded,
+  onTemplateUpdated,
   onTemplateDeleted,
 }: AdminUploaderModalProps) {
   const [user, setUser] = useState<User | null>(null);
@@ -321,6 +330,10 @@ export function AdminUploaderModal({
 
   // Published templates management state (authenticated /admin only)
   const [publishedTemplates, setPublishedTemplates] = useState<EviteTemplate[]>([]);
+  const [publishedSearch, setPublishedSearch] = useState('');
+  const [publishedCategoryFilter, setPublishedCategoryFilter] = useState<'All' | StudioMainCategory>('All');
+  const [movingTemplate, setMovingTemplate] = useState<EviteTemplate | null>(null);
+  const [deletingTemplate, setDeletingTemplate] = useState<EviteTemplate | null>(null);
   const [loadingPublished, setLoadingPublished] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [manageError, setManageError] = useState<string | null>(null);
@@ -705,22 +718,42 @@ export function AdminUploaderModal({
     }
   };
 
-  const handleDeleteTemplate = async (template: EviteTemplate) => {
-    const confirmed = window.confirm('Delete this template permanently?');
-    if (!confirmed) return;
+  const handleConfirmMoveTemplate = async (
+    template: EviteTemplate,
+    nextCategory: StudioMainCategory,
+    nextSubcategory: HolidaySubcategory | null
+  ) => {
+    setManageError(null);
+    const updated = await updateTemplateCategory(
+      template.id,
+      nextCategory,
+      nextSubcategory
+    );
+    setPublishedTemplates((prev) =>
+      prev.map((t) => (t.id === updated.id ? updated : t))
+    );
+    onTemplateUpdated?.(updated);
+    setDeleteToast(
+      nextSubcategory
+        ? `Moved "${updated.name}" to ${nextCategory} › ${nextSubcategory}`
+        : `Moved "${updated.name}" to ${nextCategory}`
+    );
+  };
 
+  const handleConfirmDeleteTemplate = async (template: EviteTemplate) => {
     setDeletingId(template.id);
     setManageError(null);
     try {
       await deleteAdminTemplate(template);
       setPublishedTemplates((prev) => prev.filter((t) => t.id !== template.id));
       onTemplateDeleted?.(template.id);
-      setDeleteToast('Template deleted');
+      setDeleteToast(`Deleted "${template.name}" permanently`);
       void loadPublishedList();
     } catch (err) {
-      setManageError(
-        err instanceof Error ? err.message : 'Failed to delete template.'
-      );
+      const msg =
+        err instanceof Error ? err.message : 'Failed to delete template.';
+      setManageError(msg);
+      throw err;
     } finally {
       setDeletingId(null);
     }
@@ -1937,6 +1970,40 @@ export function AdminUploaderModal({
               </div>
             )}
 
+            {/* Filter & Search Bar for Published Templates */}
+            {publishedTemplates.length > 0 && (
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <div className="relative flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--iqc-text-muted)]" />
+                  <input
+                    type="search"
+                    value={publishedSearch}
+                    onChange={(e) => setPublishedSearch(e.target.value)}
+                    placeholder="Search templates by name or holiday..."
+                    aria-label="Search published templates"
+                    className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] pl-9 pr-3 text-[13px] text-[var(--iqc-text)] placeholder:text-[var(--iqc-text-placeholder)] focus:border-[var(--iqc-accent)] focus:outline-none"
+                  />
+                </div>
+                <select
+                  aria-label="Filter published templates by category"
+                  value={publishedCategoryFilter}
+                  onChange={(e) =>
+                    setPublishedCategoryFilter(
+                      e.target.value as 'All' | StudioMainCategory
+                    )
+                  }
+                  className="min-h-[44px] rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3 text-[13px] font-medium text-[var(--iqc-text)] focus:border-[var(--iqc-accent)] focus:outline-none sm:w-44"
+                >
+                  <option value="All">All Categories</option>
+                  {STUDIO_MAIN_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             {loadingPublished && publishedTemplates.length === 0 ? (
               <div className="flex items-center justify-center gap-2 py-8 text-[13px] text-[var(--iqc-text-muted)]">
                 <Loader2 className="h-4 w-4 animate-spin text-[var(--iqc-accent-text)]" />
@@ -1946,9 +2013,34 @@ export function AdminUploaderModal({
               <div className="rounded-[12px] border border-dashed border-[var(--iqc-border)] bg-[var(--iqc-input-bg)]/50 px-4 py-6 text-center text-[13px] text-[var(--iqc-text-muted)]">
                 No templates published to Supabase yet. Upload one above to see it here.
               </div>
-            ) : (
+            ) : (() => {
+              const q = publishedSearch.trim().toLowerCase();
+              const filteredPublished = publishedTemplates.filter((tpl) => {
+                if (
+                  publishedCategoryFilter !== 'All' &&
+                  tpl.category !== publishedCategoryFilter
+                ) {
+                  return false;
+                }
+                if (!q) return true;
+                return (
+                  tpl.name.toLowerCase().includes(q) ||
+                  tpl.category.toLowerCase().includes(q) ||
+                  (tpl.subcategory ?? '').toLowerCase().includes(q)
+                );
+              });
+
+              if (filteredPublished.length === 0) {
+                return (
+                  <div className="rounded-[12px] border border-dashed border-[var(--iqc-border)] bg-[var(--iqc-input-bg)]/50 px-4 py-6 text-center text-[13px] text-[var(--iqc-text-muted)]">
+                    No published templates match your search or category filter.
+                  </div>
+                );
+              }
+
+              return (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {publishedTemplates.map((tpl) => {
+                {filteredPublished.map((tpl) => {
                   const mediaType = detectMediaTypeFromUrl(tpl.imageUrl, tpl.mediaType);
                   const isDeleting = deletingId === tpl.id;
                   return (
@@ -2052,16 +2144,27 @@ export function AdminUploaderModal({
 
                           <button
                             type="button"
-                            onClick={() => void handleDeleteTemplate(tpl)}
+                            onClick={() => setMovingTemplate(tpl)}
+                            title="Move template to another category"
+                            aria-label={`Move ${tpl.name} category`}
+                            className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-2.5 py-2 text-[12px] font-semibold text-[var(--iqc-text)] transition-colors hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-accent-text)]"
+                          >
+                            <FolderInput className="h-3.5 w-3.5" />
+                            Move
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setDeletingTemplate(tpl)}
                             disabled={isDeleting}
-                            className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-[10px] border border-red-500/70 bg-red-600/90 px-3 py-2 text-[12px] font-semibold text-white transition-colors duration-150 hover:bg-red-700 disabled:opacity-60"
+                            aria-label={`Delete ${tpl.name}`}
+                            className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-[10px] border border-red-500/70 bg-red-600/90 px-2.5 py-2 text-[12px] font-semibold text-white transition-colors duration-150 hover:bg-red-700 disabled:opacity-60"
                           >
                             {isDeleting ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
                             ) : (
                               <Trash2 className="h-3.5 w-3.5" />
                             )}
-                            {isDeleting ? '...' : 'Delete'}
                           </button>
                         </div>
                       </div>
@@ -2069,7 +2172,8 @@ export function AdminUploaderModal({
                   );
                 })}
               </div>
-            )}
+              );
+            })()}
           </section>
 
           {/* Upload & Manage Custom Elements / Stickers (public.custom_elements) */}
@@ -2868,6 +2972,18 @@ export function AdminUploaderModal({
           </>
         )}
       </div>
+
+      {/* Admin Move Category & Delete Confirmation Modals */}
+      <TemplateCategoryMoveModal
+        template={movingTemplate}
+        onClose={() => setMovingTemplate(null)}
+        onConfirmMove={handleConfirmMoveTemplate}
+      />
+      <TemplateDeleteConfirmModal
+        template={deletingTemplate}
+        onClose={() => setDeletingTemplate(null)}
+        onConfirmDelete={handleConfirmDeleteTemplate}
+      />
     </div>
   );
 }

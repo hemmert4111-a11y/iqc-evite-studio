@@ -33,6 +33,7 @@ import type {
   SavedCustomElement,
   SavedCustomFrame,
   SavedCustomParticleOverlay,
+  StudioMainCategory,
   StudioStyleConfig,
   TextEffectMode,
 } from './types/evite';
@@ -54,6 +55,7 @@ import {
   saveCheckoutDraft,
 } from './services/eviteService';
 import {
+  deleteTemplate,
   fetchTemplatesWithFallback,
   listSavedSupabaseCustomElements,
   listSavedSupabaseCustomFrames,
@@ -61,6 +63,7 @@ import {
   publishTemplateUrl,
   saveAdminCustomElement,
   saveAdminCustomFrame,
+  updateTemplateCategory,
 } from './services/templateService';
 import { processCustomFrameImage } from './utils/frameTransparency';
 import {
@@ -1884,6 +1887,29 @@ export default function App() {
     void fetchTemplatesWithFallback().then((list) => setRemoteTemplates(list));
   };
 
+  const handleAdminTemplateUpdated = useCallback((updated: EviteTemplate) => {
+    setRemoteTemplates((prev) =>
+      prev.map((t) => (t.id === updated.id ? updated : t))
+    );
+    void fetchTemplatesWithFallback().then((list) => setRemoteTemplates(list));
+  }, []);
+
+  const handleAdminMoveTemplate = useCallback(
+    async (
+      template: EviteTemplate,
+      nextCategory: StudioMainCategory,
+      nextSubcategory: HolidaySubcategory | null
+    ) => {
+      const updated = await updateTemplateCategory(
+        template.id,
+        nextCategory,
+        nextSubcategory
+      );
+      handleAdminTemplateUpdated(updated);
+    },
+    [handleAdminTemplateUpdated]
+  );
+
   const handleAdminTemplateDeleted = (deletedId: string) => {
     setRemoteTemplates((prev) => {
       const remaining = prev.filter((t) => t.id !== deletedId);
@@ -1900,6 +1926,15 @@ export default function App() {
     });
     void fetchTemplatesWithFallback().then((list) => setRemoteTemplates(list));
   };
+
+  const handleAdminDeleteTemplate = useCallback(
+    async (template: EviteTemplate) => {
+      await deleteTemplate(template);
+      handleAdminTemplateDeleted(template.id);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
 
   if (view === 'landing') {
     return <LandingPage onEnterStudio={() => setView('studio')} />;
@@ -2195,6 +2230,8 @@ export default function App() {
                 onUploadTemplate={handleUploadTemplate}
                 onApplyGeneratedBackground={handleApplyGeneratedBackground}
                 onRemoveCustomTemplate={handleRemoveCustomTemplate}
+                onAdminMoveTemplate={handleAdminMoveTemplate}
+                onAdminDeleteTemplate={handleAdminDeleteTemplate}
                 onReset={handleReset}
                 onAddElement={handleAddElement}
                 onSaveBuyerCustomElement={handleSaveBuyerCustomElement}
@@ -2561,6 +2598,7 @@ export default function App() {
         isOpen={isAdminOpen}
         onClose={handleCloseAdmin}
         onTemplateUploaded={handleAdminTemplateUploaded}
+        onTemplateUpdated={handleAdminTemplateUpdated}
         onTemplateDeleted={handleAdminTemplateDeleted}
       />
     </div>

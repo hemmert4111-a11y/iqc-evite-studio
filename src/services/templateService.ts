@@ -486,6 +486,48 @@ export async function toggleTemplateFeatured(
 }
 
 /**
+ * Moves a published template in `public.templates` to a new main category
+ * (and holiday sub-category when `category === 'Holidays'`). Automatically
+ * clears any leftover `subcategory` (`null`) when moving out of Holidays so
+ * the template never lingers under Christmas or another holiday sub-category.
+ */
+export async function updateTemplateCategory(
+  templateId: string,
+  category: StudioMainCategory | TemplateCategory,
+  subcategory?: HolidaySubcategory | null
+): Promise<EviteTemplate> {
+  if (!supabase) {
+    throw new Error(
+      'Supabase is not configured. Check VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.'
+    );
+  }
+
+  const normalizedCat = normalizeCategory(category);
+  const nextSubcategory: HolidaySubcategory | null =
+    normalizedCat === 'Holidays'
+      ? normalizeHolidaySubcategory(subcategory) ?? 'Christmas'
+      : null;
+
+  const { data, error } = await supabase
+    .from('templates')
+    .update({
+      category: normalizedCat,
+      subcategory: nextSubcategory,
+    })
+    .eq('id', templateId)
+    .select('*')
+    .single();
+
+  if (error || !data) {
+    throw new Error(
+      formatSupabaseError('Failed to update template category', error)
+    );
+  }
+
+  return mapTemplateRow(data as TemplateRow);
+}
+
+/**
  * Fetches ONLY templates stored in Supabase `public.templates` (ordered newest-first)
  * for the authenticated `/admin` management list.
  */
@@ -641,6 +683,9 @@ export async function deleteAdminTemplate(template: EviteTemplate): Promise<void
     }
   }
 }
+
+/** Alias for `deleteAdminTemplate` for concise imports. */
+export const deleteTemplate = deleteAdminTemplate;
 
 /**
  * Lists all reusable custom frames saved in `public.custom_frames` (newest first),
