@@ -22,6 +22,11 @@ import {
   type TextElementRole,
   type TextElementStyle,
 } from '../utils/textElements';
+import {
+  buildTextSuiteCss,
+  resolveHiddenFields,
+  resolveTextTargetStyle,
+} from '../utils/textSuitePresets';
 
 interface UnlinkedTextLayerProps {
   design: EviteDesign;
@@ -171,10 +176,11 @@ export function UnlinkedTextLayer({
     );
   };
 
-  const titleText = design.title.trim() || 'Your Event Title';
-  const dateText = design.dateTime.trim();
-  const locationText = design.location.trim();
-  const detailsText = design.details.trim();
+  const hiddenFields = resolveHiddenFields(design.styleConfig);
+  const titleText = hiddenFields.title ? '' : (design.title.trim() || 'Your Event Title');
+  const dateText = hiddenFields.dateTime ? '' : design.dateTime.trim();
+  const locationText = hiddenFields.location ? '' : design.location.trim();
+  const detailsText = hiddenFields.details ? '' : design.details.trim();
   const activeDragMeta = dragUi.role
     ? TEXT_ELEMENT_ROLES.find((r) => r.id === dragUi.role)
     : null;
@@ -198,9 +204,21 @@ export function UnlinkedTextLayer({
     style: TextElementStyle
   ) => {
     const fontOption = getFontStyleOption(style.fontFamily);
-    const textCss = computeElementTextCss(style, role, fontOption, isStoryAspect);
+    const baseTextCss = computeElementTextCss(style, role, fontOption, isStoryAspect);
+    const suiteTarget = resolveTextTargetStyle(design.styleConfig, role);
+    const suiteCss = buildTextSuiteCss(suiteTarget, {
+      isClippedText: isMetallicFoilFinish(style.textFinish) || isGradientValue(style.color),
+    });
+    const textCss: React.CSSProperties = {
+      ...baseTextCss,
+      ...suiteCss,
+      // Keep unlinked element's explicit letterSpacing & textAlign unless suite overrides alignment
+      letterSpacing: baseTextCss.letterSpacing,
+      textAlign: suiteTarget.textAlign !== 'auto' ? suiteTarget.textAlign : baseTextCss.textAlign,
+    };
 
     if (role === 'headline') {
+      if (!titleText) return null;
       return (
         <h1
           className={`w-full break-words ${fontOption.titleTrackingClass ?? ''}`}
@@ -212,6 +230,14 @@ export function UnlinkedTextLayer({
     }
 
     if (role === 'body') {
+      if (!dateText && !locationText) {
+        if (hiddenFields.dateTime && hiddenFields.location) return null;
+        return (
+          <p className="w-full break-words opacity-70" style={textCss}>
+            Add date &amp; location in Details
+          </p>
+        );
+      }
       return (
         <div className="w-full space-y-1.5">
           {dateText && (
@@ -222,11 +248,6 @@ export function UnlinkedTextLayer({
           {locationText && (
             <p className="w-full break-words opacity-92" style={textCss}>
               {locationText}
-            </p>
-          )}
-          {!dateText && !locationText && (
-            <p className="w-full break-words opacity-70" style={textCss}>
-              Add date &amp; location in Details
             </p>
           )}
         </div>

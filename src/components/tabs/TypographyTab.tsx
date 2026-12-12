@@ -2,11 +2,14 @@ import { useState } from 'react';
 import { Link2, Move, RotateCcw, Sparkles, Unlink2 } from 'lucide-react';
 import type {
   BackdropCornerRadius,
+  CustomTextBox,
   EviteDesign,
   FontStyle,
   StudioStyleConfig,
   TextBackdropStyle,
   TextEffectMode,
+  TextSuiteTarget,
+  TextTargetStyle,
 } from '../../types/evite';
 import { MOTION_EFFECT_OPTIONS } from '../../utils/motionEngine';
 import { getSwatchBackgroundStyle } from '../../utils/colorGradients';
@@ -17,20 +20,36 @@ import {
   TEXT_OFFSET_MIN,
 } from '../../utils/textPositioning';
 import type { TextElementRole, TextElementStyle } from '../../utils/textElements';
+import type { DesignerFontPairing } from '../../utils/textSuitePresets';
 import { FontStyleDropdown } from '../FontStyleDropdown';
 import { SpectrumColorPicker } from '../SpectrumColorPicker';
 import { TouchSlider } from '../TouchSlider';
+import { FontPairingsBar } from '../text-suite/FontPairingsBar';
+import { TextSpacingFxPanel } from '../text-suite/TextSpacingFxPanel';
 import { UnlinkedTextControls } from './UnlinkedTextControls';
 
 interface TypographyTabProps {
   design: EviteDesign;
   recentColors: string[];
   activeUnlinkedRole: TextElementRole;
+  selectedCustomBox: CustomTextBox | null;
   onSelectUnlinkedRole: (role: TextElementRole) => void;
   onToggleTextUnlinked: (unlinked: boolean) => void;
   onUpdateUnlinkedTextElement: (
     role: TextElementRole,
     patch: Partial<TextElementStyle>,
+    options?: { coalesce?: boolean; record?: boolean }
+  ) => void;
+  onApplyFontPairing: (pairing: DesignerFontPairing) => void;
+  onUpdateTextSuiteTarget: (
+    target: TextSuiteTarget,
+    patch: Partial<TextTargetStyle>,
+    options?: { coalesce?: boolean }
+  ) => void;
+  onResetTextSuiteTarget: (target: TextSuiteTarget) => void;
+  onUpdateCustomTextBox: (
+    id: string,
+    patch: Partial<CustomTextBox>,
     options?: { coalesce?: boolean; record?: boolean }
   ) => void;
   onRecordRecentColor: (hex: string) => void;
@@ -90,9 +109,14 @@ export function TypographyTab({
   design,
   recentColors,
   activeUnlinkedRole,
+  selectedCustomBox,
   onSelectUnlinkedRole,
   onToggleTextUnlinked,
   onUpdateUnlinkedTextElement,
+  onApplyFontPairing,
+  onUpdateTextSuiteTarget,
+  onResetTextSuiteTarget,
+  onUpdateCustomTextBox,
   onRecordRecentColor,
   onRemoveRecentColor,
   onClearRecentColors,
@@ -173,6 +197,13 @@ export function TypographyTab({
         />
       ) : (
         <>
+      {/* 1-Click Designer Font Pairings */}
+      <FontPairingsBar
+        headlineFont={design.fontStyle}
+        bodyFont={styleConfig.bodyFontStyle}
+        onApplyPairing={onApplyFontPairing}
+      />
+
       {/* Headline & Body Fonts */}
       <div className="space-y-3">
         <div>
@@ -432,6 +463,19 @@ export function TypographyTab({
       </div>
         </>
       )}
+
+      {/* Full Text Suite: Spacing, Alignment, Case, Outline & Drop Shadow */}
+      <TextSpacingFxPanel
+        styleConfig={styleConfig}
+        selectedCustomBox={selectedCustomBox}
+        onUpdateTargetStyle={onUpdateTextSuiteTarget}
+        onResetTargetStyle={onResetTextSuiteTarget}
+        onUpdateCustomBox={onUpdateCustomTextBox}
+        recentColors={recentColors}
+        onRecordRecentColor={onRecordRecentColor}
+        onRemoveRecentColor={onRemoveRecentColor}
+        onClearRecentColors={onClearRecentColors}
+      />
 
       {/* Motion Overlay & Animation (Optional 4-Second Loop) */}
       <div className="space-y-2.5 border-t border-[var(--iqc-divider)] pt-4">

@@ -1,12 +1,31 @@
-import { Link2, RotateCcw, Unlink2 } from 'lucide-react';
+import { Eye, EyeOff, Link2, RotateCcw, Unlink2 } from 'lucide-react';
 import type {
+  CustomTextBox,
   EviteDesign,
+  HiddenEventFields,
   StudioStyleConfig,
   TextLayoutPreset,
 } from '../../types/evite';
+import { resolveHiddenFields } from '../../utils/textSuitePresets';
+import { CustomTextBoxManager } from '../text-suite/CustomTextBoxManager';
 
 interface DetailsTabProps {
   design: EviteDesign;
+  selectedCustomTextId: string | null;
+  onSelectCustomText: (id: string | null) => void;
+  onToggleHiddenField: (field: keyof HiddenEventFields) => void;
+  onAddCustomTextBox: () => void;
+  onUpdateCustomTextBox: (
+    id: string,
+    patch: Partial<CustomTextBox>,
+    options?: { coalesce?: boolean; record?: boolean }
+  ) => void;
+  onDuplicateCustomTextBox: (id: string) => void;
+  onDeleteCustomTextBox: (id: string) => void;
+  recentColors: string[];
+  onRecordRecentColor: (hex: string) => void;
+  onRemoveRecentColor: (hex: string) => void;
+  onClearRecentColors: () => void;
   onUpdateField: <K extends keyof EviteDesign>(
     field: K,
     value: EviteDesign[K],
@@ -80,12 +99,72 @@ const LAYOUT_PRESETS: {
 
 export function DetailsTab({
   design,
+  selectedCustomTextId,
+  onSelectCustomText,
+  onToggleHiddenField,
+  onAddCustomTextBox,
+  onUpdateCustomTextBox,
+  onDuplicateCustomTextBox,
+  onDeleteCustomTextBox,
+  recentColors,
+  onRecordRecentColor,
+  onRemoveRecentColor,
+  onClearRecentColors,
   onUpdateField,
   onUpdateStyle,
   onToggleTextUnlinked,
   onReset,
 }: DetailsTabProps) {
   const isTextUnlinked = design.styleConfig.isTextUnlinked === true;
+  const hiddenFields = resolveHiddenFields(design.styleConfig);
+  const customTextBoxes = design.styleConfig.customTextBoxes ?? [];
+
+  const renderFieldHeader = (
+    htmlFor: string,
+    label: string,
+    fieldKey: keyof HiddenEventFields
+  ) => {
+    const isHidden = hiddenFields[fieldKey];
+    return (
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <label
+            htmlFor={htmlFor}
+            className={`text-[14px] font-medium ${
+              isHidden ? 'text-[var(--iqc-text-muted)] line-through' : 'text-[var(--iqc-text)]'
+            }`}
+          >
+            {label}
+          </label>
+          {isHidden && (
+            <span className="rounded-full border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)] px-2 py-0.5 text-[10px] font-medium text-[var(--iqc-text-muted)]">
+              Hidden on card
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          data-toggle-field-visibility={fieldKey}
+          aria-pressed={isHidden}
+          aria-label={isHidden ? `Show ${label} on card` : `Hide ${label} on card`}
+          title={isHidden ? `Show ${label} on card` : `Hide ${label} on card`}
+          onClick={() => onToggleHiddenField(fieldKey)}
+          className={`inline-flex h-8 w-8 items-center justify-center rounded-[8px] border transition-colors ${
+            isHidden
+              ? 'border-[var(--iqc-accent)] bg-[var(--iqc-gold-bg)] text-[var(--iqc-accent-text)]'
+              : 'border-transparent text-[var(--iqc-text-muted)] hover:border-[var(--iqc-border)] hover:bg-[var(--iqc-input-bg)] hover:text-[var(--iqc-text)]'
+          }`}
+        >
+          {isHidden ? (
+            <EyeOff className="h-3.5 w-3.5" />
+          ) : (
+            <Eye className="h-3.5 w-3.5" />
+          )}
+        </button>
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-5">
       {/* Event Input Fields */}
@@ -105,12 +184,7 @@ export function DetailsTab({
         </div>
 
         <div>
-          <label
-            htmlFor="evite-title"
-            className="mb-1 block text-[14px] font-medium text-[var(--iqc-text)]"
-          >
-            Event title
-          </label>
+          {renderFieldHeader('evite-title', 'Event title', 'title')}
           <input
             id="evite-title"
             type="text"
@@ -120,17 +194,14 @@ export function DetailsTab({
             }
             placeholder="Sarah's 30th Birthday"
             maxLength={80}
-            className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3.5 py-2 text-[15px] text-[var(--iqc-text)] placeholder:text-[var(--iqc-text-placeholder)] transition-[border-color] duration-200 hover:border-[var(--iqc-accent)]"
+            className={`min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3.5 py-2 text-[15px] text-[var(--iqc-text)] placeholder:text-[var(--iqc-text-placeholder)] transition-[border-color,opacity] duration-200 hover:border-[var(--iqc-accent)] ${
+              hiddenFields.title ? 'opacity-55' : ''
+            }`}
           />
         </div>
 
         <div>
-          <label
-            htmlFor="evite-datetime"
-            className="mb-1 block text-[14px] font-medium text-[var(--iqc-text)]"
-          >
-            Date and time
-          </label>
+          {renderFieldHeader('evite-datetime', 'Date and time', 'dateTime')}
           <input
             id="evite-datetime"
             type="text"
@@ -140,17 +211,14 @@ export function DetailsTab({
             }
             placeholder="Saturday, October 24 at 7:00 PM"
             maxLength={90}
-            className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3.5 py-2 text-[15px] text-[var(--iqc-text)] placeholder:text-[var(--iqc-text-placeholder)] transition-[border-color] duration-200 hover:border-[var(--iqc-accent)]"
+            className={`min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3.5 py-2 text-[15px] text-[var(--iqc-text)] placeholder:text-[var(--iqc-text-placeholder)] transition-[border-color,opacity] duration-200 hover:border-[var(--iqc-accent)] ${
+              hiddenFields.dateTime ? 'opacity-55' : ''
+            }`}
           />
         </div>
 
         <div>
-          <label
-            htmlFor="evite-location"
-            className="mb-1 block text-[14px] font-medium text-[var(--iqc-text)]"
-          >
-            Location or address
-          </label>
+          {renderFieldHeader('evite-location', 'Location or address', 'location')}
           <input
             id="evite-location"
             type="text"
@@ -160,17 +228,18 @@ export function DetailsTab({
             }
             placeholder="The Garden Conservatory, 123 Main St"
             maxLength={120}
-            className="min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3.5 py-2 text-[15px] text-[var(--iqc-text)] placeholder:text-[var(--iqc-text-placeholder)] transition-[border-color] duration-200 hover:border-[var(--iqc-accent)]"
+            className={`min-h-[44px] w-full rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3.5 py-2 text-[15px] text-[var(--iqc-text)] placeholder:text-[var(--iqc-text-placeholder)] transition-[border-color,opacity] duration-200 hover:border-[var(--iqc-accent)] ${
+              hiddenFields.location ? 'opacity-55' : ''
+            }`}
           />
         </div>
 
         <div>
-          <label
-            htmlFor="evite-details"
-            className="mb-1 block text-[14px] font-medium text-[var(--iqc-text)]"
-          >
-            Additional details or RSVP note
-          </label>
+          {renderFieldHeader(
+            'evite-details',
+            'Additional details or RSVP note',
+            'details'
+          )}
           <textarea
             id="evite-details"
             rows={2}
@@ -180,7 +249,9 @@ export function DetailsTab({
             }
             placeholder="RSVP to 555-0199 by Oct 10"
             maxLength={180}
-            className="min-h-[64px] w-full resize-none rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3.5 py-2 text-[15px] text-[var(--iqc-text)] placeholder:text-[var(--iqc-text-placeholder)] transition-[border-color] duration-200 hover:border-[var(--iqc-accent)]"
+            className={`min-h-[64px] w-full resize-none rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-3.5 py-2 text-[15px] text-[var(--iqc-text)] placeholder:text-[var(--iqc-text-placeholder)] transition-[border-color,opacity] duration-200 hover:border-[var(--iqc-accent)] ${
+              hiddenFields.details ? 'opacity-55' : ''
+            }`}
           />
         </div>
       </div>
@@ -251,6 +322,21 @@ export function DetailsTab({
           })}
         </div>
       </div>
+
+      {/* Custom Text Boxes */}
+      <CustomTextBoxManager
+        boxes={customTextBoxes}
+        selectedBoxId={selectedCustomTextId}
+        onSelectBox={onSelectCustomText}
+        onAddBox={onAddCustomTextBox}
+        onUpdateBox={onUpdateCustomTextBox}
+        onDuplicateBox={onDuplicateCustomTextBox}
+        onDeleteBox={onDeleteCustomTextBox}
+        recentColors={recentColors}
+        onRecordRecentColor={onRecordRecentColor}
+        onRemoveRecentColor={onRemoveRecentColor}
+        onClearRecentColors={onClearRecentColors}
+      />
     </div>
   );
 }

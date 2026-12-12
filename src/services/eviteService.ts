@@ -83,6 +83,7 @@ function mergeStyleConfig(
     bodyWeight: raw.bodyWeight ?? base.bodyWeight,
     photoFrames: Array.isArray(raw.photoFrames) ? raw.photoFrames : [],
     elements: Array.isArray(raw.elements) ? raw.elements : [],
+    customTextBoxes: Array.isArray(raw.customTextBoxes) ? raw.customTextBoxes : [],
   };
 }
 

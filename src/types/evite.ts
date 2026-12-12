@@ -237,6 +237,76 @@ export interface PlacedPhotoFrame {
 
 export type TextBackdropMode = 'auto' | 'soft' | 'none';
 
+export type TextSuiteAlign = 'auto' | 'left' | 'center' | 'right';
+export type TextSuiteTransform = 'none' | 'uppercase' | 'capitalize';
+export type TextSuiteTarget = 'headline' | 'body' | 'accent';
+
+export interface TextTargetStyle {
+  /** Letter spacing in em (-0.05 to 0.35, default 0) */
+  letterSpacing: number;
+  /** Line height multiplier (0.9 to 2.0) */
+  lineHeight: number;
+  textAlign: TextSuiteAlign;
+  textTransform: TextSuiteTransform;
+  outlineEnabled: boolean;
+  /** Outline stroke width in px (0.5 to 4) */
+  outlineWidth: number;
+  outlineColor: string;
+  shadowEnabled: boolean;
+  /** Drop shadow blur in px (0 to 24) */
+  shadowBlur: number;
+  shadowOffsetX: number;
+  shadowOffsetY: number;
+  /** Drop shadow opacity (0 to 1) */
+  shadowOpacity: number;
+  shadowColor: string;
+}
+
+export interface TextSuiteConfig {
+  headline: TextTargetStyle;
+  body: TextTargetStyle;
+  accent: TextTargetStyle;
+}
+
+export interface HiddenEventFields {
+  title?: boolean;
+  dateTime?: boolean;
+  location?: boolean;
+  details?: boolean;
+}
+
+export interface CustomTextBox {
+  id: string;
+  text: string;
+  /** Center X percentage on card (6 - 94) */
+  x: number;
+  /** Center Y percentage on card (6 - 94) */
+  y: number;
+  /** Box width percentage of card (20 - 95) */
+  width: number;
+  fontFamily: FontStyle;
+  /** Font size in preview px (10 - 48) */
+  fontSize: number;
+  /** Font weight (100 - 900) */
+  fontWeight: number;
+  /** Solid #hex or custom gradient string */
+  color: string;
+  letterSpacing: number;
+  lineHeight: number;
+  textAlign: 'left' | 'center' | 'right';
+  textTransform: TextSuiteTransform;
+  outlineEnabled: boolean;
+  outlineWidth: number;
+  outlineColor: string;
+  shadowEnabled: boolean;
+  shadowBlur: number;
+  shadowOffsetX: number;
+  shadowOffsetY: number;
+  shadowOpacity: number;
+  shadowColor: string;
+  rotation?: number;
+}
+
 export type ElementArtStyle =
   | 'Retro'
   | 'Vintage'
@@ -358,6 +428,12 @@ export interface StudioStyleConfig {
   accentStyle?: TextElementStyle;
   /** Per-element style/offset override for Body when unlinked */
   bodyStyle?: TextElementStyle;
+  /** Optional show/hide flags for built-in event copy fields */
+  hiddenFields?: HiddenEventFields;
+  /** Phase 1 Full Text Suite per-target spacing, alignment, case, outline & shadow */
+  textSuite?: TextSuiteConfig;
+  /** Freeform draggable Custom Text Boxes placed on the invitation card */
+  customTextBoxes?: CustomTextBox[];
   textEffect: TextEffectMode;
   /** Effect intensity (0 - 100 %) */
   effectIntensity: number;

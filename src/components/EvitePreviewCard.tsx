@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type {
   BackdropCornerRadius,
+  CustomTextBox,
   ElementFinish,
   EviteDesign,
   EviteTemplate,
@@ -51,7 +52,13 @@ import {
 } from '../utils/textPositioning';
 import { MotionOverlayCanvas } from './MotionOverlayCanvas';
 import { UnlinkedTextLayer } from './UnlinkedTextLayer';
+import { CustomTextLayer } from './text-suite/CustomTextLayer';
 import type { TextElementRole, TextElementStyle } from '../utils/textElements';
+import {
+  buildTextSuiteCss,
+  resolveHiddenFields,
+  resolveTextTargetStyle,
+} from '../utils/textSuitePresets';
 
 interface EvitePreviewCardProps {
   design: EviteDesign;
@@ -85,6 +92,15 @@ interface EvitePreviewCardProps {
     patch: Partial<TextElementStyle>,
     options?: { coalesce?: boolean; record?: boolean }
   ) => void;
+  selectedCustomTextId?: string | null;
+  onSelectCustomText?: (id: string | null) => void;
+  onUpdateCustomTextBox?: (
+    id: string,
+    patch: Partial<CustomTextBox>,
+    options?: { coalesce?: boolean; record?: boolean }
+  ) => void;
+  onDuplicateCustomTextBox?: (id: string) => void;
+  onDeleteCustomTextBox?: (id: string) => void;
 }
 
 const WATERMARK_ROWS = Array.from({ length: 11 }, (_, i) => i);
@@ -119,6 +135,11 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
       activeUnlinkedRole = 'headline',
       onSelectUnlinkedRole,
       onUpdateUnlinkedTextElement,
+      selectedCustomTextId = null,
+      onSelectCustomText,
+      onUpdateCustomTextBox,
+      onDuplicateCustomTextBox,
+      onDeleteCustomTextBox,
     },
     ref
   ) {
@@ -1034,6 +1055,32 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
 
     const titleText = design.title.trim() || 'Your Event Title';
 
+    // Phase 1 Full Text Suite: visibility flags & per-target spacing/alignment/case/outline/shadow
+    const hiddenFields = resolveHiddenFields(styleConfig);
+    const showTitle = !hiddenFields.title;
+    const showDateTime = !hiddenFields.dateTime && Boolean(design.dateTime.trim());
+    const showLocation = !hiddenFields.location && Boolean(design.location.trim());
+    const showDetails = !hiddenFields.details && Boolean(design.details.trim());
+    const hasAnyBodyDetail = showDateTime || showLocation || showDetails;
+
+    const isMetallicFoil =
+      styleConfig.textEffect === 'gold' ||
+      styleConfig.textEffect === 'rose-gold' ||
+      styleConfig.textEffect === 'silver';
+    const headlineSuite = resolveTextTargetStyle(styleConfig, 'headline');
+    const bodySuite = resolveTextTargetStyle(styleConfig, 'body');
+    const accentSuite = resolveTextTargetStyle(styleConfig, 'accent');
+
+    const headlineSuiteCss = buildTextSuiteCss(headlineSuite, {
+      isClippedText: isMetallicFoil || isGradientValue(styleConfig.headlineColor),
+    });
+    const bodySuiteCss = buildTextSuiteCss(bodySuite, {
+      isClippedText: isGradientValue(styleConfig.bodyColor),
+    });
+    const accentSuiteCss = buildTextSuiteCss(accentSuite, {
+      isClippedText: isMetallicFoil || isGradientValue(styleConfig.accentColor),
+    });
+
     const getArchFill = (): string => {
       if (styleConfig.textEffect === 'gold') return 'url(#evite-foil-gold)';
       if (styleConfig.textEffect === 'rose-gold') return 'url(#evite-foil-rose)';
@@ -1080,6 +1127,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
         onClick={() => {
           onSelectElement(null);
           onSelectPhotoFrame?.(null);
+          onSelectCustomText?.(null);
           if (isVideoBackground) {
             setControlsVisibleOnTap((prev) => !prev);
           }
@@ -1453,26 +1501,31 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
             {/* Layout 1: Classic Centered */}
             {styleConfig.layoutPreset === 'classic' && (
               <div className="relative z-[1] flex flex-col items-center text-center">
-                <h1
-                  className={`max-w-full break-words ${headlineFont.titleTrackingClass ?? ''}`}
-                  style={{
-                    fontFamily: headlineFont.titleFontFamily,
-                    fontSize: `${computedTitlePx}px`,
-                    lineHeight: headlineFont.isScript ? 1.12 : 1.16,
-                    letterSpacing: `${styleConfig.letterSpacing}em`,
-                    ...getTitleEffectStyle(),
-                    ...headlineBoldStyle,
-                  }}
-                >
-                  {titleText}
-                </h1>
+                {showTitle && (
+                  <h1
+                    className={`w-full max-w-full break-words ${headlineFont.titleTrackingClass ?? ''}`}
+                    style={{
+                      fontFamily: headlineFont.titleFontFamily,
+                      fontSize: `${computedTitlePx}px`,
+                      lineHeight: headlineFont.isScript ? 1.12 : 1.16,
+                      letterSpacing: `${styleConfig.letterSpacing}em`,
+                      ...getTitleEffectStyle(),
+                      ...headlineBoldStyle,
+                      ...headlineSuiteCss,
+                    }}
+                  >
+                    {titleText}
+                  </h1>
+                )}
 
-                <div
-                  className="my-4 h-[1.5px] w-16 opacity-75"
-                  style={getDividerBackground()}
-                />
+                {showTitle && hasAnyBodyDetail && (
+                  <div
+                    className="my-4 h-[1.5px] w-16 opacity-75"
+                    style={getDividerBackground()}
+                  />
+                )}
 
-                {design.dateTime.trim() && (
+                {showDateTime && (
                   <p
                     className="w-full break-words"
                     style={{
@@ -1481,36 +1534,39 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       lineHeight: styleConfig.lineHeight,
                       ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                       ...bodyBoldStyle,
+                      ...bodySuiteCss,
                     }}
                   >
                     {design.dateTime}
                   </p>
                 )}
 
-                {design.location.trim() && (
+                {showLocation && (
                   <p
-                    className="mt-2 w-full break-words opacity-92"
+                    className={`${showDateTime ? 'mt-2' : ''} w-full break-words opacity-92`}
                     style={{
                       fontFamily: bodyFont.bodyFontFamily,
                       fontSize: `${computedSubPx}px`,
                       lineHeight: styleConfig.lineHeight,
                       ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                       ...bodyBoldStyle,
+                      ...bodySuiteCss,
                     }}
                   >
                     {design.location}
                   </p>
                 )}
 
-                {design.details.trim() && (
+                {showDetails && (
                   <p
-                    className="mt-4 w-full max-w-[28ch] break-words opacity-85"
+                    className={`${showDateTime || showLocation ? 'mt-4' : ''} w-full max-w-[28ch] break-words opacity-85`}
                     style={{
                       fontFamily: bodyFont.bodyFontFamily,
                       fontSize: `${Math.max(11, computedSubPx - 1)}px`,
                       lineHeight: styleConfig.lineHeight,
                       ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                       ...bodyBoldStyle,
+                      ...bodySuiteCss,
                     }}
                   >
                     {design.details}
@@ -1522,76 +1578,95 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
             {/* Layout 2: Editorial Split */}
             {styleConfig.layoutPreset === 'editorial-split' && (
               <div className="relative z-[1] flex flex-col items-center text-center">
-                <h1
-                  className={`max-w-full break-words ${headlineFont.titleTrackingClass ?? ''}`}
-                  style={{
-                    fontFamily: headlineFont.titleFontFamily,
-                    fontSize: `${computedTitlePx}px`,
-                    lineHeight: headlineFont.isScript ? 1.12 : 1.15,
-                    letterSpacing: `${styleConfig.letterSpacing}em`,
-                    ...getTitleEffectStyle(),
-                    ...headlineBoldStyle,
-                  }}
-                >
-                  {titleText}
-                </h1>
+                {showTitle && (
+                  <h1
+                    className={`w-full max-w-full break-words ${headlineFont.titleTrackingClass ?? ''}`}
+                    style={{
+                      fontFamily: headlineFont.titleFontFamily,
+                      fontSize: `${computedTitlePx}px`,
+                      lineHeight: headlineFont.isScript ? 1.12 : 1.15,
+                      letterSpacing: `${styleConfig.letterSpacing}em`,
+                      ...getTitleEffectStyle(),
+                      ...headlineBoldStyle,
+                      ...headlineSuiteCss,
+                    }}
+                  >
+                    {titleText}
+                  </h1>
+                )}
 
-                <div
-                  className="my-4 h-px w-full opacity-50"
-                  style={getDividerBackground()}
-                />
+                {showTitle && hasAnyBodyDetail && (
+                  <div
+                    className="my-4 h-px w-full opacity-50"
+                    style={getDividerBackground()}
+                  />
+                )}
 
-                <div className="grid w-full grid-cols-[1fr_1px_1fr] items-center gap-3 text-center">
-                  <div className="px-1">
-                    <div
-                      className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em]"
-                      style={getAccentEffectStyle()}
-                    >
-                      When
-                    </div>
-                    <p
-                      className="break-words"
-                      style={{
-                        fontFamily: bodyFont.bodyFontFamily,
-                        fontSize: `${computedSubPx}px`,
-                        lineHeight: styleConfig.lineHeight,
-                        ...getBodyTextColorStyle(styleConfig.bodyColor),
-                        textShadow: bodyEffectShadow,
-                        ...bodyBoldStyle,
-                      }}
-                    >
-                      {design.dateTime || 'Date & Time'}
-                    </p>
+                {(showDateTime || showLocation) && (
+                  <div
+                    className={`grid w-full items-center gap-3 text-center ${
+                      showDateTime && showLocation
+                        ? 'grid-cols-[1fr_1px_1fr]'
+                        : 'grid-cols-1'
+                    }`}
+                  >
+                    {showDateTime && (
+                      <div className="px-1">
+                        <div
+                          className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em]"
+                          style={{ ...getAccentEffectStyle(), ...accentSuiteCss }}
+                        >
+                          When
+                        </div>
+                        <p
+                          className="break-words"
+                          style={{
+                            fontFamily: bodyFont.bodyFontFamily,
+                            fontSize: `${computedSubPx}px`,
+                            lineHeight: styleConfig.lineHeight,
+                            ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
+                            ...bodyBoldStyle,
+                            ...bodySuiteCss,
+                          }}
+                        >
+                          {design.dateTime}
+                        </p>
+                      </div>
+                    )}
+
+                    {showDateTime && showLocation && (
+                      <div className="h-14 w-px opacity-55" style={getDividerBackground()} />
+                    )}
+
+                    {showLocation && (
+                      <div className="px-1">
+                        <div
+                          className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em]"
+                          style={{ ...getAccentEffectStyle(), ...accentSuiteCss }}
+                        >
+                          Where
+                        </div>
+                        <p
+                          className="break-words"
+                          style={{
+                            fontFamily: bodyFont.bodyFontFamily,
+                            fontSize: `${computedSubPx}px`,
+                            lineHeight: styleConfig.lineHeight,
+                            ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
+                            ...bodyBoldStyle,
+                            ...bodySuiteCss,
+                          }}
+                        >
+                          {design.location}
+                        </p>
+                      </div>
+                    )}
                   </div>
+                )}
 
-                  <div className="h-14 w-px opacity-55" style={getDividerBackground()} />
-
-                  <div className="px-1">
-                    <div
-                      className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em]"
-                      style={getAccentEffectStyle()}
-                    >
-                      Where
-                    </div>
-                    <p
-                      className="break-words"
-                      style={{
-                        fontFamily: bodyFont.bodyFontFamily,
-                        fontSize: `${computedSubPx}px`,
-                        lineHeight: styleConfig.lineHeight,
-                        ...getBodyTextColorStyle(styleConfig.bodyColor),
-                        textShadow: bodyEffectShadow,
-                        ...bodyBoldStyle,
-                      }}
-                    >
-                      {design.location || 'Location'}
-                    </p>
-                  </div>
-                </div>
-
-                {design.details.trim() && (
+                {showDetails && (
                   <p
-                    className="mt-4 w-full border-t pt-3 text-center opacity-88"
+                    className={`${showDateTime || showLocation ? 'mt-4 border-t pt-3' : ''} w-full text-center opacity-88`}
                     style={{
                       borderColor: hexToRgba(styleConfig.accentColor, 0.35),
                       fontFamily: bodyFont.bodyFontFamily,
@@ -1599,6 +1674,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       lineHeight: styleConfig.lineHeight,
                       ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                       ...bodyBoldStyle,
+                      ...bodySuiteCss,
                     }}
                   >
                     {design.details}
@@ -1613,59 +1689,65 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                 className="relative z-[1] flex flex-col items-start border-l-2 pl-4 text-left"
                 style={{ borderColor: getFallbackSolidColor(styleConfig.accentColor) }}
               >
-                <h1
-                  className={`max-w-full break-words ${headlineFont.titleTrackingClass ?? ''}`}
-                  style={{
-                    fontFamily: headlineFont.titleFontFamily,
-                    fontSize: `${computedTitlePx}px`,
-                    lineHeight: headlineFont.isScript ? 1.12 : 1.12,
-                    letterSpacing: `${styleConfig.letterSpacing}em`,
-                    ...getTitleEffectStyle(),
-                    ...headlineBoldStyle,
-                  }}
-                >
-                  {titleText}
-                </h1>
+                {showTitle && (
+                  <h1
+                    className={`w-full max-w-full break-words ${headlineFont.titleTrackingClass ?? ''}`}
+                    style={{
+                      fontFamily: headlineFont.titleFontFamily,
+                      fontSize: `${computedTitlePx}px`,
+                      lineHeight: headlineFont.isScript ? 1.12 : 1.12,
+                      letterSpacing: `${styleConfig.letterSpacing}em`,
+                      ...getTitleEffectStyle(),
+                      ...headlineBoldStyle,
+                      ...headlineSuiteCss,
+                    }}
+                  >
+                    {titleText}
+                  </h1>
+                )}
 
-                {design.dateTime.trim() && (
+                {showDateTime && (
                   <p
-                    className="mt-4 w-full break-words"
+                    className={`${showTitle ? 'mt-4' : ''} w-full break-words`}
                     style={{
                       fontFamily: bodyFont.bodyFontFamily,
                       fontSize: `${computedBodyPx}px`,
                       lineHeight: styleConfig.lineHeight,
                       ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                       ...bodyBoldStyle,
+                      ...bodySuiteCss,
                     }}
                   >
                     {design.dateTime}
                   </p>
                 )}
 
-                {design.location.trim() && (
+                {showLocation && (
                   <p
-                    className="mt-1.5 w-full break-words opacity-90"
+                    className={`${showTitle || showDateTime ? 'mt-1.5' : ''} w-full break-words opacity-90`}
                     style={{
                       fontFamily: bodyFont.bodyFontFamily,
                       fontSize: `${computedSubPx}px`,
                       lineHeight: styleConfig.lineHeight,
                       ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                       ...bodyBoldStyle,
+                      ...bodySuiteCss,
                     }}
                   >
                     {design.location}
                   </p>
                 )}
 
-                {design.details.trim() && (
+                {showDetails && (
                   <p
-                    className="mt-4 w-full break-words opacity-82"
+                    className={`${showTitle || showDateTime || showLocation ? 'mt-4' : ''} w-full break-words opacity-82`}
                     style={{
                       fontFamily: bodyFont.bodyFontFamily,
                       fontSize: `${Math.max(11, computedSubPx - 1)}px`,
                       lineHeight: styleConfig.lineHeight,
                       ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                       ...bodyBoldStyle,
+                      ...bodySuiteCss,
                     }}
                   >
                     {design.details}
@@ -1677,94 +1759,109 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
             {/* Layout 4: Arched Header (Curved SVG Title) */}
             {styleConfig.layoutPreset === 'arched-header' && (
               <div className="relative z-[1] flex flex-col items-center text-center">
-                <svg
-                  viewBox="0 0 320 115"
-                  className="mb-1 w-full max-w-[300px] overflow-visible"
-                  aria-label={titleText}
-                >
-                  <defs>
-                    <path
-                      id="evite-title-arc"
-                      d="M 22 98 A 145 110 0 0 1 298 98"
-                      fill="none"
-                    />
-                    <linearGradient id="evite-foil-gold" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#FFF5C8" />
-                      <stop offset="30%" stopColor="#E5C158" />
-                      <stop offset="60%" stopColor="#A5781A" />
-                      <stop offset="100%" stopColor="#F6DF8E" />
-                    </linearGradient>
-                    <linearGradient id="evite-foil-rose" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#FDE8E1" />
-                      <stop offset="30%" stopColor="#E7ABA0" />
-                      <stop offset="60%" stopColor="#A9645B" />
-                      <stop offset="100%" stopColor="#F7CFC4" />
-                    </linearGradient>
-                    <linearGradient id="evite-foil-silver" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#FFFFFF" />
-                      <stop offset="30%" stopColor="#D9E0E8" />
-                      <stop offset="60%" stopColor="#7C8897" />
-                      <stop offset="100%" stopColor="#F1F5F9" />
-                    </linearGradient>
-                    {isGradientValue(styleConfig.headlineColor) && (() => {
-                      const g = parseColorGradient(styleConfig.headlineColor);
-                      return (
-                        <linearGradient
-                          id="evite-custom-headline-grad"
-                          gradientTransform={`rotate(${g.angle - 90} 0.5 0.5)`}
-                        >
-                          {g.colors.map((c, idx) => (
-                            <stop
-                              key={`arch-stop-${idx}`}
-                              offset={`${g.colors.length === 1 ? 0 : Math.round((idx / (g.colors.length - 1)) * 100)}%`}
-                              stopColor={c}
-                            />
-                          ))}
-                        </linearGradient>
-                      );
-                    })()}
-                  </defs>
-                  <text
-                    fill={getArchFill()}
-                    stroke={
-                      styleConfig.textEffect === 'outline'
-                        ? getFallbackSolidColor(styleConfig.headlineColor)
-                        : headlineWeight > 500
-                          ? getArchFill()
-                          : undefined
-                    }
-                    strokeWidth={
-                      styleConfig.textEffect === 'outline'
-                        ? 0.8 + intensity * 1.1
-                        : headlineWeight > 500
-                          ? ((headlineWeight - 500) / 400) * 2
-                          : undefined
-                    }
-                    style={{
-                      fontFamily: headlineFont.titleFontFamily,
-                      fontSize: `${Math.min(34, Math.max(18, Math.round(computedTitlePx * 0.82)))}px`,
-                      fontWeight: headlineWeight,
-                      paintOrder: 'stroke fill',
-                      letterSpacing: `${styleConfig.letterSpacing}em`,
-                      filter: getArchFilter(),
-                    }}
+                {showTitle && (
+                  <svg
+                    viewBox="0 0 320 115"
+                    className="mb-1 w-full max-w-[300px] overflow-visible"
+                    aria-label={titleText}
                   >
-                    <textPath
-                      href="#evite-title-arc"
-                      startOffset="50%"
-                      textAnchor="middle"
+                    <defs>
+                      <path
+                        id="evite-title-arc"
+                        d="M 22 98 A 145 110 0 0 1 298 98"
+                        fill="none"
+                      />
+                      <linearGradient id="evite-foil-gold" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stopColor="#FFF5C8" />
+                        <stop offset="30%" stopColor="#E5C158" />
+                        <stop offset="60%" stopColor="#A5781A" />
+                        <stop offset="100%" stopColor="#F6DF8E" />
+                      </linearGradient>
+                      <linearGradient id="evite-foil-rose" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stopColor="#FDE8E1" />
+                        <stop offset="30%" stopColor="#E7ABA0" />
+                        <stop offset="60%" stopColor="#A9645B" />
+                        <stop offset="100%" stopColor="#F7CFC4" />
+                      </linearGradient>
+                      <linearGradient id="evite-foil-silver" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stopColor="#FFFFFF" />
+                        <stop offset="30%" stopColor="#D9E0E8" />
+                        <stop offset="60%" stopColor="#7C8897" />
+                        <stop offset="100%" stopColor="#F1F5F9" />
+                      </linearGradient>
+                      {isGradientValue(styleConfig.headlineColor) && (() => {
+                        const g = parseColorGradient(styleConfig.headlineColor);
+                        return (
+                          <linearGradient
+                            id="evite-custom-headline-grad"
+                            gradientTransform={`rotate(${g.angle - 90} 0.5 0.5)`}
+                          >
+                            {g.colors.map((c, idx) => (
+                              <stop
+                                key={`arch-stop-${idx}`}
+                                offset={`${g.colors.length === 1 ? 0 : Math.round((idx / (g.colors.length - 1)) * 100)}%`}
+                                stopColor={c}
+                              />
+                            ))}
+                          </linearGradient>
+                        );
+                      })()}
+                    </defs>
+                    <text
+                      fill={getArchFill()}
+                      stroke={
+                        headlineSuite.outlineEnabled
+                          ? headlineSuite.outlineColor
+                          : styleConfig.textEffect === 'outline'
+                            ? getFallbackSolidColor(styleConfig.headlineColor)
+                            : headlineWeight > 500
+                              ? getArchFill()
+                              : undefined
+                      }
+                      strokeWidth={
+                        headlineSuite.outlineEnabled
+                          ? headlineSuite.outlineWidth
+                          : styleConfig.textEffect === 'outline'
+                            ? 0.8 + intensity * 1.1
+                            : headlineWeight > 500
+                              ? ((headlineWeight - 500) / 400) * 2
+                              : undefined
+                      }
+                      style={{
+                        fontFamily: headlineFont.titleFontFamily,
+                        fontSize: `${Math.min(34, Math.max(18, Math.round(computedTitlePx * 0.82)))}px`,
+                        fontWeight: headlineWeight,
+                        paintOrder: 'stroke fill',
+                        letterSpacing: `${headlineSuite.letterSpacing}em`,
+                        textTransform:
+                          headlineSuite.textTransform !== 'none'
+                            ? headlineSuite.textTransform
+                            : undefined,
+                        filter:
+                          [getArchFilter(), headlineSuiteCss.filter]
+                            .filter(Boolean)
+                            .join(' ') || undefined,
+                      }}
                     >
-                      {titleText}
-                    </textPath>
-                  </text>
-                </svg>
+                      <textPath
+                        href="#evite-title-arc"
+                        startOffset="50%"
+                        textAnchor="middle"
+                      >
+                        {titleText}
+                      </textPath>
+                    </text>
+                  </svg>
+                )}
 
-                <div
-                  className="mb-3 h-[1.5px] w-14 opacity-70"
-                  style={getDividerBackground()}
-                />
+                {showTitle && hasAnyBodyDetail && (
+                  <div
+                    className="mb-3 h-[1.5px] w-14 opacity-70"
+                    style={getDividerBackground()}
+                  />
+                )}
 
-                {design.dateTime.trim() && (
+                {showDateTime && (
                   <p
                     className="w-full break-words"
                     style={{
@@ -1773,36 +1870,39 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       lineHeight: styleConfig.lineHeight,
                       ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                       ...bodyBoldStyle,
+                      ...bodySuiteCss,
                     }}
                   >
                     {design.dateTime}
                   </p>
                 )}
 
-                {design.location.trim() && (
+                {showLocation && (
                   <p
-                    className="mt-2 w-full break-words opacity-92"
+                    className={`${showDateTime ? 'mt-2' : ''} w-full break-words opacity-92`}
                     style={{
                       fontFamily: bodyFont.bodyFontFamily,
                       fontSize: `${computedSubPx}px`,
                       lineHeight: styleConfig.lineHeight,
                       ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                       ...bodyBoldStyle,
+                      ...bodySuiteCss,
                     }}
                   >
                     {design.location}
                   </p>
                 )}
 
-                {design.details.trim() && (
+                {showDetails && (
                   <p
-                    className="mt-4 w-full max-w-[26ch] break-words opacity-85"
+                    className={`${showDateTime || showLocation ? 'mt-4' : ''} w-full max-w-[26ch] break-words opacity-85`}
                     style={{
                       fontFamily: bodyFont.bodyFontFamily,
                       fontSize: `${Math.max(11, computedSubPx - 1)}px`,
                       lineHeight: styleConfig.lineHeight,
                       ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                       ...bodyBoldStyle,
+                      ...bodySuiteCss,
                     }}
                   >
                     {design.details}
@@ -1826,74 +1926,84 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
               >
                 <div
                   className="mb-2 text-[10px] font-semibold uppercase tracking-[0.24em]"
-                  style={getAccentEffectStyle()}
+                  style={{ ...getAccentEffectStyle(), ...accentSuiteCss }}
                 >
                   Admit One • Official Invitation
                 </div>
 
-                <h1
-                  className={`max-w-full break-words ${headlineFont.titleTrackingClass ?? ''}`}
-                  style={{
-                    fontFamily: headlineFont.titleFontFamily,
-                    fontSize: `${Math.round(computedTitlePx * 0.92)}px`,
-                    lineHeight: headlineFont.isScript ? 1.12 : 1.15,
-                    letterSpacing: `${styleConfig.letterSpacing}em`,
-                    ...getTitleEffectStyle(),
-                    ...headlineBoldStyle,
-                  }}
-                >
-                  {titleText}
-                </h1>
+                {showTitle && (
+                  <h1
+                    className={`w-full max-w-full break-words ${headlineFont.titleTrackingClass ?? ''}`}
+                    style={{
+                      fontFamily: headlineFont.titleFontFamily,
+                      fontSize: `${Math.round(computedTitlePx * 0.92)}px`,
+                      lineHeight: headlineFont.isScript ? 1.12 : 1.15,
+                      letterSpacing: `${styleConfig.letterSpacing}em`,
+                      ...getTitleEffectStyle(),
+                      ...headlineBoldStyle,
+                      ...headlineSuiteCss,
+                    }}
+                  >
+                    {titleText}
+                  </h1>
+                )}
 
-                <div className="my-4 flex items-center gap-2">
-                  <div
-                    className="h-px flex-1 border-t border-dashed opacity-75"
-                    style={{ borderColor: getFallbackSolidColor(styleConfig.accentColor) }}
-                  />
-                </div>
+                {showTitle && hasAnyBodyDetail && (
+                  <div className="my-4 flex items-center gap-2">
+                    <div
+                      className="h-px flex-1 border-t border-dashed opacity-75"
+                      style={{ borderColor: getFallbackSolidColor(styleConfig.accentColor) }}
+                    />
+                  </div>
+                )}
 
-                <div className="space-y-1.5">
-                  {design.dateTime.trim() && (
-                    <p
-                      className="break-words"
-                      style={{
-                        fontFamily: bodyFont.bodyFontFamily,
-                        fontSize: `${computedSubPx}px`,
-                        lineHeight: styleConfig.lineHeight,
-                        ...getBodyTextColorStyle(styleConfig.bodyColor),
-                        ...bodyBoldStyle,
-                      }}
-                    >
-                      {design.dateTime}
-                    </p>
-                  )}
-                  {design.location.trim() && (
-                    <p
-                      className="break-words opacity-90"
-                      style={{
-                        fontFamily: bodyFont.bodyFontFamily,
-                        fontSize: `${Math.max(11, computedSubPx - 1)}px`,
-                        lineHeight: styleConfig.lineHeight,
-                        ...getBodyTextColorStyle(styleConfig.bodyColor),
-                        ...bodyBoldStyle,
-                      }}
-                    >
-                      {design.location}
-                    </p>
-                  )}
-                  {design.details.trim() && (
-                    <p
-                      className="pt-2 text-[11px] uppercase tracking-[0.12em] opacity-80"
-                      style={{
-                        fontFamily: bodyFont.bodyFontFamily,
-                        ...getBodyTextColorStyle(styleConfig.bodyColor),
-                        ...bodyBoldStyle,
-                      }}
-                    >
-                      {design.details}
-                    </p>
-                  )}
-                </div>
+                {hasAnyBodyDetail && (
+                  <div className="space-y-1.5">
+                    {showDateTime && (
+                      <p
+                        className="break-words"
+                        style={{
+                          fontFamily: bodyFont.bodyFontFamily,
+                          fontSize: `${computedSubPx}px`,
+                          lineHeight: styleConfig.lineHeight,
+                          ...getBodyTextColorStyle(styleConfig.bodyColor),
+                          ...bodyBoldStyle,
+                          ...bodySuiteCss,
+                        }}
+                      >
+                        {design.dateTime}
+                      </p>
+                    )}
+                    {showLocation && (
+                      <p
+                        className="break-words opacity-90"
+                        style={{
+                          fontFamily: bodyFont.bodyFontFamily,
+                          fontSize: `${Math.max(11, computedSubPx - 1)}px`,
+                          lineHeight: styleConfig.lineHeight,
+                          ...getBodyTextColorStyle(styleConfig.bodyColor),
+                          ...bodyBoldStyle,
+                          ...bodySuiteCss,
+                        }}
+                      >
+                        {design.location}
+                      </p>
+                    )}
+                    {showDetails && (
+                      <p
+                        className="pt-2 text-[11px] uppercase tracking-[0.12em] opacity-80"
+                        style={{
+                          fontFamily: bodyFont.bodyFontFamily,
+                          ...getBodyTextColorStyle(styleConfig.bodyColor),
+                          ...bodyBoldStyle,
+                          ...bodySuiteCss,
+                        }}
+                      >
+                        {design.details}
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
@@ -1901,124 +2011,139 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
             {styleConfig.layoutPreset === 'top-bottom-split' && (
               <div className="relative z-[1] flex h-full w-full flex-col items-center justify-between text-center">
                 <div className="flex w-full flex-col items-center pt-1">
-                  <h1
-                    className={`max-w-full break-words ${headlineFont.titleTrackingClass ?? ''}`}
-                    style={{
-                      fontFamily: headlineFont.titleFontFamily,
-                      fontSize: `${computedTitlePx}px`,
-                      lineHeight: headlineFont.isScript ? 1.1 : 1.14,
-                      letterSpacing: `${styleConfig.letterSpacing}em`,
-                      ...getTitleEffectStyle(),
-                      ...headlineBoldStyle,
-                    }}
-                  >
-                    {titleText}
-                  </h1>
-                  <div
-                    className="mt-2.5 h-[1.5px] w-14 opacity-80"
-                    style={getDividerBackground()}
-                  />
+                  {showTitle && (
+                    <>
+                      <h1
+                        className={`w-full max-w-full break-words ${headlineFont.titleTrackingClass ?? ''}`}
+                        style={{
+                          fontFamily: headlineFont.titleFontFamily,
+                          fontSize: `${computedTitlePx}px`,
+                          lineHeight: headlineFont.isScript ? 1.1 : 1.14,
+                          letterSpacing: `${styleConfig.letterSpacing}em`,
+                          ...getTitleEffectStyle(),
+                          ...headlineBoldStyle,
+                          ...headlineSuiteCss,
+                        }}
+                      >
+                        {titleText}
+                      </h1>
+                      <div
+                        className="mt-2.5 h-[1.5px] w-14 opacity-80"
+                        style={getDividerBackground()}
+                      />
+                    </>
+                  )}
                 </div>
 
                 {/* Open Center Negative Space (for Picture Frame or focal artwork) */}
                 <div aria-hidden="true" className="min-h-[38%] w-full flex-1" />
 
-                <div className="flex w-full flex-col items-center space-y-1 pb-1">
-                  {design.dateTime.trim() && (
-                    <p
-                      className="w-full break-words"
-                      style={{
-                        fontFamily: bodyFont.bodyFontFamily,
-                        fontSize: `${computedBodyPx}px`,
-                        lineHeight: styleConfig.lineHeight,
-                        ...getBodyTextColorStyle(styleConfig.bodyColor),
-                        textShadow: bodyEffectShadow,
-                        ...bodyBoldStyle,
-                      }}
-                    >
-                      {design.dateTime}
-                    </p>
-                  )}
-                  {design.location.trim() && (
-                    <p
-                      className="w-full break-words opacity-92"
-                      style={{
-                        fontFamily: bodyFont.bodyFontFamily,
-                        fontSize: `${computedSubPx}px`,
-                        lineHeight: styleConfig.lineHeight,
-                        ...getBodyTextColorStyle(styleConfig.bodyColor),
-                        textShadow: bodyEffectShadow,
-                        ...bodyBoldStyle,
-                      }}
-                    >
-                      {design.location}
-                    </p>
-                  )}
-                  {design.details.trim() && (
-                    <p
-                      className="pt-1 w-full max-w-[28ch] break-words opacity-85"
-                      style={{
-                        fontFamily: bodyFont.bodyFontFamily,
-                        fontSize: `${Math.max(11, computedSubPx - 1)}px`,
-                        lineHeight: styleConfig.lineHeight,
-                        ...getBodyTextColorStyle(styleConfig.bodyColor),
-                        textShadow: bodyEffectShadow,
-                        ...bodyBoldStyle,
-                      }}
-                    >
-                      {design.details}
-                    </p>
-                  )}
-                </div>
+                {hasAnyBodyDetail && (
+                  <div className="flex w-full flex-col items-center space-y-1 pb-1">
+                    {showDateTime && (
+                      <p
+                        className="w-full break-words"
+                        style={{
+                          fontFamily: bodyFont.bodyFontFamily,
+                          fontSize: `${computedBodyPx}px`,
+                          lineHeight: styleConfig.lineHeight,
+                          ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
+                          ...bodyBoldStyle,
+                          ...bodySuiteCss,
+                        }}
+                      >
+                        {design.dateTime}
+                      </p>
+                    )}
+                    {showLocation && (
+                      <p
+                        className="w-full break-words opacity-92"
+                        style={{
+                          fontFamily: bodyFont.bodyFontFamily,
+                          fontSize: `${computedSubPx}px`,
+                          lineHeight: styleConfig.lineHeight,
+                          ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
+                          ...bodyBoldStyle,
+                          ...bodySuiteCss,
+                        }}
+                      >
+                        {design.location}
+                      </p>
+                    )}
+                    {showDetails && (
+                      <p
+                        className="pt-1 w-full max-w-[28ch] break-words opacity-85"
+                        style={{
+                          fontFamily: bodyFont.bodyFontFamily,
+                          fontSize: `${Math.max(11, computedSubPx - 1)}px`,
+                          lineHeight: styleConfig.lineHeight,
+                          ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
+                          ...bodyBoldStyle,
+                          ...bodySuiteCss,
+                        }}
+                      >
+                        {design.details}
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
             {/* Layout 7: Monogram Crest (Oversized initials flanked by hairline dividers) */}
             {styleConfig.layoutPreset === 'monogram-crest' && (
               <div className="relative z-[1] flex w-full flex-col items-center text-center">
-                <div className="mb-3 flex w-full items-center justify-center gap-3">
-                  <span
-                    className="h-px flex-1 opacity-75"
+                {showTitle && (
+                  <>
+                    <div className="mb-3 flex w-full items-center justify-center gap-3">
+                      <span
+                        className="h-px flex-1 opacity-75"
+                        style={getDividerBackground()}
+                      />
+                      <span
+                        className="px-1 font-semibold uppercase tracking-[0.14em]"
+                        style={{
+                          fontFamily: headlineFont.titleFontFamily,
+                          fontSize: `${Math.round(computedTitlePx * 1.45)}px`,
+                          lineHeight: 1,
+                          ...getTitleEffectStyle(),
+                          ...headlineBoldStyle,
+                          ...headlineSuiteCss,
+                        }}
+                      >
+                        {extractMonogramInitials(titleText)}
+                      </span>
+                      <span
+                        className="h-px flex-1 opacity-75"
+                        style={getDividerBackground()}
+                      />
+                    </div>
+
+                    <h1
+                      className={`w-full max-w-full break-words ${headlineFont.titleTrackingClass ?? ''}`}
+                      style={{
+                        fontFamily: headlineFont.titleFontFamily,
+                        fontSize: `${Math.round(computedTitlePx * 0.88)}px`,
+                        lineHeight: headlineFont.isScript ? 1.12 : 1.18,
+                        letterSpacing: `${styleConfig.letterSpacing}em`,
+                        ...getTitleEffectStyle(),
+                        ...headlineBoldStyle,
+                        ...headlineSuiteCss,
+                      }}
+                    >
+                      {titleText}
+                    </h1>
+                  </>
+                )}
+
+                {showTitle && hasAnyBodyDetail && (
+                  <div
+                    className="my-3.5 h-[1px] w-16 opacity-70"
                     style={getDividerBackground()}
                   />
-                  <span
-                    className="px-1 font-semibold uppercase tracking-[0.14em]"
-                    style={{
-                      fontFamily: headlineFont.titleFontFamily,
-                      fontSize: `${Math.round(computedTitlePx * 1.45)}px`,
-                      lineHeight: 1,
-                      ...getTitleEffectStyle(),
-                      ...headlineBoldStyle,
-                    }}
-                  >
-                    {extractMonogramInitials(titleText)}
-                  </span>
-                  <span
-                    className="h-px flex-1 opacity-75"
-                    style={getDividerBackground()}
-                  />
-                </div>
+                )}
 
-                <h1
-                  className={`max-w-full break-words ${headlineFont.titleTrackingClass ?? ''}`}
-                  style={{
-                    fontFamily: headlineFont.titleFontFamily,
-                    fontSize: `${Math.round(computedTitlePx * 0.88)}px`,
-                    lineHeight: headlineFont.isScript ? 1.12 : 1.18,
-                    letterSpacing: `${styleConfig.letterSpacing}em`,
-                    ...getTitleEffectStyle(),
-                    ...headlineBoldStyle,
-                  }}
-                >
-                  {titleText}
-                </h1>
-
-                <div
-                  className="my-3.5 h-[1px] w-16 opacity-70"
-                  style={getDividerBackground()}
-                />
-
-                {design.dateTime.trim() && (
+                {showDateTime && (
                   <p
                     className="w-full break-words"
                     style={{
@@ -2027,36 +2152,39 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       lineHeight: styleConfig.lineHeight,
                       ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                       ...bodyBoldStyle,
+                      ...bodySuiteCss,
                     }}
                   >
                     {design.dateTime}
                   </p>
                 )}
 
-                {design.location.trim() && (
+                {showLocation && (
                   <p
-                    className="mt-2 w-full break-words opacity-92"
+                    className={`${showDateTime ? 'mt-2' : ''} w-full break-words opacity-92`}
                     style={{
                       fontFamily: bodyFont.bodyFontFamily,
                       fontSize: `${computedSubPx}px`,
                       lineHeight: styleConfig.lineHeight,
                       ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                       ...bodyBoldStyle,
+                      ...bodySuiteCss,
                     }}
                   >
                     {design.location}
                   </p>
                 )}
 
-                {design.details.trim() && (
+                {showDetails && (
                   <p
-                    className="mt-3.5 w-full max-w-[26ch] break-words opacity-85"
+                    className={`${showDateTime || showLocation ? 'mt-3.5' : ''} w-full max-w-[26ch] break-words opacity-85`}
                     style={{
                       fontFamily: bodyFont.bodyFontFamily,
                       fontSize: `${Math.max(11, computedSubPx - 1)}px`,
                       lineHeight: styleConfig.lineHeight,
                       ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                       ...bodyBoldStyle,
+                      ...bodySuiteCss,
                     }}
                   >
                     {design.details}
@@ -2072,38 +2200,43 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                 <div className="flex w-[86%] flex-col items-start text-left">
                   <span
                     className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.26em]"
-                    style={getAccentEffectStyle()}
+                    style={{ ...getAccentEffectStyle(), ...accentSuiteCss }}
                   >
                     You&apos;re Invited
                   </span>
-                  <h1
-                    className={`max-w-full break-words ${headlineFont.titleTrackingClass ?? ''}`}
-                    style={{
-                      fontFamily: headlineFont.titleFontFamily,
-                      fontSize: `${computedTitlePx}px`,
-                      lineHeight: headlineFont.isScript ? 1.1 : 1.12,
-                      letterSpacing: `${styleConfig.letterSpacing}em`,
-                      ...getTitleEffectStyle(),
-                      ...headlineBoldStyle,
-                    }}
-                  >
-                    {titleText}
-                  </h1>
-                  <div
-                    className="mt-2.5 h-[2px] w-12 opacity-80"
-                    style={getDividerBackground()}
-                  />
+                  {showTitle && (
+                    <>
+                      <h1
+                        className={`w-full max-w-full break-words ${headlineFont.titleTrackingClass ?? ''}`}
+                        style={{
+                          fontFamily: headlineFont.titleFontFamily,
+                          fontSize: `${computedTitlePx}px`,
+                          lineHeight: headlineFont.isScript ? 1.1 : 1.12,
+                          letterSpacing: `${styleConfig.letterSpacing}em`,
+                          ...getTitleEffectStyle(),
+                          ...headlineBoldStyle,
+                          ...headlineSuiteCss,
+                        }}
+                      >
+                        {titleText}
+                      </h1>
+                      <div
+                        className="mt-2.5 h-[2px] w-12 opacity-80"
+                        style={getDividerBackground()}
+                      />
+                    </>
+                  )}
                 </div>
 
                 {/* Middle: Date / Time Offset Center-Right */}
-                {design.dateTime.trim() && (
+                {showDateTime && (
                   <div
                     className="ml-auto w-[78%] border-r-2 pr-3.5 text-right"
                     style={{ borderColor: getFallbackSolidColor(styleConfig.accentColor) }}
                   >
                     <div
                       className="mb-0.5 text-[9.5px] font-semibold uppercase tracking-[0.2em]"
-                      style={getAccentEffectStyle()}
+                      style={{ ...getAccentEffectStyle(), ...accentSuiteCss }}
                     >
                       Date &amp; Time
                     </div>
@@ -2113,9 +2246,9 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                         fontFamily: bodyFont.bodyFontFamily,
                         fontSize: `${computedBodyPx}px`,
                         lineHeight: styleConfig.lineHeight,
-                        ...getBodyTextColorStyle(styleConfig.bodyColor),
-                        textShadow: bodyEffectShadow,
+                        ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                         ...bodyBoldStyle,
+                        ...bodySuiteCss,
                       }}
                     >
                       {design.dateTime}
@@ -2124,131 +2257,146 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                 )}
 
                 {/* Bottom: Venue & RSVP Anchored Flush-Left */}
-                <div className="flex w-[84%] flex-col items-start text-left">
-                  {design.location.trim() && (
-                    <p
-                      className="w-full break-words opacity-95"
-                      style={{
-                        fontFamily: bodyFont.bodyFontFamily,
-                        fontSize: `${computedSubPx}px`,
-                        lineHeight: styleConfig.lineHeight,
-                        ...getBodyTextColorStyle(styleConfig.bodyColor),
-                        textShadow: bodyEffectShadow,
-                        ...bodyBoldStyle,
-                      }}
-                    >
-                      {design.location}
-                    </p>
-                  )}
-                  {design.details.trim() && (
-                    <p
-                      className="mt-1.5 w-full break-words opacity-82"
-                      style={{
-                        fontFamily: bodyFont.bodyFontFamily,
-                        fontSize: `${Math.max(11, computedSubPx - 1)}px`,
-                        lineHeight: styleConfig.lineHeight,
-                        ...getBodyTextColorStyle(styleConfig.bodyColor),
-                        textShadow: bodyEffectShadow,
-                        ...bodyBoldStyle,
-                      }}
-                    >
-                      {design.details}
-                    </p>
-                  )}
-                </div>
+                {(showLocation || showDetails) && (
+                  <div className="flex w-[84%] flex-col items-start text-left">
+                    {showLocation && (
+                      <p
+                        className="w-full break-words opacity-95"
+                        style={{
+                          fontFamily: bodyFont.bodyFontFamily,
+                          fontSize: `${computedSubPx}px`,
+                          lineHeight: styleConfig.lineHeight,
+                          ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
+                          ...bodyBoldStyle,
+                          ...bodySuiteCss,
+                        }}
+                      >
+                        {design.location}
+                      </p>
+                    )}
+                    {showDetails && (
+                      <p
+                        className={`${showLocation ? 'mt-1.5' : ''} w-full break-words opacity-82`}
+                        style={{
+                          fontFamily: bodyFont.bodyFontFamily,
+                          fontSize: `${Math.max(11, computedSubPx - 1)}px`,
+                          lineHeight: styleConfig.lineHeight,
+                          ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
+                          ...bodyBoldStyle,
+                          ...bodySuiteCss,
+                        }}
+                      >
+                        {design.details}
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
             {/* Layout 9: Bold Poster Stack (Oversized edge-to-edge headline & 2-row footer) */}
             {styleConfig.layoutPreset === 'bold-poster-stack' && (
               <div className="relative z-[1] flex w-full flex-col items-stretch text-left">
-                <h1
-                  className={`w-full break-words uppercase ${headlineFont.titleTrackingClass ?? ''}`}
-                  style={{
-                    fontFamily: headlineFont.titleFontFamily,
-                    fontSize: `${Math.round(computedTitlePx * 1.18)}px`,
-                    lineHeight: headlineFont.isScript ? 1.06 : 1.02,
-                    letterSpacing: `${Math.max(-0.02, styleConfig.letterSpacing)}em`,
-                    ...getTitleEffectStyle(),
-                    ...headlineBoldStyle,
-                  }}
-                >
-                  {titleText}
-                </h1>
+                {showTitle && (
+                  <h1
+                    className={`w-full break-words uppercase ${headlineFont.titleTrackingClass ?? ''}`}
+                    style={{
+                      fontFamily: headlineFont.titleFontFamily,
+                      fontSize: `${Math.round(computedTitlePx * 1.18)}px`,
+                      lineHeight: headlineFont.isScript ? 1.06 : 1.02,
+                      letterSpacing: `${Math.max(-0.02, styleConfig.letterSpacing)}em`,
+                      ...getTitleEffectStyle(),
+                      ...headlineBoldStyle,
+                      ...headlineSuiteCss,
+                    }}
+                  >
+                    {titleText}
+                  </h1>
+                )}
 
-                <div
-                  className="my-4 h-[3px] w-full rounded-full opacity-90"
-                  style={getDividerBackground()}
-                />
+                {showTitle && hasAnyBodyDetail && (
+                  <div
+                    className="my-4 h-[3px] w-full rounded-full opacity-90"
+                    style={getDividerBackground()}
+                  />
+                )}
 
                 {/* Compact 2-Row Detail Footer */}
-                <div className="space-y-2.5">
-                  <div className="grid grid-cols-2 gap-3 text-left">
-                    {design.dateTime.trim() && (
-                      <div>
-                        <div
-                          className="mb-0.5 text-[9.5px] font-bold uppercase tracking-[0.2em]"
-                          style={getAccentEffectStyle()}
-                        >
-                          When
-                        </div>
-                        <p
-                          className="break-words"
-                          style={{
-                            fontFamily: bodyFont.bodyFontFamily,
-                            fontSize: `${Math.max(11, computedSubPx - 1)}px`,
-                            lineHeight: styleConfig.lineHeight,
-                            ...getBodyTextColorStyle(styleConfig.bodyColor),
-                            textShadow: bodyEffectShadow,
-                            ...bodyBoldStyle,
-                          }}
-                        >
-                          {design.dateTime}
-                        </p>
+                {hasAnyBodyDetail && (
+                  <div className="space-y-2.5">
+                    {(showDateTime || showLocation) && (
+                      <div
+                        className={`grid gap-3 text-left ${
+                          showDateTime && showLocation ? 'grid-cols-2' : 'grid-cols-1'
+                        }`}
+                      >
+                        {showDateTime && (
+                          <div>
+                            <div
+                              className="mb-0.5 text-[9.5px] font-bold uppercase tracking-[0.2em]"
+                              style={{ ...getAccentEffectStyle(), ...accentSuiteCss }}
+                            >
+                              When
+                            </div>
+                            <p
+                              className="break-words"
+                              style={{
+                                fontFamily: bodyFont.bodyFontFamily,
+                                fontSize: `${Math.max(11, computedSubPx - 1)}px`,
+                                lineHeight: styleConfig.lineHeight,
+                                ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
+                                ...bodyBoldStyle,
+                                ...bodySuiteCss,
+                              }}
+                            >
+                              {design.dateTime}
+                            </p>
+                          </div>
+                        )}
+                        {showLocation && (
+                          <div>
+                            <div
+                              className="mb-0.5 text-[9.5px] font-bold uppercase tracking-[0.2em]"
+                              style={{ ...getAccentEffectStyle(), ...accentSuiteCss }}
+                            >
+                              Where
+                            </div>
+                            <p
+                              className="break-words opacity-92"
+                              style={{
+                                fontFamily: bodyFont.bodyFontFamily,
+                                fontSize: `${Math.max(11, computedSubPx - 1)}px`,
+                                lineHeight: styleConfig.lineHeight,
+                                ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
+                                ...bodyBoldStyle,
+                                ...bodySuiteCss,
+                              }}
+                            >
+                              {design.location}
+                            </p>
+                          </div>
+                        )}
                       </div>
                     )}
-                    {design.location.trim() && (
-                      <div>
-                        <div
-                          className="mb-0.5 text-[9.5px] font-bold uppercase tracking-[0.2em]"
-                          style={getAccentEffectStyle()}
-                        >
-                          Where
-                        </div>
-                        <p
-                          className="break-words opacity-92"
-                          style={{
-                            fontFamily: bodyFont.bodyFontFamily,
-                            fontSize: `${Math.max(11, computedSubPx - 1)}px`,
-                            lineHeight: styleConfig.lineHeight,
-                            ...getBodyTextColorStyle(styleConfig.bodyColor),
-                            textShadow: bodyEffectShadow,
-                            ...bodyBoldStyle,
-                          }}
-                        >
-                          {design.location}
-                        </p>
-                      </div>
+
+                    {showDetails && (
+                      <p
+                        className={`${showDateTime || showLocation ? 'border-t pt-2' : ''} text-center opacity-85`}
+                        style={{
+                          borderColor: hexToRgba(styleConfig.accentColor, 0.45),
+                          fontFamily: bodyFont.bodyFontFamily,
+                          fontSize: `${Math.max(11, computedSubPx - 1)}px`,
+                          lineHeight: styleConfig.lineHeight,
+                          ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
+                          ...bodyBoldStyle,
+                          ...bodySuiteCss,
+                        }}
+                      >
+                        {design.details}
+                      </p>
                     )}
                   </div>
-
-                  {design.details.trim() && (
-                    <p
-                      className="border-t pt-2 text-center opacity-85"
-                      style={{
-                        borderColor: hexToRgba(styleConfig.accentColor, 0.45),
-                        fontFamily: bodyFont.bodyFontFamily,
-                        fontSize: `${Math.max(11, computedSubPx - 1)}px`,
-                        lineHeight: styleConfig.lineHeight,
-                        ...getBodyTextColorStyle(styleConfig.bodyColor),
-                        textShadow: bodyEffectShadow,
-                        ...bodyBoldStyle,
-                      }}
-                    >
-                      {design.details}
-                    </p>
-                  )}
-                </div>
+                )}
               </div>
             )}
 
@@ -2256,41 +2404,44 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
             {styleConfig.layoutPreset === 'ribbon-badge' && (
               <div className="relative z-[1] flex w-full flex-col items-center text-center">
                 {/* Decorative Header Banner / Frame */}
-                <div
-                  className="relative w-full rounded-[12px] border-2 px-4 py-3.5"
-                  style={{
-                    borderColor: getFallbackSolidColor(styleConfig.accentColor),
-                    backgroundColor: hasBackdrop
-                      ? 'transparent'
-                      : lightHeadline
-                        ? 'rgba(15, 28, 46, 0.34)'
-                        : 'rgba(255, 253, 248, 0.72)',
-                  }}
-                >
+                {showTitle && (
                   <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-[3px] rounded-[8px] border opacity-55"
-                    style={{ borderColor: getFallbackSolidColor(styleConfig.accentColor) }}
-                  />
-                  <h1
-                    className={`relative z-[1] max-w-full break-words ${headlineFont.titleTrackingClass ?? ''}`}
+                    className="relative w-full rounded-[12px] border-2 px-4 py-3.5"
                     style={{
-                      fontFamily: headlineFont.titleFontFamily,
-                      fontSize: `${Math.round(computedTitlePx * 0.94)}px`,
-                      lineHeight: headlineFont.isScript ? 1.12 : 1.15,
-                      letterSpacing: `${styleConfig.letterSpacing}em`,
-                      ...getTitleEffectStyle(),
-                      ...headlineBoldStyle,
+                      borderColor: getFallbackSolidColor(styleConfig.accentColor),
+                      backgroundColor: hasBackdrop
+                        ? 'transparent'
+                        : lightHeadline
+                          ? 'rgba(15, 28, 46, 0.34)'
+                          : 'rgba(255, 253, 248, 0.72)',
                     }}
                   >
-                    {titleText}
-                  </h1>
-                </div>
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-[3px] rounded-[8px] border opacity-55"
+                      style={{ borderColor: getFallbackSolidColor(styleConfig.accentColor) }}
+                    />
+                    <h1
+                      className={`relative z-[1] w-full max-w-full break-words ${headlineFont.titleTrackingClass ?? ''}`}
+                      style={{
+                        fontFamily: headlineFont.titleFontFamily,
+                        fontSize: `${Math.round(computedTitlePx * 0.94)}px`,
+                        lineHeight: headlineFont.isScript ? 1.12 : 1.15,
+                        letterSpacing: `${styleConfig.letterSpacing}em`,
+                        ...getTitleEffectStyle(),
+                        ...headlineBoldStyle,
+                        ...headlineSuiteCss,
+                      }}
+                    >
+                      {titleText}
+                    </h1>
+                  </div>
+                )}
 
                 {/* Rounded Accent Pill for Date & Time */}
-                {design.dateTime.trim() && (
+                {showDateTime && (
                   <div
-                    className="mt-4 inline-flex max-w-full items-center justify-center rounded-full border px-4 py-1.5"
+                    className={`${showTitle ? 'mt-4' : ''} inline-flex max-w-full items-center justify-center rounded-full border px-4 py-1.5`}
                     style={{
                       borderColor: getFallbackSolidColor(styleConfig.accentColor),
                       backgroundColor: hexToRgba(styleConfig.accentColor, 0.2),
@@ -2302,9 +2453,9 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                         fontFamily: bodyFont.bodyFontFamily,
                         fontSize: `${computedSubPx}px`,
                         lineHeight: styleConfig.lineHeight,
-                        ...getBodyTextColorStyle(styleConfig.bodyColor),
-                        textShadow: bodyEffectShadow,
+                        ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                         ...bodyBoldStyle,
+                        ...bodySuiteCss,
                       }}
                     >
                       {design.dateTime}
@@ -2312,30 +2463,32 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                   </div>
                 )}
 
-                {design.location.trim() && (
+                {showLocation && (
                   <p
-                    className="mt-3 w-full break-words opacity-95"
+                    className={`${showTitle || showDateTime ? 'mt-3' : ''} w-full break-words opacity-95`}
                     style={{
                       fontFamily: bodyFont.bodyFontFamily,
                       fontSize: `${computedSubPx}px`,
                       lineHeight: styleConfig.lineHeight,
                       ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                       ...bodyBoldStyle,
+                      ...bodySuiteCss,
                     }}
                   >
                     {design.location}
                   </p>
                 )}
 
-                {design.details.trim() && (
+                {showDetails && (
                   <p
-                    className="mt-2.5 w-full max-w-[26ch] break-words opacity-85"
+                    className={`${showTitle || showDateTime || showLocation ? 'mt-2.5' : ''} w-full max-w-[26ch] break-words opacity-85`}
                     style={{
                       fontFamily: bodyFont.bodyFontFamily,
                       fontSize: `${Math.max(11, computedSubPx - 1)}px`,
                       lineHeight: styleConfig.lineHeight,
                       ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
                       ...bodyBoldStyle,
+                      ...bodySuiteCss,
                     }}
                   >
                     {design.details}
@@ -2482,6 +2635,18 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
             );
           })}
         </div>
+
+        {/* Freeform Draggable Custom Text Boxes Layer (z-[16], cleanly under locked watermark z-20) */}
+        <CustomTextLayer
+          boxes={styleConfig.customTextBoxes ?? []}
+          selectedBoxId={selectedCustomTextId}
+          isExporting={isExporting}
+          hideBackgroundForOverlayCapture={hideBackgroundForOverlayCapture}
+          onSelectBox={onSelectCustomText}
+          onUpdateBox={onUpdateCustomTextBox}
+          onDuplicateBox={onDuplicateCustomTextBox}
+          onDeleteBox={onDeleteCustomTextBox}
+        />
 
         {/* Optional 4-Second Motion Graphics Overlay Layer (above text/stickers, below watermark) */}
         <MotionOverlayCanvas

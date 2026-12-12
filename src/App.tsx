@@ -21,11 +21,13 @@ import type {
   CustomFramePhotoShape,
   CustomItemKind,
   CustomParticleConfig,
+  CustomTextBox,
   ElementAnimationPreset,
   ElementFinish,
   ElementMainCategory,
   EviteDesign,
   EviteTemplate,
+  HiddenEventFields,
   HolidaySubcategory,
   PictureFramePresetId,
   PlacedElement,
@@ -36,6 +38,8 @@ import type {
   StudioMainCategory,
   StudioStyleConfig,
   TextEffectMode,
+  TextSuiteTarget,
+  TextTargetStyle,
 } from './types/evite';
 import {
   createDefaultDesign,
@@ -96,6 +100,14 @@ import {
   type TextElementRole,
   type TextElementStyle,
 } from './utils/textElements';
+import {
+  createDefaultCustomTextBox,
+  createDefaultTextSuiteConfig,
+  createDefaultTextTargetStyle,
+  resolveHiddenFields,
+  resolveTextTargetStyle,
+  type DesignerFontPairing,
+} from './utils/textSuitePresets';
 import {
   detectOrientationFromDimensions,
   getAspectRatioConfig,
@@ -238,6 +250,7 @@ export default function App() {
   );
   const [selectedElementUid, setSelectedElementUid] = useState<string | null>(null);
   const [selectedFrameUid, setSelectedFrameUid] = useState<string | null>(null);
+  const [selectedCustomTextId, setSelectedCustomTextId] = useState<string | null>(null);
   const [activeUnlinkedRole, setActiveUnlinkedRole] =
     useState<TextElementRole>('headline');
   const [remoteCustomFrames, setRemoteCustomFrames] = useState<SavedCustomFrame[]>([]);
@@ -943,6 +956,214 @@ export default function App() {
       },
     }));
   }, [allTemplates, design.templateId, setDesign]);
+
+  // Phase 1 Full Text Suite handlers (Hidden Fields, Font Pairings, Spacing/FX, Custom Text Boxes)
+  const handleToggleHiddenField = useCallback(
+    (field: keyof HiddenEventFields) => {
+      setDesign((prev) => {
+        const current = resolveHiddenFields(prev.styleConfig);
+        return {
+          ...prev,
+          styleConfig: {
+            ...prev.styleConfig,
+            hiddenFields: {
+              ...current,
+              [field]: !current[field],
+            },
+          },
+        };
+      });
+    },
+    [setDesign]
+  );
+
+  const handleApplyFontPairing = useCallback(
+    (pairing: DesignerFontPairing) => {
+      setDesign((prev) => {
+        const baseSuite = {
+          ...createDefaultTextSuiteConfig(),
+          ...prev.styleConfig.textSuite,
+        };
+        const nextHeadlineSpacing =
+          pairing.headlineLetterSpacing ?? baseSuite.headline.letterSpacing;
+        return {
+          ...prev,
+          fontStyle: pairing.headlineFont,
+          styleConfig: {
+            ...prev.styleConfig,
+            bodyFontStyle: pairing.bodyFont,
+            letterSpacing: nextHeadlineSpacing,
+            textSuite: {
+              ...baseSuite,
+              headline: {
+                ...baseSuite.headline,
+                letterSpacing: nextHeadlineSpacing,
+              },
+              body: {
+                ...baseSuite.body,
+                textTransform: pairing.bodyTransform ?? 'none',
+              },
+            },
+          },
+        };
+      });
+    },
+    [setDesign]
+  );
+
+  const handleUpdateTextSuiteTarget = useCallback(
+    (
+      target: TextSuiteTarget,
+      patch: Partial<TextTargetStyle>,
+      options?: { coalesce?: boolean }
+    ) => {
+      setDesign(
+        (prev) => {
+          const baseSuite = {
+          ...createDefaultTextSuiteConfig(),
+          ...prev.styleConfig.textSuite,
+        };
+          const currentTarget = resolveTextTargetStyle(prev.styleConfig, target);
+          const nextTarget: TextTargetStyle = { ...currentTarget, ...patch };
+          return {
+            ...prev,
+            styleConfig: {
+              ...prev.styleConfig,
+              ...(target === 'headline' && patch.letterSpacing !== undefined
+                ? { letterSpacing: patch.letterSpacing }
+                : {}),
+              ...(target === 'body' && patch.lineHeight !== undefined
+                ? { lineHeight: patch.lineHeight }
+                : {}),
+              textSuite: {
+                ...baseSuite,
+                [target]: nextTarget,
+              },
+            },
+          };
+        },
+        options
+      );
+    },
+    [setDesign]
+  );
+
+  const handleResetTextSuiteTarget = useCallback(
+    (target: TextSuiteTarget) => {
+      const defaults = createDefaultTextTargetStyle(target);
+      setDesign((prev) => {
+        const baseSuite = {
+          ...createDefaultTextSuiteConfig(),
+          ...prev.styleConfig.textSuite,
+        };
+        return {
+          ...prev,
+          styleConfig: {
+            ...prev.styleConfig,
+            ...(target === 'headline' ? { letterSpacing: defaults.letterSpacing } : {}),
+            ...(target === 'body' ? { lineHeight: defaults.lineHeight } : {}),
+            textSuite: {
+              ...baseSuite,
+              [target]: defaults,
+            },
+          },
+        };
+      });
+    },
+    [setDesign]
+  );
+
+  const handleAddCustomTextBox = useCallback(() => {
+    const existingCount = design.styleConfig.customTextBoxes?.length ?? 0;
+    const newBox = createDefaultCustomTextBox(
+      existingCount,
+      design.styleConfig.bodyColor || design.styleConfig.headlineColor || '#FFFFFF',
+      design.styleConfig.bodyFontStyle
+    );
+    setDesign((prev) => ({
+      ...prev,
+      styleConfig: {
+        ...prev.styleConfig,
+        customTextBoxes: [...(prev.styleConfig.customTextBoxes ?? []), newBox],
+      },
+    }));
+    setSelectedElementUid(null);
+    setSelectedFrameUid(null);
+    setSelectedCustomTextId(newBox.id);
+  }, [
+    design.styleConfig.bodyColor,
+    design.styleConfig.bodyFontStyle,
+    design.styleConfig.customTextBoxes?.length,
+    design.styleConfig.headlineColor,
+    setDesign,
+  ]);
+
+  const handleUpdateCustomTextBox = useCallback(
+    (
+      id: string,
+      patch: Partial<CustomTextBox>,
+      options?: { coalesce?: boolean; record?: boolean }
+    ) => {
+      setDesign(
+        (prev) => ({
+          ...prev,
+          styleConfig: {
+            ...prev.styleConfig,
+            customTextBoxes: (prev.styleConfig.customTextBoxes ?? []).map((box) =>
+              box.id === id ? { ...box, ...patch } : box
+            ),
+          },
+        }),
+        options
+      );
+    },
+    [setDesign]
+  );
+
+  const handleDuplicateCustomTextBox = useCallback(
+    (id: string) => {
+      let duplicatedId: string | null = null;
+      setDesign((prev) => {
+        const boxes = prev.styleConfig.customTextBoxes ?? [];
+        const source = boxes.find((b) => b.id === id);
+        if (!source) return prev;
+        duplicatedId = `ctb-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+        const copy: CustomTextBox = {
+          ...source,
+          id: duplicatedId,
+          x: Math.min(88, Math.round((source.x + 4) * 10) / 10),
+          y: Math.min(88, Math.round((source.y + 5) * 10) / 10),
+        };
+        return {
+          ...prev,
+          styleConfig: {
+            ...prev.styleConfig,
+            customTextBoxes: [...boxes, copy],
+          },
+        };
+      });
+      if (duplicatedId) {
+        setSelectedCustomTextId(duplicatedId);
+      }
+    },
+    [setDesign]
+  );
+
+  const handleDeleteCustomTextBox = useCallback(
+    (id: string) => {
+      setDesign((prev) => ({
+        ...prev,
+        styleConfig: {
+          ...prev.styleConfig,
+          customTextBoxes: (prev.styleConfig.customTextBoxes ?? []).filter(
+            (box) => box.id !== id
+          ),
+        },
+      }));
+      setSelectedCustomTextId((curr) => (curr === id ? null : curr));
+    },
+    [setDesign]
+  );
 
   // Sticker element handlers (auto-match active template's accentColor & textEffect)
   const handleAddElement = useCallback(
@@ -1714,11 +1935,16 @@ export default function App() {
     setDownloadError(null);
     setSelectedElementUid(null);
     setSelectedFrameUid(null);
+    setSelectedCustomTextId(null);
 
     try {
+      const customBoxFonts = (design.styleConfig.customTextBoxes ?? []).map((b) =>
+        loadFontOnDemand(getFontStyleOption(b.fontFamily))
+      );
       await Promise.all([
         loadFontOnDemand(getFontStyleOption(design.fontStyle)),
         loadFontOnDemand(getFontStyleOption(design.styleConfig.bodyFontStyle)),
+        ...customBoxFonts,
       ]);
       if (document.fonts && document.fonts.ready) {
         await document.fonts.ready;
@@ -1834,11 +2060,16 @@ export default function App() {
     setDownloadError(null);
     setSelectedElementUid(null);
     setSelectedFrameUid(null);
+    setSelectedCustomTextId(null);
 
     try {
+      const customBoxFonts = (design.styleConfig.customTextBoxes ?? []).map((b) =>
+        loadFontOnDemand(getFontStyleOption(b.fontFamily))
+      );
       await Promise.all([
         loadFontOnDemand(getFontStyleOption(design.fontStyle)),
         loadFontOnDemand(getFontStyleOption(design.styleConfig.bodyFontStyle)),
+        ...customBoxFonts,
       ]);
       if (document.fonts && document.fonts.ready) {
         await document.fonts.ready;
@@ -2286,6 +2517,16 @@ export default function App() {
                 onSelectUnlinkedRole={setActiveUnlinkedRole}
                 onToggleTextUnlinked={handleToggleTextUnlinked}
                 onUpdateUnlinkedTextElement={handleUpdateUnlinkedTextElement}
+                selectedCustomTextId={selectedCustomTextId}
+                onSelectCustomText={setSelectedCustomTextId}
+                onToggleHiddenField={handleToggleHiddenField}
+                onApplyFontPairing={handleApplyFontPairing}
+                onUpdateTextSuiteTarget={handleUpdateTextSuiteTarget}
+                onResetTextSuiteTarget={handleResetTextSuiteTarget}
+                onAddCustomTextBox={handleAddCustomTextBox}
+                onUpdateCustomTextBox={handleUpdateCustomTextBox}
+                onDuplicateCustomTextBox={handleDuplicateCustomTextBox}
+                onDeleteCustomTextBox={handleDeleteCustomTextBox}
                 onSyncAllTextColors={handleSyncAllTextColors}
                 onApplyColorPreset={handleApplyColorPreset}
                 onSelectTemplate={handleSelectTemplate}
@@ -2418,6 +2659,17 @@ export default function App() {
                   activeUnlinkedRole={activeUnlinkedRole}
                   onSelectUnlinkedRole={handleSelectUnlinkedRoleFromCanvas}
                   onUpdateUnlinkedTextElement={handleUpdateUnlinkedTextElement}
+                  selectedCustomTextId={selectedCustomTextId}
+                  onSelectCustomText={(id) => {
+                    setSelectedCustomTextId(id);
+                    if (id) {
+                      setSelectedElementUid(null);
+                      setSelectedFrameUid(null);
+                    }
+                  }}
+                  onUpdateCustomTextBox={handleUpdateCustomTextBox}
+                  onDuplicateCustomTextBox={handleDuplicateCustomTextBox}
+                  onDeleteCustomTextBox={handleDeleteCustomTextBox}
                 />
               )}
 

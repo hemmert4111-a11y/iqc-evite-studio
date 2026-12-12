@@ -4,10 +4,12 @@ import type {
   CustomFramePhotoShape,
   CustomItemKind,
   CustomParticleConfig,
+  CustomTextBox,
   ElementAnimationPreset,
   ElementMainCategory,
   EviteDesign,
   EviteTemplate,
+  HiddenEventFields,
   HolidaySubcategory,
   PictureFramePresetId,
   PlacedElement,
@@ -17,6 +19,8 @@ import type {
   SavedCustomParticleOverlay,
   StudioMainCategory,
   StudioStyleConfig,
+  TextSuiteTarget,
+  TextTargetStyle,
 } from '../types/evite';
 import { TemplatesTab } from './tabs/TemplatesTab';
 import { DetailsTab } from './tabs/DetailsTab';
@@ -25,6 +29,7 @@ import { ColorFrameTab } from './tabs/ColorFrameTab';
 import { ElementsTab } from './tabs/ElementsTab';
 import type { DownloadAccessState } from '../utils/downloadGate';
 import type { TextElementRole, TextElementStyle } from '../utils/textElements';
+import type { DesignerFontPairing } from '../utils/textSuitePresets';
 
 export type StudioTabId =
   | 'templates'
@@ -84,6 +89,24 @@ interface StudioSidebarProps {
     patch: Partial<TextElementStyle>,
     options?: { coalesce?: boolean; record?: boolean }
   ) => void;
+  selectedCustomTextId: string | null;
+  onSelectCustomText: (id: string | null) => void;
+  onToggleHiddenField: (field: keyof HiddenEventFields) => void;
+  onApplyFontPairing: (pairing: DesignerFontPairing) => void;
+  onUpdateTextSuiteTarget: (
+    target: TextSuiteTarget,
+    patch: Partial<TextTargetStyle>,
+    options?: { coalesce?: boolean }
+  ) => void;
+  onResetTextSuiteTarget: (target: TextSuiteTarget) => void;
+  onAddCustomTextBox: () => void;
+  onUpdateCustomTextBox: (
+    id: string,
+    patch: Partial<CustomTextBox>,
+    options?: { coalesce?: boolean; record?: boolean }
+  ) => void;
+  onDuplicateCustomTextBox: (id: string) => void;
+  onDeleteCustomTextBox: (id: string) => void;
   onSyncAllTextColors: (hex: string) => void;
   onApplyColorPreset: (preset: ColorThemePreset) => void;
   onSelectTemplate: (templateId: string) => void;
@@ -198,6 +221,16 @@ export function StudioSidebar({
   onSelectUnlinkedRole,
   onToggleTextUnlinked,
   onUpdateUnlinkedTextElement,
+  selectedCustomTextId,
+  onSelectCustomText,
+  onToggleHiddenField,
+  onApplyFontPairing,
+  onUpdateTextSuiteTarget,
+  onResetTextSuiteTarget,
+  onAddCustomTextBox,
+  onUpdateCustomTextBox,
+  onDuplicateCustomTextBox,
+  onDeleteCustomTextBox,
   onSyncAllTextColors,
   onApplyColorPreset,
   onSelectTemplate,
@@ -300,6 +333,17 @@ export function StudioSidebar({
         {activeTab === 'details' && (
           <DetailsTab
             design={design}
+            selectedCustomTextId={selectedCustomTextId}
+            onSelectCustomText={onSelectCustomText}
+            onToggleHiddenField={onToggleHiddenField}
+            onAddCustomTextBox={onAddCustomTextBox}
+            onUpdateCustomTextBox={onUpdateCustomTextBox}
+            onDuplicateCustomTextBox={onDuplicateCustomTextBox}
+            onDeleteCustomTextBox={onDeleteCustomTextBox}
+            recentColors={recentColors}
+            onRecordRecentColor={onRecordRecentColor}
+            onRemoveRecentColor={onRemoveRecentColor}
+            onClearRecentColors={onClearRecentColors}
             onUpdateField={onUpdateField}
             onUpdateStyle={onUpdateStyle}
             onToggleTextUnlinked={onToggleTextUnlinked}
@@ -312,9 +356,18 @@ export function StudioSidebar({
             design={design}
             recentColors={recentColors}
             activeUnlinkedRole={activeUnlinkedRole}
+            selectedCustomBox={
+              (design.styleConfig.customTextBoxes ?? []).find(
+                (b) => b.id === selectedCustomTextId
+              ) ?? null
+            }
             onSelectUnlinkedRole={onSelectUnlinkedRole}
             onToggleTextUnlinked={onToggleTextUnlinked}
             onUpdateUnlinkedTextElement={onUpdateUnlinkedTextElement}
+            onApplyFontPairing={onApplyFontPairing}
+            onUpdateTextSuiteTarget={onUpdateTextSuiteTarget}
+            onResetTextSuiteTarget={onResetTextSuiteTarget}
+            onUpdateCustomTextBox={onUpdateCustomTextBox}
             onRecordRecentColor={onRecordRecentColor}
             onRemoveRecentColor={onRemoveRecentColor}
             onClearRecentColors={onClearRecentColors}
