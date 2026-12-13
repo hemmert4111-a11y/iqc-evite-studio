@@ -293,6 +293,7 @@ export function ElementsTab({
   const [aiCustomArtStyle, setAiCustomArtStyle] = useState('');
   const [restyleTarget, setRestyleTarget] = useState<RestyleTargetItem | null>(null);
   const [aiGenerating, setAiGenerating] = useState(false);
+  const [aiPromptMissing, setAiPromptMissing] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiRedirectTab, setAiRedirectTab] = useState<'elements' | 'stickers' | null>(null);
   const [pendingDraft, setPendingDraft] = useState<PendingCustomDraft | null>(null);
@@ -325,6 +326,7 @@ export function ElementsTab({
     }, 3800);
   };
 
+  const aiPromptInputRef = useRef<HTMLInputElement>(null);
   const buyerUploadInputRef = useRef<HTMLInputElement>(null);
   const buyerParticleInputRef = useRef<HTMLInputElement>(null);
 
@@ -508,6 +510,12 @@ export function ElementsTab({
 
   const handleGenerateAiAsset = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!aiPrompt.trim()) {
+      setAiPromptMissing(true);
+      aiPromptInputRef.current?.focus();
+      return;
+    }
+    setAiPromptMissing(false);
     setAiError(null);
     setAiRedirectTab(null);
     setPublishNotice(null);
@@ -979,39 +987,79 @@ export function ElementsTab({
           selectId={`${itemKind}-ai-art-style-select`}
         />
 
-        <form onSubmit={(e) => void handleGenerateAiAsset(e)} className="flex flex-col gap-2 sm:flex-row">
-          <input
-            type="text"
-            value={aiPrompt}
-            onChange={(e) => {
-              setAiPrompt(e.target.value);
-              if (aiError) {
-                setAiError(null);
-                setAiRedirectTab(null);
+        <form
+          noValidate
+          onSubmit={(e) => void handleGenerateAiAsset(e)}
+          className="space-y-1.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <label
+              htmlFor={`${itemKind}-ai-prompt-input`}
+              className="text-[12px] font-medium text-[var(--iqc-text)]"
+            >
+              {isStickerTab ? 'Describe your sticker' : 'Describe your element'}
+            </label>
+            <span
+              data-ai-prompt-required="true"
+              className="inline-flex items-center rounded-full border border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] px-2 py-0.5 text-[10.5px] font-semibold tracking-wide text-[var(--iqc-accent-text)]"
+            >
+              * Required
+            </span>
+          </div>
+
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input
+              ref={aiPromptInputRef}
+              id={`${itemKind}-ai-prompt-input`}
+              type="text"
+              required
+              aria-required="true"
+              aria-invalid={aiPromptMissing}
+              value={aiPrompt}
+              onChange={(e) => {
+                setAiPrompt(e.target.value);
+                if (aiPromptMissing) {
+                  setAiPromptMissing(false);
+                }
+                if (aiError) {
+                  setAiError(null);
+                  setAiRedirectTab(null);
+                }
+              }}
+              placeholder={
+                isStickerTab
+                  ? 'e.g. clinking champagne flutes, birthday cake...'
+                  : 'e.g. gold foil laurel wreath, art deco divider...'
               }
-            }}
-            placeholder={
-              isStickerTab
-                ? 'e.g. clinking champagne flutes, birthday cake...'
-                : 'e.g. gold foil laurel wreath, art deco divider...'
-            }
-            aria-label={
-              isStickerTab ? 'Stickers AI prompt' : 'Elements AI prompt'
-            }
-            className="min-h-[44px] min-w-0 flex-1 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-3 py-2 text-[13px] text-[var(--iqc-text)] placeholder:text-[var(--iqc-text-placeholder)]"
-          />
-          <button
-            type="submit"
-            disabled={aiGenerating}
-            className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-[10px] bg-[var(--iqc-accent)] px-3.5 py-2 text-[12.5px] font-semibold text-[var(--iqc-on-accent)] transition-colors hover:bg-[var(--iqc-accent-hover)] active:scale-95 disabled:opacity-60"
-          >
-            {aiGenerating ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Sparkles className="h-3.5 w-3.5" />
-            )}
-            {aiGenerating ? 'Generating...' : `Generate ${singularLabel}`}
-          </button>
+              className={`min-h-[44px] min-w-0 flex-1 rounded-[10px] border bg-[var(--iqc-surface)] px-3 py-2 text-[13px] text-[var(--iqc-text)] placeholder:text-[var(--iqc-text-placeholder)] transition-[border-color,box-shadow] duration-150 focus:border-[var(--iqc-accent)] focus:outline-none ${
+                aiPromptMissing
+                  ? 'border-[var(--iqc-accent)] ring-1 ring-[var(--iqc-accent)]'
+                  : 'border-[var(--iqc-border-strong)]'
+              }`}
+            />
+            <button
+              type="submit"
+              disabled={aiGenerating}
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-[10px] bg-[var(--iqc-accent)] px-3.5 py-2 text-[12.5px] font-semibold text-[var(--iqc-on-accent)] transition-colors hover:bg-[var(--iqc-accent-hover)] active:scale-95 disabled:opacity-60"
+            >
+              {aiGenerating ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Sparkles className="h-3.5 w-3.5" />
+              )}
+              {aiGenerating ? 'Generating...' : `Generate ${singularLabel}`}
+            </button>
+          </div>
+
+          {aiPromptMissing && (
+            <p
+              role="alert"
+              data-ai-prompt-helper="true"
+              className="text-[11.5px] font-medium text-[var(--iqc-accent-text)]"
+            >
+              Please describe what you want to generate.
+            </p>
+          )}
         </form>
 
         {aiError && (
