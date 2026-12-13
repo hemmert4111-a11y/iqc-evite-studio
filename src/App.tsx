@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toCanvas, toPng } from 'html-to-image';
 import {
   Download,
@@ -115,14 +115,14 @@ import {
   probeMediaDimensions,
 } from './utils/aspectRatios';
 import { supabase } from './lib/supabase';
-import { ArtistPadCanvas } from './components/ArtistPadCanvas';
-import { ArtistPadPanel } from './components/ArtistPadPanel';
 import {
   DEFAULT_ARTIST_PAD_STATE,
   type ArtistPadCanvasHandle,
   type ArtistPadState,
   type SavedArtistDraft,
 } from './types/artistPad';
+import { ChunkErrorBoundary } from './components/shared/ChunkErrorBoundary';
+import { LazyLoadingFallback } from './components/shared/LazyLoadingFallback';
 import { isElementAnimated } from './utils/elementAnimationEngine';
 import {
   EVITE_PRICE_DISPLAY,
@@ -145,7 +145,32 @@ import { useHistoryState } from './hooks/useHistoryState';
 import { StudioSidebar, type StudioTabId } from './components/StudioSidebar';
 import { EvitePreviewCard } from './components/EvitePreviewCard';
 import { LandingPage } from './components/LandingPage';
-import { AdminUploaderModal } from './components/AdminUploaderModal';
+
+// Lazy-loaded heavy studio modules (kept out of the initial public entry bundle)
+const loadAdminUploaderModal = () =>
+  import('./components/AdminUploaderModal').then((m) => ({
+    default: m.AdminUploaderModal,
+  }));
+const loadArtistPadPanel = () =>
+  import('./components/ArtistPadPanel').then((m) => ({
+    default: m.ArtistPadPanel,
+  }));
+const loadArtistPadCanvas = () =>
+  import('./components/ArtistPadCanvas').then((m) => ({
+    default: m.ArtistPadCanvas,
+  }));
+
+const LazyAdminUploaderModal = lazy(loadAdminUploaderModal);
+const LazyArtistPadPanel = lazy(loadArtistPadPanel);
+const LazyArtistPadCanvas = lazy(loadArtistPadCanvas);
+
+function preloadAdminModal(): void {
+  void loadAdminUploaderModal();
+}
+
+function preloadArtistPad(): void {
+  void Promise.all([loadArtistPadPanel(), loadArtistPadCanvas()]);
+}
 
 type IqcThemePreset = 'night' | 'paper';
 type AppView = 'landing' | 'studio';
@@ -2414,7 +2439,12 @@ export default function App() {
             <button
               type="button"
               aria-pressed={isArtistPadOpen}
-              onClick={() => setIsArtistPadOpen((prev) => !prev)}
+              onMouseEnter={preloadArtistPad}
+              onFocus={preloadArtistPad}
+              onClick={() => {
+                preloadArtistPad();
+                setIsArtistPadOpen((prev) => !prev);
+              }}
               title={
                 isArtistPadOpen
                   ? 'Return to E-Vite Studio'
@@ -2445,7 +2475,12 @@ export default function App() {
             {/* Admin Template Uploader Button */}
             <button
               type="button"
-              onClick={() => setIsAdminOpen(true)}
+              onMouseEnter={preloadAdminModal}
+              onFocus={preloadAdminModal}
+              onClick={() => {
+                preloadAdminModal();
+                setIsAdminOpen(true);
+              }}
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-[var(--iqc-border)] bg-[var(--iqc-surface)] px-3 text-[13px] font-medium text-[var(--iqc-text-muted)] transition-[border-color,color] duration-150 hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)]"
             >
               <ShieldCheck className="h-4 w-4 text-[var(--iqc-accent-text)]" />
@@ -2497,79 +2532,86 @@ export default function App() {
           {/* Left Column: Standalone AI Artist Pad OR 6-Tab Studio Sidebar */}
           <div className="lg:col-span-6">
             {isArtistPadOpen ? (
-              <ArtistPadPanel
-                standalone
-                isOpen={true}
-                onToggleOpen={() => setIsArtistPadOpen(false)}
-                aspectRatio={design.styleConfig.aspectRatio}
-                padState={artistPadState}
-                onUpdatePadState={handleArtistUpdateState}
-                canUndo={artistCanUndo}
-                canRedo={artistCanRedo}
-                onUndo={() => artistPadRef.current?.undo()}
-                onRedo={() => artistPadRef.current?.redo()}
-                onClearCanvas={() => artistPadRef.current?.clearCanvas()}
-                layerThumbnails={artistLayerThumbnails}
-                onClearLayerPixels={(layerId) =>
-                  artistPadRef.current?.clearLayer(layerId)
-                }
-                onDuplicateLayerPixels={(sourceId, newId) =>
-                  artistPadRef.current?.duplicateLayer(sourceId, newId)
-                }
-                onDeleteLayerPixels={(layerId) =>
-                  artistPadRef.current?.deleteLayer(layerId)
-                }
-                onMergeLayerDownPixels={(topId, bottomId, topOpacity, topBlendMode) =>
-                  artistPadRef.current?.mergeLayerDown(
-                    topId,
-                    bottomId,
-                    topOpacity,
-                    topBlendMode
-                  )
-                }
-                onCommitLayerSnapshot={(nextLayers, nextActiveId) =>
-                  artistPadRef.current?.commitLayerStateSnapshot(
-                    nextLayers,
-                    nextActiveId
-                  )
-                }
-                onApplyColorAdjustment={(layerId, adj) =>
-                  artistPadRef.current?.applyColorAdjustment(layerId, adj)
-                }
-                onTurnCurrentLayerIntoStamp={() =>
-                  artistPadRef.current?.getActiveLayerStampDataUrl() ?? null
-                }
-                onGetDrawingLayerDataUrl={() =>
-                  artistPadRef.current?.getDrawingLayerDataUrl() ?? ''
-                }
-                onDrawImageOntoLayer={async (dataUrl, clearFirst) => {
-                  await artistPadRef.current?.drawImageOntoDrawingLayer(
-                    dataUrl,
-                    clearFirst
-                  );
-                }}
-                onUseAsCardBackground={handleArtistUseAsBackground}
-                onSendAsPictureFrame={handleArtistSendAsPictureFrame}
-                onSaveAsTransparentElement={handleArtistSaveAsTransparentElement}
-                onDownloadHighResPng={handleDownloadArtworkPng}
-                onDownloadTransparentPng={handleDownloadTransparentArtworkPng}
-                downloadAccess={downloadAccess}
-                onRequestUnlockCheckout={() => void handleStripeCheckout()}
-                onSaveDraftLocally={handleArtistSaveDraftLocally}
-                draftWarning={artistDraftWarning}
-                savedDrafts={savedArtistDrafts}
-                onLoadDraft={(draft) => {
-                  void artistPadRef.current?.restoreMultiLayerDraft(draft);
-                }}
-                onDuplicateDraft={handleArtistDuplicateDraft}
-                onDeleteDraft={handleArtistDeleteDraft}
-                isAdminSignedIn={isAdminSignedIn}
-                onAdminPublishArtwork={handleAdminPublishArtistArtwork}
-                recentColors={recentColors}
-                onRecordRecentColor={handleRecordRecentColor}
-                onRemoveRecentColor={handleRemoveRecentColor}
-                onClearRecentColors={handleClearRecentColors}
-              />
+              <ChunkErrorBoundary
+                title="AI Artist Tools Couldn't Load"
+                onReset={() => setIsArtistPadOpen(false)}
+              >
+                <Suspense fallback={<LazyLoadingFallback variant="panel" />}>
+                  <LazyArtistPadPanel
+                    standalone
+                    isOpen={true}
+                    onToggleOpen={() => setIsArtistPadOpen(false)}
+                    aspectRatio={design.styleConfig.aspectRatio}
+                    padState={artistPadState}
+                    onUpdatePadState={handleArtistUpdateState}
+                    canUndo={artistCanUndo}
+                    canRedo={artistCanRedo}
+                    onUndo={() => artistPadRef.current?.undo()}
+                    onRedo={() => artistPadRef.current?.redo()}
+                    onClearCanvas={() => artistPadRef.current?.clearCanvas()}
+                    layerThumbnails={artistLayerThumbnails}
+                    onClearLayerPixels={(layerId) =>
+                      artistPadRef.current?.clearLayer(layerId)
+                    }
+                    onDuplicateLayerPixels={(sourceId, newId) =>
+                      artistPadRef.current?.duplicateLayer(sourceId, newId)
+                    }
+                    onDeleteLayerPixels={(layerId) =>
+                      artistPadRef.current?.deleteLayer(layerId)
+                    }
+                    onMergeLayerDownPixels={(topId, bottomId, topOpacity, topBlendMode) =>
+                      artistPadRef.current?.mergeLayerDown(
+                        topId,
+                        bottomId,
+                        topOpacity,
+                        topBlendMode
+                      )
+                    }
+                    onCommitLayerSnapshot={(nextLayers, nextActiveId) =>
+                      artistPadRef.current?.commitLayerStateSnapshot(
+                        nextLayers,
+                        nextActiveId
+                      )
+                    }
+                    onApplyColorAdjustment={(layerId, adj) =>
+                      artistPadRef.current?.applyColorAdjustment(layerId, adj)
+                    }
+                    onTurnCurrentLayerIntoStamp={() =>
+                      artistPadRef.current?.getActiveLayerStampDataUrl() ?? null
+                    }
+                    onGetDrawingLayerDataUrl={() =>
+                      artistPadRef.current?.getDrawingLayerDataUrl() ?? ''
+                    }
+                    onDrawImageOntoLayer={async (dataUrl, clearFirst) => {
+                      await artistPadRef.current?.drawImageOntoDrawingLayer(
+                        dataUrl,
+                        clearFirst
+                      );
+                    }}
+                    onUseAsCardBackground={handleArtistUseAsBackground}
+                    onSendAsPictureFrame={handleArtistSendAsPictureFrame}
+                    onSaveAsTransparentElement={handleArtistSaveAsTransparentElement}
+                    onDownloadHighResPng={handleDownloadArtworkPng}
+                    onDownloadTransparentPng={handleDownloadTransparentArtworkPng}
+                    downloadAccess={downloadAccess}
+                    onRequestUnlockCheckout={() => void handleStripeCheckout()}
+                    onSaveDraftLocally={handleArtistSaveDraftLocally}
+                    draftWarning={artistDraftWarning}
+                    savedDrafts={savedArtistDrafts}
+                    onLoadDraft={(draft) => {
+                      void artistPadRef.current?.restoreMultiLayerDraft(draft);
+                    }}
+                    onDuplicateDraft={handleArtistDuplicateDraft}
+                    onDeleteDraft={handleArtistDeleteDraft}
+                    isAdminSignedIn={isAdminSignedIn}
+                    onAdminPublishArtwork={handleAdminPublishArtistArtwork}
+                    recentColors={recentColors}
+                    onRecordRecentColor={handleRecordRecentColor}
+                    onRemoveRecentColor={handleRemoveRecentColor}
+                    onClearRecentColors={handleClearRecentColors}
+                  />
+                </Suspense>
+              </ChunkErrorBoundary>
             ) : (
               <StudioSidebar
                 activeTab={activeTab}
@@ -2695,31 +2737,38 @@ export default function App() {
 
               {/* Live Canvas: Interactive AI Artist Pad OR E-Vite Preview Card */}
               {isArtistPadOpen ? (
-                <ArtistPadCanvas
-                  ref={artistPadRef}
-                  aspectRatio={design.styleConfig.aspectRatio}
-                  padState={artistPadState}
-                  isPaid={isUnlockedForDownload}
-                  onPickColor={(hex) => {
-                    handleArtistUpdateState({ color: hex });
-                    handleRecordRecentColor(hex);
-                  }}
-                  onSelectText={(id) => handleArtistUpdateState({ selectedTextId: id })}
-                  onMoveText={handleArtistMoveText}
-                  onHistoryChange={(u, r) => {
-                    setArtistCanUndo(u);
-                    setArtistCanRedo(r);
-                  }}
-                  onRestoreLayerState={(restoredLayers, restoredActiveId, extra) => {
-                    handleArtistUpdateState({
-                      layers: restoredLayers,
-                      activeLayerId: restoredActiveId,
-                      ...(extra?.canvasBg ? { canvasBg: extra.canvasBg } : {}),
-                      ...(extra?.textItems ? { textItems: extra.textItems } : {}),
-                    });
-                  }}
-                  onLayerThumbnailsChange={setArtistLayerThumbnails}
-                />
+                <ChunkErrorBoundary
+                  title="Artist Canvas Couldn't Load"
+                  onReset={() => setIsArtistPadOpen(false)}
+                >
+                  <Suspense fallback={<LazyLoadingFallback variant="canvas" />}>
+                    <LazyArtistPadCanvas
+                      ref={artistPadRef}
+                      aspectRatio={design.styleConfig.aspectRatio}
+                      padState={artistPadState}
+                      isPaid={isUnlockedForDownload}
+                      onPickColor={(hex) => {
+                        handleArtistUpdateState({ color: hex });
+                        handleRecordRecentColor(hex);
+                      }}
+                      onSelectText={(id) => handleArtistUpdateState({ selectedTextId: id })}
+                      onMoveText={handleArtistMoveText}
+                      onHistoryChange={(u, r) => {
+                        setArtistCanUndo(u);
+                        setArtistCanRedo(r);
+                      }}
+                      onRestoreLayerState={(restoredLayers, restoredActiveId, extra) => {
+                        handleArtistUpdateState({
+                          layers: restoredLayers,
+                          activeLayerId: restoredActiveId,
+                          ...(extra?.canvasBg ? { canvasBg: extra.canvasBg } : {}),
+                          ...(extra?.textItems ? { textItems: extra.textItems } : {}),
+                        });
+                      }}
+                      onLayerThumbnailsChange={setArtistLayerThumbnails}
+                    />
+                  </Suspense>
+                </ChunkErrorBoundary>
               ) : (
                 <EvitePreviewCard
                   ref={cardRef}
@@ -2993,20 +3042,30 @@ export default function App() {
         </div>
       </main>
 
-      {/* Admin Template Uploader Modal (accessible via /admin or header Admin button) */}
-      <AdminUploaderModal
-        isOpen={isAdminOpen}
-        onClose={handleCloseAdmin}
-        onTemplateUploaded={handleAdminTemplateUploaded}
-        onTemplateUpdated={handleAdminTemplateUpdated}
-        onTemplateDeleted={handleAdminTemplateDeleted}
-        isAdminSandboxEnabled={isAdminSandboxEnabled}
-        onToggleAdminSandbox={() => setIsAdminSandboxEnabled((prev) => !prev)}
-        theme={theme}
-        onToggleTheme={() =>
-          setTheme((prev) => (prev === 'night' ? 'paper' : 'night'))
-        }
-      />
+      {/* Admin Template Uploader Modal (lazy-loaded only when opened via /admin or header Admin button) */}
+      {isAdminOpen && (
+        <ChunkErrorBoundary
+          variant="modal"
+          title="Admin Studio Couldn't Load"
+          onReset={handleCloseAdmin}
+        >
+          <Suspense fallback={<LazyLoadingFallback variant="modal" />}>
+            <LazyAdminUploaderModal
+              isOpen={isAdminOpen}
+              onClose={handleCloseAdmin}
+              onTemplateUploaded={handleAdminTemplateUploaded}
+              onTemplateUpdated={handleAdminTemplateUpdated}
+              onTemplateDeleted={handleAdminTemplateDeleted}
+              isAdminSandboxEnabled={isAdminSandboxEnabled}
+              onToggleAdminSandbox={() => setIsAdminSandboxEnabled((prev) => !prev)}
+              theme={theme}
+              onToggleTheme={() =>
+                setTheme((prev) => (prev === 'night' ? 'paper' : 'night'))
+              }
+            />
+          </Suspense>
+        </ChunkErrorBoundary>
+      )}
     </div>
   );
 }

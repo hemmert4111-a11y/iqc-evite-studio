@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useMemo, useRef, useState } from 'react';
 import {
   Ban,
   Check,
@@ -49,10 +49,17 @@ import {
 } from '../../utils/frameTransparency';
 import { TouchSlider } from '../TouchSlider';
 import { AiBackgroundGenerator } from '../AiBackgroundGenerator';
-import {
-  TemplateCategoryMoveModal,
-  TemplateDeleteConfirmModal,
-} from '../admin/TemplateManageModals';
+
+const LazyTemplateCategoryMoveModal = lazy(() =>
+  import('../admin/TemplateManageModals').then((m) => ({
+    default: m.TemplateCategoryMoveModal,
+  }))
+);
+const LazyTemplateDeleteConfirmModal = lazy(() =>
+  import('../admin/TemplateManageModals').then((m) => ({
+    default: m.TemplateDeleteConfirmModal,
+  }))
+);
 
 type CategoryFilterValue = 'featured' | StudioMainCategory;
 
@@ -1124,30 +1131,34 @@ export function TemplatesTab({
         </div>
       </div>
 
-      {/* Admin-Only Quick Move & Delete Modals */}
-      {isAdminSignedIn && onAdminMoveTemplate && (
-        <TemplateCategoryMoveModal
-          template={movingTemplate}
-          onClose={() => setMovingTemplate(null)}
-          onConfirmMove={async (tpl, nextCat, nextSub) => {
-            await onAdminMoveTemplate(tpl, nextCat, nextSub);
-            showAdminToast(
-              nextSub
-                ? `Moved "${tpl.name}" to ${nextCat} › ${nextSub}`
-                : `Moved "${tpl.name}" to ${nextCat}`
-            );
-          }}
-        />
+      {/* Admin-Only Quick Move & Delete Modals (lazy-loaded only when triggered by an Admin) */}
+      {isAdminSignedIn && onAdminMoveTemplate && movingTemplate && (
+        <Suspense fallback={null}>
+          <LazyTemplateCategoryMoveModal
+            template={movingTemplate}
+            onClose={() => setMovingTemplate(null)}
+            onConfirmMove={async (tpl, nextCat, nextSub) => {
+              await onAdminMoveTemplate(tpl, nextCat, nextSub);
+              showAdminToast(
+                nextSub
+                  ? `Moved "${tpl.name}" to ${nextCat} › ${nextSub}`
+                  : `Moved "${tpl.name}" to ${nextCat}`
+              );
+            }}
+          />
+        </Suspense>
       )}
-      {isAdminSignedIn && onAdminDeleteTemplate && (
-        <TemplateDeleteConfirmModal
-          template={deletingTemplate}
-          onClose={() => setDeletingTemplate(null)}
-          onConfirmDelete={async (tpl) => {
-            await onAdminDeleteTemplate(tpl);
-            showAdminToast(`Deleted "${tpl.name}" permanently`);
-          }}
-        />
+      {isAdminSignedIn && onAdminDeleteTemplate && deletingTemplate && (
+        <Suspense fallback={null}>
+          <LazyTemplateDeleteConfirmModal
+            template={deletingTemplate}
+            onClose={() => setDeletingTemplate(null)}
+            onConfirmDelete={async (tpl) => {
+              await onAdminDeleteTemplate(tpl);
+              showAdminToast(`Deleted "${tpl.name}" permanently`);
+            }}
+          />
+        </Suspense>
       )}
     </div>
   );
