@@ -1635,7 +1635,11 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       <div className="px-1">
                         <div
                           className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em]"
-                          style={{ ...accentFinishStyle, ...accentSuiteCss }}
+                          style={{
+                            fontFamily: bodyFont.bodyFontFamily,
+                            ...accentFinishStyle,
+                            ...accentSuiteCss,
+                          }}
                         >
                           When
                         </div>
@@ -1654,7 +1658,11 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       <div className="px-1">
                         <div
                           className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em]"
-                          style={{ ...accentFinishStyle, ...accentSuiteCss }}
+                          style={{
+                            fontFamily: bodyFont.bodyFontFamily,
+                            ...accentFinishStyle,
+                            ...accentSuiteCss,
+                          }}
                         >
                           Where
                         </div>
@@ -1770,7 +1778,11 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
               >
                 <div
                   className="mb-2 text-[10px] font-semibold uppercase tracking-[0.24em]"
-                  style={{ ...accentFinishStyle, ...accentSuiteCss }}
+                  style={{
+                    fontFamily: bodyFont.bodyFontFamily,
+                    ...accentFinishStyle,
+                    ...accentSuiteCss,
+                  }}
                 >
                   Admit One • Official Invitation
                 </div>
@@ -1928,7 +1940,11 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                 <div className="flex w-[86%] flex-col items-start text-left">
                   <span
                     className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.26em]"
-                    style={{ ...accentFinishStyle, ...accentSuiteCss }}
+                    style={{
+                      fontFamily: bodyFont.bodyFontFamily,
+                      ...accentFinishStyle,
+                      ...accentSuiteCss,
+                    }}
                   >
                     You&apos;re Invited
                   </span>
@@ -1955,7 +1971,11 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                   >
                     <div
                       className="mb-0.5 text-[9.5px] font-semibold uppercase tracking-[0.2em]"
-                      style={{ ...accentFinishStyle, ...accentSuiteCss }}
+                      style={{
+                        fontFamily: bodyFont.bodyFontFamily,
+                        ...accentFinishStyle,
+                        ...accentSuiteCss,
+                      }}
                     >
                       Date &amp; Time
                     </div>
@@ -2019,7 +2039,11 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                           <div>
                             <div
                               className="mb-0.5 text-[9.5px] font-bold uppercase tracking-[0.2em]"
-                              style={{ ...accentFinishStyle, ...accentSuiteCss }}
+                              style={{
+                                fontFamily: bodyFont.bodyFontFamily,
+                                ...accentFinishStyle,
+                                ...accentSuiteCss,
+                              }}
                             >
                               When
                             </div>
@@ -2034,7 +2058,11 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                           <div>
                             <div
                               className="mb-0.5 text-[9.5px] font-bold uppercase tracking-[0.2em]"
-                              style={{ ...accentFinishStyle, ...accentSuiteCss }}
+                              style={{
+                                fontFamily: bodyFont.bodyFontFamily,
+                                ...accentFinishStyle,
+                                ...accentSuiteCss,
+                              }}
                             >
                               Where
                             </div>

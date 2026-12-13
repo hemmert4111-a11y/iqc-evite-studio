@@ -4,6 +4,7 @@ import type {
   FontStyle,
   HiddenEventFields,
   StudioStyleConfig,
+  TextLayoutPreset,
   TextSuiteConfig,
   TextSuiteTarget,
   TextSuiteTransform,
@@ -117,6 +118,26 @@ export const DESIGNER_FONT_PAIRINGS: DesignerFontPairing[] = [
     bodyTransform: 'none',
   },
 ];
+
+/**
+ * Curated Headline + Body font pairing for each of the 10 Text Layout Presets
+ * so switching presets in Details updates BOTH Headline and Body typography cleanly.
+ */
+export const LAYOUT_PRESET_FONT_PAIRINGS: Record<
+  TextLayoutPreset,
+  { headlineFont: FontStyle; bodyFont: FontStyle }
+> = {
+  classic: { headlineFont: 'serif', bodyFont: 'lora' },
+  'editorial-split': { headlineFont: 'cormorant', bodyFont: 'montserrat' },
+  'modern-left': { headlineFont: 'space-grotesk', bodyFont: 'dm-sans' },
+  'arched-header': { headlineFont: 'script', bodyFont: 'cormorant' },
+  ticket: { headlineFont: 'oswald', bodyFont: 'montserrat' },
+  'top-bottom-split': { headlineFont: 'serif', bodyFont: 'raleway' },
+  'monogram-crest': { headlineFont: 'cinzel', bodyFont: 'libre-baskerville' },
+  'asymmetric-cascade': { headlineFont: 'poiret-one', bodyFont: 'josefin-sans' },
+  'bold-poster-stack': { headlineFont: 'abril', bodyFont: 'sans' },
+  'ribbon-badge': { headlineFont: 'parisienne', bodyFont: 'lora' },
+};
 
 export function createDefaultTextTargetStyle(
   target: TextSuiteTarget

@@ -63,7 +63,7 @@ export function FontPairingsBar({
                 className="mt-0.5 w-full truncate text-[10.5px] text-[var(--iqc-text-muted)]"
                 style={{ fontFamily: bFont.bodyFontFamily }}
               >
-                {pairing.occasionTag}
+                {pairing.occasionTag} · {bFont.label}
               </span>
             </button>
           );

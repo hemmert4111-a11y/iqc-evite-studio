@@ -173,6 +173,21 @@ export function TypographyTab({
         </div>
       </div>
 
+      {/* 1-Click Designer Font Pairings (works in both Linked and Unlinked modes) */}
+      <FontPairingsBar
+        headlineFont={
+          isTextUnlinked && styleConfig.headlineStyle
+            ? styleConfig.headlineStyle.fontFamily
+            : design.fontStyle
+        }
+        bodyFont={
+          isTextUnlinked && styleConfig.bodyStyle
+            ? styleConfig.bodyStyle.fontFamily
+            : styleConfig.bodyFontStyle
+        }
+        onApplyPairing={onApplyFontPairing}
+      />
+
       {isTextUnlinked ? (
         <UnlinkedTextControls
           design={design}
@@ -186,13 +201,6 @@ export function TypographyTab({
         />
       ) : (
         <>
-      {/* 1-Click Designer Font Pairings */}
-      <FontPairingsBar
-        headlineFont={design.fontStyle}
-        bodyFont={styleConfig.bodyFontStyle}
-        onApplyPairing={onApplyFontPairing}
-      />
-
       {/* Headline & Body Fonts */}
       <div className="space-y-3">
         <div>

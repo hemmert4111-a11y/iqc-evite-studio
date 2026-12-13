@@ -104,6 +104,7 @@ import {
   createDefaultCustomTextBox,
   createDefaultTextSuiteConfig,
   createDefaultTextTargetStyle,
+  LAYOUT_PRESET_FONT_PAIRINGS,
   resolveHiddenFields,
   resolveTextTargetStyle,
   type DesignerFontPairing,
@@ -592,10 +593,16 @@ export default function App() {
             };
           }
 
-          // Harmonize Curve / Arch slider with the Arched Header layout preset
+          // Harmonize Curve / Arch slider & complementary Headline/Body fonts with Text Layout Presets
           let nextTextSuite = prev.styleConfig.textSuite;
+          let presetFonts: { headlineFont: EviteDesign['fontStyle']; bodyFont: EviteDesign['fontStyle'] } | null = null;
           if (key === 'layoutPreset') {
             const nextPreset = value as StudioStyleConfig['layoutPreset'];
+            presetFonts = LAYOUT_PRESET_FONT_PAIRINGS[nextPreset] ?? null;
+            if (presetFonts) {
+              void loadFontOnDemand(getFontStyleOption(presetFonts.headlineFont));
+              void loadFontOnDemand(getFontStyleOption(presetFonts.bodyFont));
+            }
             const baseSuite = {
               ...createDefaultTextSuiteConfig(),
               ...prev.styleConfig.textSuite,
@@ -629,9 +636,11 @@ export default function App() {
           return {
             ...prev,
             ...(key === 'headlineColor' ? { textColor: value as string } : {}),
+            ...(presetFonts ? { fontStyle: presetFonts.headlineFont } : {}),
             styleConfig: {
               ...prev.styleConfig,
               [key]: value,
+              ...(presetFonts ? { bodyFontStyle: presetFonts.bodyFont } : {}),
               ...(nextTextSuite ? { textSuite: nextTextSuite } : {}),
               ...(shouldClearFoil ? { textEffect: 'none' as TextEffectMode } : {}),
             },
@@ -1040,6 +1049,8 @@ export default function App() {
 
   const handleApplyFontPairing = useCallback(
     (pairing: DesignerFontPairing) => {
+      void loadFontOnDemand(getFontStyleOption(pairing.headlineFont));
+      void loadFontOnDemand(getFontStyleOption(pairing.bodyFont));
       setDesign((prev) => {
         const baseSuite = {
           ...createDefaultTextSuiteConfig(),
@@ -1047,6 +1058,11 @@ export default function App() {
         };
         const nextHeadlineSpacing =
           pairing.headlineLetterSpacing ?? baseSuite.headline.letterSpacing;
+        const syncUnlinked =
+          prev.styleConfig.isTextUnlinked ||
+          Boolean(prev.styleConfig.headlineStyle) ||
+          Boolean(prev.styleConfig.bodyStyle);
+
         return {
           ...prev,
           fontStyle: pairing.headlineFont,
@@ -1054,6 +1070,23 @@ export default function App() {
             ...prev.styleConfig,
             bodyFontStyle: pairing.bodyFont,
             letterSpacing: nextHeadlineSpacing,
+            ...(syncUnlinked
+              ? {
+                  headlineStyle: {
+                    ...resolveTextElementStyle(prev, 'headline'),
+                    fontFamily: pairing.headlineFont,
+                    letterSpacing: nextHeadlineSpacing,
+                  },
+                  bodyStyle: {
+                    ...resolveTextElementStyle(prev, 'body'),
+                    fontFamily: pairing.bodyFont,
+                  },
+                  accentStyle: {
+                    ...resolveTextElementStyle(prev, 'accent'),
+                    fontFamily: pairing.bodyFont,
+                  },
+                }
+              : {}),
             textSuite: {
               ...baseSuite,
               headline: {
