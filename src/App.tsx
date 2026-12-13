@@ -577,7 +577,29 @@ export default function App() {
       value: EviteDesign[K],
       options?: { coalesce?: boolean }
     ) => {
-      setDesign((prev) => ({ ...prev, [field]: value }), options);
+      setDesign((prev) => {
+        const isTextField =
+          field === 'title' ||
+          field === 'dateTime' ||
+          field === 'location' ||
+          field === 'details';
+        const hasTypedValue =
+          isTextField && typeof value === 'string' && value.trim().length > 0;
+        const shouldActivateLayout =
+          hasTypedValue && prev.styleConfig.layoutPreset === 'none';
+        return {
+          ...prev,
+          [field]: value,
+          ...(shouldActivateLayout
+            ? {
+                styleConfig: {
+                  ...prev.styleConfig,
+                  layoutPreset: 'classic',
+                },
+              }
+            : {}),
+        };
+      }, options);
     },
     [setDesign]
   );
@@ -853,6 +875,17 @@ export default function App() {
                 : prev.styleConfig.aspectRatio;
           const switchedOrientation = detectedRatio !== prev.styleConfig.aspectRatio;
 
+          const hasAnyText = Boolean(
+            prev.title.trim() ||
+              prev.dateTime.trim() ||
+              prev.location.trim() ||
+              prev.details.trim()
+          );
+          const resolvedLayout =
+            prev.styleConfig.layoutPreset === 'none' && !hasAnyText
+              ? 'none'
+              : nextLayout;
+
           return {
             ...prev,
             templateId: tpl.id,
@@ -868,7 +901,7 @@ export default function App() {
               accentColor: nextAccentColor,
               frameColor: nextAccentColor,
               textEffect: nextEffect,
-              layoutPreset: nextLayout,
+              layoutPreset: resolvedLayout,
               photoFrames: [...preAttached, ...userFrames],
             },
           };
@@ -1074,16 +1107,9 @@ export default function App() {
         setCustomTemplates((prev) => prev.filter((t) => t.id !== id));
         setDesign((prev) => {
           if (prev.templateId !== id) return prev;
-          const fallback = remoteTemplates[0] ?? EVITE_TEMPLATES[0];
           return {
             ...prev,
-            templateId: fallback.id,
-            textColor: fallback.defaultTextColor,
-            styleConfig: {
-              ...prev.styleConfig,
-              headlineColor: fallback.defaultTextColor,
-              bodyColor: fallback.defaultTextColor,
-            },
+            templateId: '',
           };
         });
       }
@@ -1172,16 +1198,9 @@ export default function App() {
       });
       setDesign((prev) => {
         if (prev.templateId !== templateId) return prev;
-        const fallback = remoteTemplates[0] ?? EVITE_TEMPLATES[0];
         return {
           ...prev,
-          templateId: fallback.id,
-          textColor: fallback.defaultTextColor,
-          styleConfig: {
-            ...prev.styleConfig,
-            headlineColor: fallback.defaultTextColor,
-            bodyColor: fallback.defaultTextColor,
-          },
+          templateId: '',
         };
       });
     },
@@ -1211,19 +1230,18 @@ export default function App() {
   }, [resetDesignHistory]);
 
   const handleReset = useCallback(() => {
-    const tpl = getTemplateById(design.templateId, allTemplates);
     setDesign((prev) => ({
-      ...createDefaultDesign(prev.id),
-      templateId: prev.templateId,
-      textColor: tpl.defaultTextColor,
-      isPaid: prev.isPaid,
+      ...prev,
+      title: '',
+      dateTime: '',
+      location: '',
+      details: '',
       styleConfig: {
         ...prev.styleConfig,
-        headlineColor: tpl.defaultTextColor,
-        bodyColor: tpl.defaultTextColor,
+        layoutPreset: 'none',
       },
     }));
-  }, [allTemplates, design.templateId, setDesign]);
+  }, [setDesign]);
 
   // Phase 1 Full Text Suite handlers (Hidden Fields, Font Pairings, Spacing/FX, Custom Text Boxes)
   const handleToggleHiddenField = useCallback(
@@ -1373,6 +1391,13 @@ export default function App() {
         dateTime: variation.dateTime,
         location: variation.location,
         details: variation.details,
+        styleConfig: {
+          ...prev.styleConfig,
+          layoutPreset:
+            prev.styleConfig.layoutPreset === 'none'
+              ? 'classic'
+              : prev.styleConfig.layoutPreset,
+        },
       }));
     },
     [setDesign]
@@ -2545,10 +2570,9 @@ export default function App() {
       const nextList = remaining.length > 0 ? remaining : EVITE_TEMPLATES;
       setDesign((curr) => {
         if (curr.templateId !== deletedId) return curr;
-        const fallback = nextList[0] ?? EVITE_TEMPLATES[0];
         return {
           ...curr,
-          templateId: fallback.id,
+          templateId: '',
         };
       });
       return nextList;

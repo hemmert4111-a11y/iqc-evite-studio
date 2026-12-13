@@ -46,6 +46,7 @@ export type TemplateCategory =
 export type AspectRatioMode = '5:7' | '7:5' | '9:16';
 
 export type TextLayoutPreset =
+  | 'none'
   | 'classic'
   | 'editorial-split'
   | 'modern-left'

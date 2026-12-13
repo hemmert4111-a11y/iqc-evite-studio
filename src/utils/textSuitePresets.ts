@@ -123,9 +123,8 @@ export const DESIGNER_FONT_PAIRINGS: DesignerFontPairing[] = [
  * Curated Headline + Body font pairing for each of the 10 Text Layout Presets
  * so switching presets in Details updates BOTH Headline and Body typography cleanly.
  */
-export const LAYOUT_PRESET_FONT_PAIRINGS: Record<
-  TextLayoutPreset,
-  { headlineFont: FontStyle; bodyFont: FontStyle }
+export const LAYOUT_PRESET_FONT_PAIRINGS: Partial<
+  Record<TextLayoutPreset, { headlineFont: FontStyle; bodyFont: FontStyle }>
 > = {
   classic: { headlineFont: 'serif', bodyFont: 'lora' },
   'editorial-split': { headlineFont: 'cormorant', bodyFont: 'montserrat' },

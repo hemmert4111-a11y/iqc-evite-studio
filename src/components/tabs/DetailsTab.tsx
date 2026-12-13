@@ -189,7 +189,7 @@ export function DetailsTab({
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] px-2 text-[13px] font-medium text-[var(--iqc-text-muted)] transition-colors duration-150 hover:text-[var(--iqc-accent-text)]"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            Reset sample text
+            Clear text
           </button>
         </div>
 
@@ -277,9 +277,22 @@ export function DetailsTab({
       {/* Text Layout Presets */}
       <div className="border-t border-[var(--iqc-divider)] pt-4">
         <div className="mb-2 flex items-center justify-between gap-2">
-          <span className="text-[14px] font-semibold text-[var(--iqc-text)]">
-            Text layout preset
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-[14px] font-semibold text-[var(--iqc-text)]">
+              Text layout preset
+            </span>
+            {design.styleConfig.layoutPreset !== 'none' && !isTextUnlinked && (
+              <button
+                type="button"
+                data-clear-layout-preset="true"
+                onClick={() => onUpdateStyle('layoutPreset', 'none')}
+                className="rounded-full border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--iqc-text-muted)] transition-colors hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)]"
+                title="Hide text layout preset"
+              >
+                None
+              </button>
+            )}
+          </div>
           <button
             type="button"
             data-details-unlink-toggle="true"

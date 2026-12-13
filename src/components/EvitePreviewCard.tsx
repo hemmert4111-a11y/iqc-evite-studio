@@ -988,15 +988,22 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
       }
     };
 
-    const titleText = design.title.trim() || 'Your Event Title';
+    const titleText = design.title.trim();
+    const hasBackgroundMedia = Boolean(
+      template.imageUrl && template.imageUrl.trim().length > 0
+    );
 
     // Phase 1 Full Text Suite: visibility flags & per-target spacing/alignment/case/outline/shadow
     const hiddenFields = resolveHiddenFields(styleConfig);
-    const showTitle = !hiddenFields.title;
+    const showTitle = !hiddenFields.title && Boolean(titleText);
     const showDateTime = !hiddenFields.dateTime && Boolean(design.dateTime.trim());
     const showLocation = !hiddenFields.location && Boolean(design.location.trim());
     const showDetails = !hiddenFields.details && Boolean(design.details.trim());
     const hasAnyBodyDetail = showDateTime || showLocation || showDetails;
+    const hasAnyVisibleEventText = showTitle || hasAnyBodyDetail;
+    const shouldRenderLinkedTextBlock =
+      styleConfig.layoutPreset !== 'none' &&
+      (hasAnyVisibleEventText || Boolean(editingField));
 
     const isClippedFinish = isClippedFinishEffect(styleConfig.textEffect);
     const headlineSuite = resolveTextTargetStyle(styleConfig, 'headline');
@@ -1210,11 +1217,14 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
         className={`group/card relative w-full overflow-hidden transition-[max-width] duration-200 ${aspectClass} ${
           hideBackgroundForOverlayCapture
             ? 'rounded-none bg-transparent shadow-none ring-0'
-            : 'rounded-2xl bg-[#1F2937] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.45)] ring-1 ring-black/15'
+            : hasBackgroundMedia
+              ? 'rounded-2xl bg-[#1F2937] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.45)] ring-1 ring-black/15'
+              : 'rounded-2xl bg-[var(--iqc-surface-elevated)] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.32)] ring-1 ring-[var(--iqc-border)]'
         } ${!isEffectivePaid ? 'select-none' : ''}`}
       >
-        {/* Background Template Media: strictly ONE active <video> OR <img> branch */}
+        {/* Background Template Media: strictly ONE active <video> OR <img> branch (blank surface when no template selected) */}
         {!hideBackgroundForOverlayCapture &&
+          hasBackgroundMedia &&
           (isVideoBackground && !videoDecodeError ? (
             <video
               ref={bgVideoRef}
@@ -1482,7 +1492,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
             onSelectRole={onSelectUnlinkedRole}
             onUpdateElementStyle={onUpdateUnlinkedTextElement}
           />
-        ) : (
+        ) : shouldRenderLinkedTextBlock ? (
         <>
         {/* Non-exporting Center-Alignment Crosshairs & Live 2D Position Badge while dragging text */}
         {!isExporting && !hideBackgroundForOverlayCapture && textDragUi.active && (
@@ -2153,7 +2163,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
           </div>
         </div>
         </>
-        )}
+        ) : null}
 
         {/* Interactive Placed SVG Elements / Stickers Layer (100% borderless) */}
         <div className="pointer-events-none absolute inset-0 z-[15]">

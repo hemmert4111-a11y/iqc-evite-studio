@@ -117,6 +117,11 @@ export const UNLINKED_LAYOUT_ARRANGEMENTS: Record<
   TextLayoutPreset,
   UnlinkedLayoutArrangement
 > = {
+  none: {
+    headline: { offsetX: 0, offsetY: -16, textAlign: 'center' },
+    body: { offsetX: 0, offsetY: 6, textAlign: 'center' },
+    accent: { offsetX: 0, offsetY: 24, textAlign: 'center' },
+  },
   classic: {
     headline: { offsetX: 0, offsetY: -16, textAlign: 'center' },
     body: { offsetX: 0, offsetY: 6, textAlign: 'center' },

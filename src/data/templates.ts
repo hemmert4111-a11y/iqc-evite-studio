@@ -247,11 +247,21 @@ export const TEXT_COLOR_SWATCHES: ColorSwatch[] = [
 
 export const COLOR_THEME_PRESETS: ColorThemePreset[] = STUDIO_COLOR_PALETTES;
 
+export const BLANK_TEMPLATE: EviteTemplate = {
+  id: '',
+  name: 'Blank Canvas',
+  category: 'Custom',
+  imageUrl: '',
+  defaultTextColor: '#1F3A2E',
+  recommendedBackdrop: 'none',
+};
+
 export function getTemplateById(
   templateId: string,
   templates: EviteTemplate[] = EVITE_TEMPLATES
 ): EviteTemplate {
-  return templates.find((t) => t.id === templateId) ?? templates[0] ?? EVITE_TEMPLATES[0];
+  if (!templateId) return BLANK_TEMPLATE;
+  return templates.find((t) => t.id === templateId) ?? BLANK_TEMPLATE;
 }
 
 export function createDefaultStyleConfig(textColor = '#1B3B2B'): StudioStyleConfig {
@@ -261,8 +271,8 @@ export function createDefaultStyleConfig(textColor = '#1B3B2B'): StudioStyleConf
     bgZoom: 100,
     bgPanX: 0,
     bgPanY: 0,
-    layoutPreset: 'classic',
-    bodyFontStyle: 'serif',
+    layoutPreset: 'none',
+    bodyFontStyle: 'lora',
     titleSize: 100,
     bodySize: 100,
     headlineWeight: 500,
@@ -276,7 +286,7 @@ export function createDefaultStyleConfig(textColor = '#1B3B2B'): StudioStyleConf
     textEffect: 'none',
     effectIntensity: 65,
     motionEffect: 'none',
-  motionDensity: 'medium',
+    motionDensity: 'medium',
     backdropStyle: 'none',
     backdropColor: '#FFFDF8',
     backdropOpacity: 78,
@@ -284,52 +294,40 @@ export function createDefaultStyleConfig(textColor = '#1B3B2B'): StudioStyleConf
     backdropPadding: 24,
     headlineColor: textColor,
     bodyColor: textColor,
-    accentColor: '#9E7B2F',
-    frameColor: '#9E7B2F',
+    accentColor: '#C8A23A',
+    frameColor: '#C8A23A',
     borderFrame: 'none',
     photoFrames: [],
     elements: [],
   };
 }
 
-const DEFAULT_STARTER_TEMPLATE = EVITE_TEMPLATES[0];
-const DEFAULT_HEADLINE_COLOR =
-  DEFAULT_STARTER_TEMPLATE?.headlineColor ??
-  DEFAULT_STARTER_TEMPLATE?.defaultTextColor ??
-  '#1F3A2E';
-const DEFAULT_BODY_COLOR = DEFAULT_STARTER_TEMPLATE?.bodyColor ?? DEFAULT_HEADLINE_COLOR;
-const DEFAULT_ACCENT_COLOR = DEFAULT_STARTER_TEMPLATE?.accentColor ?? '#C8A23A';
-const DEFAULT_HEADLINE_FONT =
-  DEFAULT_STARTER_TEMPLATE?.headlineFont ??
-  DEFAULT_STARTER_TEMPLATE?.defaultFontStyle ??
-  'serif';
-const DEFAULT_BODY_FONT = DEFAULT_STARTER_TEMPLATE?.bodyFont ?? 'lora';
-
 /**
- * Single canonical clean default studio state used on every fresh page load,
+ * Single canonical clean blank default studio state used on every fresh page load,
  * after completed paid downloads, and when clicking the manual Reset button.
+ * Starts with NO pre-loaded template image and NO default event text or active layout.
  */
 export const DEFAULT_STUDIO_STATE: EviteDesign = {
   id: 'default',
-  templateId: DEFAULT_STARTER_TEMPLATE?.id ?? 'holiday-vintage-holly-gold',
-  title: "Sarah's 30th Birthday",
-  dateTime: 'Saturday, October 24 at 7:00 PM',
-  location: 'The Garden Conservatory, 123 Main St',
-  details: 'RSVP to 555-0199 by Oct 10',
-  fontStyle: DEFAULT_HEADLINE_FONT,
-  textColor: DEFAULT_HEADLINE_COLOR,
+  templateId: '',
+  title: '',
+  dateTime: '',
+  location: '',
+  details: '',
+  fontStyle: 'serif',
+  textColor: '#1F3A2E',
   isPaid: false,
   styleConfig: {
-    ...createDefaultStyleConfig(DEFAULT_HEADLINE_COLOR),
-    bodyFontStyle: DEFAULT_BODY_FONT,
-    headlineColor: DEFAULT_HEADLINE_COLOR,
-    bodyColor: DEFAULT_BODY_COLOR,
-    accentColor: DEFAULT_ACCENT_COLOR,
-    frameColor: DEFAULT_ACCENT_COLOR,
-    textEffect: DEFAULT_STARTER_TEMPLATE?.defaultEffect ?? 'none',
-    layoutPreset: DEFAULT_STARTER_TEMPLATE?.defaultLayout ?? 'classic',
+    ...createDefaultStyleConfig('#1F3A2E'),
+    bodyFontStyle: 'lora',
+    headlineColor: '#1F3A2E',
+    bodyColor: '#1F3A2E',
+    accentColor: '#C8A23A',
+    frameColor: '#C8A23A',
+    textEffect: 'none',
+    layoutPreset: 'none',
     motionEffect: 'none',
-  motionDensity: 'medium',
+    motionDensity: 'medium',
     photoFrames: [],
     elements: [],
   },

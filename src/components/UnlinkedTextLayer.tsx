@@ -177,7 +177,7 @@ export function UnlinkedTextLayer({
   };
 
   const hiddenFields = resolveHiddenFields(design.styleConfig);
-  const titleText = hiddenFields.title ? '' : (design.title.trim() || 'Your Event Title');
+  const titleText = hiddenFields.title ? '' : design.title.trim();
   const dateText = hiddenFields.dateTime ? '' : design.dateTime.trim();
   const locationText = hiddenFields.location ? '' : design.location.trim();
   const detailsText = hiddenFields.details ? '' : design.details.trim();
