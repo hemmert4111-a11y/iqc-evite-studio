@@ -108,6 +108,7 @@ import {
   resolveTextTargetStyle,
   type DesignerFontPairing,
 } from './utils/textSuitePresets';
+import type { AiWordingVariation } from './components/text-suite/AiWordingAssistant';
 import {
   detectOrientationFromDimensions,
   getAspectRatioConfig,
@@ -566,12 +567,47 @@ export default function App() {
             };
           }
 
+          // Harmonize Curve / Arch slider with the Arched Header layout preset
+          let nextTextSuite = prev.styleConfig.textSuite;
+          if (key === 'layoutPreset') {
+            const nextPreset = value as StudioStyleConfig['layoutPreset'];
+            const baseSuite = {
+              ...createDefaultTextSuiteConfig(),
+              ...prev.styleConfig.textSuite,
+            };
+            if (nextPreset === 'arched-header') {
+              nextTextSuite = {
+                ...baseSuite,
+                headline: {
+                  ...baseSuite.headline,
+                  curveAmount:
+                    baseSuite.headline.curveAmount &&
+                    baseSuite.headline.curveAmount !== 0
+                      ? baseSuite.headline.curveAmount
+                      : 55,
+                },
+              };
+            } else if (
+              prev.styleConfig.layoutPreset === 'arched-header' &&
+              baseSuite.headline.curveAmount === 55
+            ) {
+              nextTextSuite = {
+                ...baseSuite,
+                headline: {
+                  ...baseSuite.headline,
+                  curveAmount: 0,
+                },
+              };
+            }
+          }
+
           return {
             ...prev,
             ...(key === 'headlineColor' ? { textColor: value as string } : {}),
             styleConfig: {
               ...prev.styleConfig,
               [key]: value,
+              ...(nextTextSuite ? { textSuite: nextTextSuite } : {}),
               ...(shouldClearFoil ? { textEffect: 'none' as TextEffectMode } : {}),
             },
           };
@@ -1071,6 +1107,50 @@ export default function App() {
       });
     },
     [setDesign]
+  );
+
+  const handleApplyWording = useCallback(
+    (variation: AiWordingVariation) => {
+      setDesign((prev) => ({
+        ...prev,
+        title: variation.title,
+        dateTime: variation.dateTime,
+        location: variation.location,
+        details: variation.details,
+      }));
+    },
+    [setDesign]
+  );
+
+  const handleAddNoteBox = useCallback(
+    (noteText: string) => {
+      const existingCount = design.styleConfig.customTextBoxes?.length ?? 0;
+      const newBox = {
+        ...createDefaultCustomTextBox(
+          existingCount,
+          design.styleConfig.bodyColor || design.styleConfig.headlineColor || '#FFFFFF',
+          design.styleConfig.bodyFontStyle
+        ),
+        text: noteText,
+      };
+      setDesign((prev) => ({
+        ...prev,
+        styleConfig: {
+          ...prev.styleConfig,
+          customTextBoxes: [...(prev.styleConfig.customTextBoxes ?? []), newBox],
+        },
+      }));
+      setSelectedElementUid(null);
+      setSelectedFrameUid(null);
+      setSelectedCustomTextId(newBox.id);
+    },
+    [
+      design.styleConfig.bodyColor,
+      design.styleConfig.bodyFontStyle,
+      design.styleConfig.customTextBoxes?.length,
+      design.styleConfig.headlineColor,
+      setDesign,
+    ]
   );
 
   const handleAddCustomTextBox = useCallback(() => {
@@ -2517,9 +2597,12 @@ export default function App() {
                 onSelectUnlinkedRole={setActiveUnlinkedRole}
                 onToggleTextUnlinked={handleToggleTextUnlinked}
                 onUpdateUnlinkedTextElement={handleUpdateUnlinkedTextElement}
+                activeTemplateCategory={activeTemplate.category}
                 selectedCustomTextId={selectedCustomTextId}
                 onSelectCustomText={setSelectedCustomTextId}
                 onToggleHiddenField={handleToggleHiddenField}
+                onApplyWording={handleApplyWording}
+                onAddNoteBox={handleAddNoteBox}
                 onApplyFontPairing={handleApplyFontPairing}
                 onUpdateTextSuiteTarget={handleUpdateTextSuiteTarget}
                 onResetTextSuiteTarget={handleResetTextSuiteTarget}
@@ -2670,6 +2753,7 @@ export default function App() {
                   onUpdateCustomTextBox={handleUpdateCustomTextBox}
                   onDuplicateCustomTextBox={handleDuplicateCustomTextBox}
                   onDeleteCustomTextBox={handleDeleteCustomTextBox}
+                  onUpdateField={handleUpdateField}
                 />
               )}
 

@@ -191,6 +191,7 @@ export function TextSpacingFxPanel({
                 shadowOffsetY: 2,
                 shadowOpacity: 0.45,
                 shadowColor: '#000000',
+                curveAmount: 0,
               });
             } else {
               onResetTargetStyle(
@@ -250,6 +251,56 @@ export function TextSpacingFxPanel({
               valueLabel={activeStyle.lineHeight.toFixed(2)}
               onChange={(lineHeight, opts) => applyPatch({ lineHeight }, opts)}
             />
+
+            {/* Curve / Arch Slider (Headline, Accent, or Selected Custom Box) */}
+            {(effectiveTarget === 'headline' ||
+              effectiveTarget === 'accent' ||
+              effectiveTarget === 'custom') && (
+              <div className="space-y-2 rounded-[10px] border border-[var(--iqc-border)] bg-[var(--iqc-surface)]/55 p-2.5">
+                <TouchSlider
+                  id="slider-suite-curve-amount"
+                  label="Curve / Arch"
+                  value={activeStyle.curveAmount ?? 0}
+                  min={-100}
+                  max={100}
+                  step={5}
+                  valueLabel={
+                    (activeStyle.curveAmount ?? 0) === 0
+                      ? 'Flat (0)'
+                      : `${(activeStyle.curveAmount ?? 0) > 0 ? '+' : ''}${
+                          activeStyle.curveAmount ?? 0
+                        }`
+                  }
+                  onChange={(curveAmount, opts) =>
+                    applyPatch({ curveAmount }, opts)
+                  }
+                />
+                <div className="grid grid-cols-3 gap-1">
+                  {[
+                    { value: -40, label: 'Smile (-40)' },
+                    { value: 0, label: 'Flat (0)' },
+                    { value: 40, label: 'Arch (+40)' },
+                  ].map((chip) => {
+                    const isChipActive = (activeStyle.curveAmount ?? 0) === chip.value;
+                    return (
+                      <button
+                        key={chip.value}
+                        type="button"
+                        data-curve-chip={chip.value}
+                        onClick={() => applyPatch({ curveAmount: chip.value })}
+                        className={`min-h-[32px] rounded-[7px] border px-2 text-[11px] font-semibold transition-colors ${
+                          isChipActive
+                            ? 'border-[var(--iqc-accent)] bg-[var(--iqc-gold-bg)] text-[var(--iqc-accent-text)]'
+                            : 'border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] text-[var(--iqc-text-muted)] hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)]'
+                        }`}
+                      >
+                        {chip.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Alignment Segmented Control */}
             <div>

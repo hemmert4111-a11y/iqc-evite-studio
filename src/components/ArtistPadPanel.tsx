@@ -19,7 +19,6 @@ import {
   PenTool,
   Pencil,
   Pipette,
-  Plus,
   Redo2,
   Sparkles,
   Square,
@@ -48,7 +47,12 @@ import type {
   SavedArtistDraft,
 } from '../types/artistPad';
 import { runAiArtistAssistant, runAiStylizeText } from '../services/aiArtistService';
-import { ARTIST_TEXT_STYLE_OPTIONS } from '../utils/artistTextStyles';
+import {
+  ARTIST_TEXT_STYLE_OPTIONS,
+  mapArtistStyleToEviteEffect,
+  mapEviteEffectToArtistStyle,
+} from '../utils/artistTextStyles';
+import { ArtisticFinishPicker } from './text-suite/ArtisticFinishPicker';
 import {
   createNewLayerMeta,
   MAX_ARTIST_LAYERS,
@@ -1056,61 +1060,31 @@ export function ArtistPadPanel({
                     </div>
                   )}
 
-                  <div className="grid grid-cols-5 gap-1 pt-0.5 sm:grid-cols-10">
-                    {ARTIST_TEXT_STYLE_OPTIONS.map((opt) => {
-                      const active =
-                        (selectedText.textStyle ?? 'solid') === opt.id &&
-                        !selectedText.useStylizedGraphic;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          title={opt.label}
-                          aria-label={`Apply ${opt.label} text style`}
-                          onClick={() => {
-                            setStylizeTextError(null);
-                            handleUpdateSelectedText({
-                              textStyle: opt.id,
-                              useStylizedGraphic: false,
-                            });
-                          }}
-                          className={`flex h-11 w-full items-center justify-center rounded-full transition-transform hover:scale-110 active:scale-95 ${
-                            active
-                              ? 'ring-2 ring-[var(--iqc-accent)] ring-offset-1 ring-offset-[var(--iqc-surface)]'
-                              : ''
-                          }`}
-                        >
-                          <span
-                            className="h-6.5 w-6.5 rounded-full border border-white/30 shadow-xs"
-                            style={{ background: opt.swatchBg }}
-                          />
-                        </button>
-                      );
-                    })}
-
-                    {/* + Custom Style Circular Swatch Button (44px mobile touch target) */}
-                    <button
-                      type="button"
-                      title="Custom Style..."
-                      aria-label="Custom artistic text style"
-                      onClick={() => {
+                  <div className="pt-1">
+                    <ArtisticFinishPicker
+                      artistPadMode
+                      label="Quick finish swatches"
+                      value={
+                        selectedText.textStyle === 'custom'
+                          ? 'custom'
+                          : mapArtistStyleToEviteEffect(selectedText.textStyle)
+                      }
+                      previewColor={selectedText.color}
+                      onChange={(nextEffect) => {
+                        setStylizeTextError(null);
+                        handleUpdateSelectedText({
+                          textStyle: mapEviteEffectToArtistStyle(nextEffect),
+                          useStylizedGraphic: false,
+                        });
+                      }}
+                      onSelectCustom={() => {
                         setStylizeTextError(null);
                         handleUpdateSelectedText({
                           textStyle: 'custom',
                           useStylizedGraphic: false,
                         });
                       }}
-                      className={`flex h-11 w-full items-center justify-center rounded-full transition-transform hover:scale-110 active:scale-95 ${
-                        selectedText.textStyle === 'custom' &&
-                        !selectedText.useStylizedGraphic
-                          ? 'ring-2 ring-[var(--iqc-accent)] ring-offset-1 ring-offset-[var(--iqc-surface)]'
-                          : ''
-                      }`}
-                    >
-                      <span className="flex h-6.5 w-6.5 items-center justify-center rounded-full border border-dashed border-[var(--iqc-accent)] bg-[var(--iqc-gold-bg)] text-[var(--iqc-accent-text)] shadow-xs">
-                        <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
-                      </span>
-                    </button>
+                    />
                   </div>
                 </div>
 

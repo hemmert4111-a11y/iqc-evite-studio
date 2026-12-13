@@ -8,12 +8,19 @@ import type {
 } from '../../types/evite';
 import { resolveHiddenFields } from '../../utils/textSuitePresets';
 import { CustomTextBoxManager } from '../text-suite/CustomTextBoxManager';
+import {
+  AiWordingAssistant,
+  type AiWordingVariation,
+} from '../text-suite/AiWordingAssistant';
 
 interface DetailsTabProps {
   design: EviteDesign;
+  activeTemplateCategory?: string;
   selectedCustomTextId: string | null;
   onSelectCustomText: (id: string | null) => void;
   onToggleHiddenField: (field: keyof HiddenEventFields) => void;
+  onApplyWording: (variation: AiWordingVariation) => void;
+  onAddNoteBox: (noteText: string) => void;
   onAddCustomTextBox: () => void;
   onUpdateCustomTextBox: (
     id: string,
@@ -99,9 +106,12 @@ const LAYOUT_PRESETS: {
 
 export function DetailsTab({
   design,
+  activeTemplateCategory,
   selectedCustomTextId,
   onSelectCustomText,
   onToggleHiddenField,
+  onApplyWording,
+  onAddNoteBox,
   onAddCustomTextBox,
   onUpdateCustomTextBox,
   onDuplicateCustomTextBox,
@@ -255,6 +265,14 @@ export function DetailsTab({
           />
         </div>
       </div>
+
+      {/* Collapsible AI Wording Assistant */}
+      <AiWordingAssistant
+        design={design}
+        activeTemplateCategory={activeTemplateCategory}
+        onApplyWording={onApplyWording}
+        onAddNoteBox={onAddNoteBox}
+      />
 
       {/* Text Layout Presets */}
       <div className="border-t border-[var(--iqc-divider)] pt-4">

@@ -62,6 +62,11 @@ export type TextEffectMode =
   | 'gold'
   | 'rose-gold'
   | 'silver'
+  | 'watercolor-wash'
+  | 'neon-glow'
+  | 'embossed-3d'
+  | 'comic-pop'
+  | 'glitter-stardust'
   | 'shadow'
   | 'letterpress'
   | 'glow'
@@ -260,6 +265,8 @@ export interface TextTargetStyle {
   /** Drop shadow opacity (0 to 1) */
   shadowOpacity: number;
   shadowColor: string;
+  /** Optional curved/arched text intensity (-100 downward smile to +100 upward rainbow arch, 0 = flat) */
+  curveAmount?: number;
 }
 
 export interface TextSuiteConfig {
@@ -305,6 +312,10 @@ export interface CustomTextBox {
   shadowOpacity: number;
   shadowColor: string;
   rotation?: number;
+  /** Optional curved/arched text intensity (-100 to +100, default 0) */
+  curveAmount?: number;
+  /** Optional artistic text finish applied to this custom text box */
+  textEffect?: TextEffectMode;
 }
 
 export type ElementArtStyle =

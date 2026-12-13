@@ -30,6 +30,7 @@ import { ElementsTab } from './tabs/ElementsTab';
 import type { DownloadAccessState } from '../utils/downloadGate';
 import type { TextElementRole, TextElementStyle } from '../utils/textElements';
 import type { DesignerFontPairing } from '../utils/textSuitePresets';
+import type { AiWordingVariation } from './text-suite/AiWordingAssistant';
 
 export type StudioTabId =
   | 'templates'
@@ -89,9 +90,12 @@ interface StudioSidebarProps {
     patch: Partial<TextElementStyle>,
     options?: { coalesce?: boolean; record?: boolean }
   ) => void;
+  activeTemplateCategory?: string;
   selectedCustomTextId: string | null;
   onSelectCustomText: (id: string | null) => void;
   onToggleHiddenField: (field: keyof HiddenEventFields) => void;
+  onApplyWording: (variation: AiWordingVariation) => void;
+  onAddNoteBox: (noteText: string) => void;
   onApplyFontPairing: (pairing: DesignerFontPairing) => void;
   onUpdateTextSuiteTarget: (
     target: TextSuiteTarget,
@@ -221,9 +225,12 @@ export function StudioSidebar({
   onSelectUnlinkedRole,
   onToggleTextUnlinked,
   onUpdateUnlinkedTextElement,
+  activeTemplateCategory,
   selectedCustomTextId,
   onSelectCustomText,
   onToggleHiddenField,
+  onApplyWording,
+  onAddNoteBox,
   onApplyFontPairing,
   onUpdateTextSuiteTarget,
   onResetTextSuiteTarget,
@@ -333,9 +340,12 @@ export function StudioSidebar({
         {activeTab === 'details' && (
           <DetailsTab
             design={design}
+            activeTemplateCategory={activeTemplateCategory}
             selectedCustomTextId={selectedCustomTextId}
             onSelectCustomText={onSelectCustomText}
             onToggleHiddenField={onToggleHiddenField}
+            onApplyWording={onApplyWording}
+            onAddNoteBox={onAddNoteBox}
             onAddCustomTextBox={onAddCustomTextBox}
             onUpdateCustomTextBox={onUpdateCustomTextBox}
             onDuplicateCustomTextBox={onDuplicateCustomTextBox}

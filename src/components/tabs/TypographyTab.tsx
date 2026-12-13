@@ -7,7 +7,6 @@ import type {
   FontStyle,
   StudioStyleConfig,
   TextBackdropStyle,
-  TextEffectMode,
   TextSuiteTarget,
   TextTargetStyle,
 } from '../../types/evite';
@@ -26,6 +25,7 @@ import { SpectrumColorPicker } from '../SpectrumColorPicker';
 import { TouchSlider } from '../TouchSlider';
 import { FontPairingsBar } from '../text-suite/FontPairingsBar';
 import { TextSpacingFxPanel } from '../text-suite/TextSpacingFxPanel';
+import { ArtisticFinishPicker } from '../text-suite/ArtisticFinishPicker';
 import { UnlinkedTextControls } from './UnlinkedTextControls';
 
 interface TypographyTabProps {
@@ -67,17 +67,6 @@ interface TypographyTabProps {
     options?: { coalesce?: boolean; record?: boolean }
   ) => void;
 }
-
-const TEXT_EFFECT_OPTIONS: { id: TextEffectMode; label: string }[] = [
-  { id: 'none', label: 'None' },
-  { id: 'gold', label: 'Liquid Gold Foil' },
-  { id: 'rose-gold', label: 'Rose Gold Foil' },
-  { id: 'silver', label: 'Silver Foil' },
-  { id: 'shadow', label: 'Soft Drop Shadow' },
-  { id: 'letterpress', label: 'Letterpress Stamp' },
-  { id: 'glow', label: 'Soft Glow' },
-  { id: 'outline', label: 'Editorial Outline' },
-];
 
 const TEXT_BACKDROP_OPTIONS: { id: TextBackdropStyle; label: string }[] = [
   { id: 'none', label: 'None' },
@@ -416,38 +405,27 @@ export function TypographyTab({
         </div>
       </div>
 
-      {/* Text Effects Selector (Headline & Accent) */}
+      {/* Unified Artistic Text Finishes (Headline/Accent OR Selected Custom Text Box) */}
       <div className="space-y-3 border-t border-[var(--iqc-divider)] pt-4">
-        <div>
-          <span className="mb-2 block text-[14px] font-semibold text-[var(--iqc-text)]">
-            Text effects (headline &amp; accent)
-          </span>
-          <div
-            role="radiogroup"
-            aria-label="Text effect"
-            className="grid grid-cols-2 gap-1.5"
-          >
-            {TEXT_EFFECT_OPTIONS.map((opt) => {
-              const active = styleConfig.textEffect === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => onUpdateStyle('textEffect', opt.id)}
-                  className={`min-h-[44px] rounded-[10px] border px-2.5 py-2 text-[12px] font-semibold transition-[background-color,border-color,color] duration-150 ${
-                    active
-                      ? 'border-[var(--iqc-accent)] bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)]'
-                      : 'border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] text-[var(--iqc-text-muted)] hover:border-[var(--iqc-accent)] hover:text-[var(--iqc-text)]'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
+        {selectedCustomBox ? (
+          <div className="space-y-2.5">
+            <ArtisticFinishPicker
+              label="Custom Text Box Finish"
+              value={selectedCustomBox.textEffect ?? 'none'}
+              previewColor={selectedCustomBox.color}
+              onChange={(next) =>
+                onUpdateCustomTextBox(selectedCustomBox.id, { textEffect: next })
+              }
+            />
           </div>
-        </div>
+        ) : (
+          <ArtisticFinishPicker
+            label="Artistic text finish (headline & accent)"
+            value={styleConfig.textEffect}
+            previewColor={styleConfig.headlineColor}
+            onChange={(next) => onUpdateStyle('textEffect', next)}
+          />
+        )}
 
         {/* Effect Intensity Slider (0% - 100%) */}
         <TouchSlider

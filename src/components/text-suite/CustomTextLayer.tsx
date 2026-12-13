@@ -2,12 +2,14 @@ import { useRef, useState } from 'react';
 import { Copy, Trash2 } from 'lucide-react';
 import type { CustomTextBox } from '../../types/evite';
 import { getFontStyleOption } from '../../data/templates';
+import { isGradientValue } from '../../utils/colorGradients';
 import {
-  getFallbackSolidColor,
-  getGradientTextCss,
-  isGradientValue,
-} from '../../utils/colorGradients';
+  getEviteTextFinishStyle,
+  isClippedFinishEffect,
+} from '../../utils/artistTextStyles';
 import { buildTextSuiteCss } from '../../utils/textSuitePresets';
+import { CurvedTextRenderer } from './CurvedTextRenderer';
+import { InlineCardTextEditor } from './InlineCardTextEditor';
 
 interface CustomTextLayerProps {
   boxes: CustomTextBox[];
@@ -37,6 +39,7 @@ export function CustomTextLayer({
   const canInteract =
     !isExporting && !hideBackgroundForOverlayCapture && Boolean(onUpdateBox);
   const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const dragRef = useRef<{
     mode: 'move' | 'resize';
@@ -138,12 +141,21 @@ export function CustomTextLayer({
   };
 
   return (
-    <div className="pointer-events-none absolute inset-0 z-[16]">
+    <div
+      data-custom-text-layer="true"
+      className="pointer-events-none absolute inset-0 z-[16]"
+    >
       {boxes.map((box) => {
         const isSelected = canInteract && selectedBoxId === box.id;
         const isDragging = draggingId === box.id;
+        const isEditing = canInteract && editingId === box.id;
         const fontOpt = getFontStyleOption(box.fontFamily);
         const isGrad = isGradientValue(box.color);
+        const boxEffect = box.textEffect ?? 'none';
+        const isClipped = isClippedFinishEffect(boxEffect) || isGrad;
+        const finishStyle = getEviteTextFinishStyle(boxEffect, box.color, 80, {
+          hasBackdrop: true,
+        });
 
         const suiteCss = buildTextSuiteCss(
           {
@@ -161,14 +173,25 @@ export function CustomTextLayer({
             shadowOpacity: box.shadowOpacity,
             shadowColor: box.shadowColor,
           },
-          { isClippedText: isGrad }
+          {
+            isClippedText: isClipped,
+            existingFilter:
+              typeof finishStyle.filter === 'string' ? finishStyle.filter : undefined,
+            existingTextShadow:
+              typeof finishStyle.textShadow === 'string'
+                ? finishStyle.textShadow
+                : undefined,
+          }
         );
 
         return (
           <div
             key={box.id}
             data-custom-text-box={box.id}
-            onPointerDown={(e) => startGesture('move', box, e)}
+            onPointerDown={(e) => {
+              if (isEditing) return;
+              startGesture('move', box, e);
+            }}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerEnd}
             onPointerCancel={handlePointerEnd}
@@ -178,6 +201,17 @@ export function CustomTextLayer({
                 onSelectBox?.(box.id);
               }
             }}
+            onDoubleClick={(e) => {
+              if (!canInteract) return;
+              e.stopPropagation();
+              onSelectBox?.(box.id);
+              setEditingId(box.id);
+            }}
+            title={
+              canInteract && !isEditing
+                ? 'Drag to move • Double-click to edit'
+                : undefined
+            }
             style={{
               left: `${box.x}%`,
               top: `${box.y}%`,
@@ -185,7 +219,7 @@ export function CustomTextLayer({
               transform: `translate(-50%, -50%)${box.rotation ? ` rotate(${box.rotation}deg)` : ''}`,
             }}
             className={`absolute rounded-lg px-2 py-1 ${
-              canInteract
+              canInteract && !isEditing
                 ? `pointer-events-auto touch-none select-none ${
                     isDragging
                       ? 'cursor-grabbing outline outline-2 outline-dashed outline-[#C8A23A] outline-offset-2'
@@ -193,11 +227,13 @@ export function CustomTextLayer({
                         ? 'cursor-grab outline outline-1 outline-dashed outline-[#C8A23A] outline-offset-2'
                         : 'cursor-grab hover:outline hover:outline-1 hover:outline-dashed hover:outline-[#C8A23A]/55 hover:outline-offset-2'
                   }`
-                : ''
+                : isEditing
+                  ? 'pointer-events-auto'
+                  : ''
             }`}
           >
             {/* Floating Quick Duplicate / Delete Badge (Editor Only — Never Exported) */}
-            {isSelected && !isExporting && !hideBackgroundForOverlayCapture && (
+            {isSelected && !isEditing && !isExporting && !hideBackgroundForOverlayCapture && (
               <div
                 onPointerDown={(e) => e.stopPropagation()}
                 className="absolute -top-8 right-0 z-20 flex items-center gap-1 rounded-full border border-[#C8A23A]/60 bg-[#0B1220]/92 px-1.5 py-0.5 shadow-md backdrop-blur-sm"
@@ -234,7 +270,7 @@ export function CustomTextLayer({
             )}
 
             {/* Side Width Resize Handle (Editor Only — Never Exported) */}
-            {isSelected && !isExporting && !hideBackgroundForOverlayCapture && (
+            {isSelected && !isEditing && !isExporting && !hideBackgroundForOverlayCapture && (
               <div
                 aria-label="Resize custom text box width"
                 title="Drag to resize width"
@@ -246,20 +282,59 @@ export function CustomTextLayer({
               />
             )}
 
-            <p
-              className="w-full whitespace-pre-wrap break-words"
-              style={{
-                fontFamily: fontOpt.bodyFontFamily,
-                fontSize: `${box.fontSize}px`,
-                fontWeight: box.fontWeight,
-                ...(isGrad
-                  ? getGradientTextCss(box.color)
-                  : { color: getFallbackSolidColor(box.color, '#1B3B2B') }),
-                ...suiteCss,
-              }}
-            >
-              {box.text || 'Custom Text'}
-            </p>
+            {isEditing ? (
+              <InlineCardTextEditor
+                initialValue={box.text}
+                multiline
+                maxLength={220}
+                placeholder="Type your note..."
+                fontFamily={fontOpt.bodyFontFamily}
+                fontSize={box.fontSize}
+                fontWeight={box.fontWeight}
+                letterSpacing={box.letterSpacing}
+                lineHeight={box.lineHeight}
+                textAlign={box.textAlign}
+                color={box.color}
+                onCommit={(nextText) => {
+                  setEditingId(null);
+                  if (nextText !== box.text) {
+                    onUpdateBox?.(box.id, { text: nextText }, { record: true });
+                  }
+                }}
+                onCancel={() => setEditingId(null)}
+              />
+            ) : (
+              <CurvedTextRenderer
+                as="p"
+                text={box.text || 'Custom Text'}
+                curveAmount={box.curveAmount ?? 0}
+                fontFamily={fontOpt.bodyFontFamily}
+                fontSize={box.fontSize}
+                fontWeight={box.fontWeight}
+                letterSpacing={box.letterSpacing}
+                textTransform={box.textTransform}
+                color={box.color}
+                textEffect={boxEffect}
+                effectIntensity={80}
+                outlineEnabled={box.outlineEnabled}
+                outlineWidth={box.outlineWidth}
+                outlineColor={box.outlineColor}
+                shadowEnabled={box.shadowEnabled}
+                shadowBlur={box.shadowBlur}
+                shadowOffsetX={box.shadowOffsetX}
+                shadowOffsetY={box.shadowOffsetY}
+                shadowOpacity={box.shadowOpacity}
+                shadowColor={box.shadowColor}
+                className="w-full whitespace-pre-wrap break-words"
+                style={{
+                  fontFamily: fontOpt.bodyFontFamily,
+                  fontSize: `${box.fontSize}px`,
+                  fontWeight: box.fontWeight,
+                  ...finishStyle,
+                  ...suiteCss,
+                }}
+              />
+            )}
           </div>
         );
       })}
