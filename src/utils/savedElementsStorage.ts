@@ -47,7 +47,7 @@ function normalizeSavedItem(
     rawCat === 'Custom' ? 'General / Accents' : rawCat;
   const normalizedSub: HolidaySubcategory | null =
     normalizedCat === 'Holidays'
-      ? normalizeHolidaySubcategory(raw.subcategory) ?? 'Christmas'
+      ? normalizeHolidaySubcategory(raw.subcategory) ?? null
       : null;
 
   return {
@@ -125,7 +125,7 @@ export function saveElementToCategory(
     normCat === 'Custom' ? 'General / Accents' : normCat;
   const targetSub: HolidaySubcategory | null =
     targetCat === 'Holidays'
-      ? normalizeHolidaySubcategory(subcategory) ?? 'Christmas'
+      ? normalizeHolidaySubcategory(subcategory) ?? null
       : null;
 
   const matchIdx = existing.findIndex(
@@ -191,7 +191,7 @@ export function moveSavedElementCategory(
     normCat === 'Custom' ? 'General / Accents' : normCat;
   const targetSub: HolidaySubcategory | null =
     targetCat === 'Holidays'
-      ? normalizeHolidaySubcategory(newSubcategory) ?? 'Christmas'
+      ? normalizeHolidaySubcategory(newSubcategory) ?? null
       : null;
 
   let movedItem: SavedCustomElement | null = null;
@@ -235,12 +235,74 @@ export function deleteSavedElement(
 
 export function getSavedElementsByCategory(
   storageKey: SavedElementsStorageKey,
-  category: 'all' | 'featured' | ElementMainCategory
+  category: 'all' | 'featured' | ElementMainCategory,
+  subcategory?: 'all' | HolidaySubcategory | null
 ): SavedCustomElement[] {
   const items = readSavedElementsFromStorage(storageKey);
   if (category === 'all' || category === 'featured' || category === 'Custom') {
     return items;
   }
   const targetCat = normalizeElementCategory(category);
-  return items.filter((item) => normalizeElementCategory(item.category) === targetCat);
+  return items.filter((item) => {
+    if (normalizeElementCategory(item.category) !== targetCat) return false;
+    if (
+      targetCat === 'Holidays' &&
+      subcategory &&
+      subcategory !== 'all'
+    ) {
+      return item.subcategory === subcategory;
+    }
+    return true;
+  });
+}
+
+/**
+ * Downscales large uploaded raster images (PNG/JPG/WebP) to a crisp max dimension
+ * (default 1024px) before storing in localStorage so storage doesn't fill up quickly.
+ * SVG and GIF data URLs are returned untouched so vector crispness & animation stay intact.
+ */
+export async function downscaleImageDataUrlForStorage(
+  dataUrl: string,
+  maxDimension = 1024
+): Promise<string> {
+  if (
+    !dataUrl.startsWith('data:image/') ||
+    dataUrl.startsWith('data:image/svg+xml') ||
+    dataUrl.startsWith('data:image/gif')
+  ) {
+    return dataUrl;
+  }
+
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const w = img.naturalWidth || img.width;
+      const h = img.naturalHeight || img.height;
+      if (w <= maxDimension && h <= maxDimension) {
+        resolve(dataUrl);
+        return;
+      }
+      const scale = maxDimension / Math.max(w, h);
+      const targetW = Math.max(1, Math.round(w * scale));
+      const targetH = Math.max(1, Math.round(h * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        resolve(dataUrl);
+        return;
+      }
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, 0, 0, targetW, targetH);
+      try {
+        resolve(canvas.toDataURL('image/png'));
+      } catch {
+        resolve(dataUrl);
+      }
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
 }

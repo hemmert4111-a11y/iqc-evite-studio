@@ -89,6 +89,7 @@ import {
   type DraggedElementPayload,
 } from '../elements/ElementCategoryDropBar';
 import { ElementDeleteConfirmModal } from '../elements/ElementDeleteConfirmModal';
+import { UploadCustomAssetCard } from '../elements/UploadCustomAssetCard';
 
 type ElementCategoryFilter = 'featured' | 'animated-effects' | ElementMainCategory;
 
@@ -309,11 +310,16 @@ export function ElementsTab({
   const [publishing, setPublishing] = useState(false);
   const [publishNotice, setPublishNotice] = useState<string | null>(null);
   const [activeDrag, setActiveDrag] = useState<DraggedElementPayload | null>(null);
+  const [pendingHolidayDrop, setPendingHolidayDrop] =
+    useState<DraggedElementPayload | null>(null);
   const [pendingDeleteItem, setPendingDeleteItem] = useState<SavedCustomElement | null>(
     null
   );
   const [saveTargetCategory, setSaveTargetCategory] =
     useState<Exclude<ElementMainCategory, 'Custom'>>('General / Accents');
+  const [saveTargetSubcategory, setSaveTargetSubcategory] = useState<
+    'all' | HolidaySubcategory
+  >('all');
   const [categoryToast, setCategoryToast] = useState<{
     kind: 'success' | 'error';
     message: string;
@@ -380,6 +386,18 @@ export function ElementsTab({
       const norm = normalizeElementCategory(ce.category);
       const bucket = norm === 'Custom' ? 'General / Accents' : norm;
       counts[bucket] = (counts[bucket] ?? 0) + 1;
+    }
+    return counts;
+  }, [scopedCustomElements]);
+
+  // Count locally saved items per Holiday sub-category for sub-category pill badges
+  const holidaySubcategoryCounts = useMemo<Record<string, number>>(() => {
+    const counts: Record<string, number> = {};
+    for (const ce of scopedCustomElements) {
+      if (ce.fromSupabase) continue;
+      if (normalizeElementCategory(ce.category) === 'Holidays' && ce.subcategory) {
+        counts[ce.subcategory] = (counts[ce.subcategory] ?? 0) + 1;
+      }
     }
     return counts;
   }, [scopedCustomElements]);
@@ -548,63 +566,60 @@ export function ElementsTab({
     }
   };
 
-  const handleSavePendingToCategory = (
-    targetCat: Exclude<ElementMainCategory, 'Custom'>
-  ) => {
+  const handleSavePendingLocally = () => {
     if (!pendingDraft) return;
+    const sub: HolidaySubcategory | null =
+      saveTargetCategory === 'Holidays' && saveTargetSubcategory !== 'all'
+        ? saveTargetSubcategory
+        : null;
     const res = onSaveBuyerCustomElement({
       name: pendingDraft.name,
       elementUrl: pendingDraft.elementUrl,
       mediaType: pendingDraft.mediaType,
       itemKind,
-      category: targetCat,
-      subcategory: targetCat === 'Holidays' ? 'Christmas' : null,
+      category: saveTargetCategory,
+      subcategory: sub,
       defaultAnimation: 'none',
       isFeatured: false,
       fromSupabase: false,
     });
-
     if (res && !res.ok && res.error) {
       showCategoryToast(res.error, 'error');
       return;
     }
-
     setPendingDraft({
       ...pendingDraft,
       id: res && 'savedItem' in res ? res.savedItem?.id ?? pendingDraft.id : pendingDraft.id,
       savedLocally: true,
-      savedCategory: targetCat,
+      savedCategory: saveTargetCategory,
     });
-    setSaveTargetCategory(targetCat);
-    setPublishCategory(targetCat);
-    showCategoryToast(`Saved "${pendingDraft.name}" to ${targetCat}`);
+    setPublishCategory(saveTargetCategory);
+    if (sub) setPublishSubcategory(sub);
+    showCategoryToast(
+      `Saved "${pendingDraft.name}" to ${sub ? `${saveTargetCategory} • ${sub}` : saveTargetCategory}`
+    );
   };
 
-  const handleSavePendingLocally = () => {
-    if (!pendingDraft) return;
-    handleSavePendingToCategory(saveTargetCategory);
-  };
-
-  const handleDropToCategory = (
+  const executeDropToCategory = (
+    payload: DraggedElementPayload,
     targetCat: Exclude<ElementMainCategory, 'Custom'>,
-    droppedPayload: DraggedElementPayload | null
+    targetSub: HolidaySubcategory | null
   ) => {
-    const payload = droppedPayload ?? activeDrag;
-    setActiveDrag(null);
-    if (!payload) return;
+    const cleanSub = targetCat === 'Holidays' ? targetSub : null;
+    const label = cleanSub ? `${targetCat} • ${cleanSub}` : targetCat;
 
     if (payload.source === 'saved' && payload.id && onMoveBuyerCustomElement) {
       const res = onMoveBuyerCustomElement(
         payload.id,
         itemKind,
         targetCat,
-        targetCat === 'Holidays' ? 'Christmas' : null
+        cleanSub
       );
       if (!res.ok && res.error) {
         showCategoryToast(res.error, 'error');
         return;
       }
-      showCategoryToast(`Moved "${payload.name}" to ${targetCat}`);
+      showCategoryToast(`Moved "${payload.name}" to ${label}`);
       return;
     }
 
@@ -614,7 +629,7 @@ export function ElementsTab({
       mediaType: payload.mediaType,
       itemKind,
       category: targetCat,
-      subcategory: targetCat === 'Holidays' ? 'Christmas' : null,
+      subcategory: cleanSub,
       defaultAnimation: 'none',
       isFeatured: false,
       fromSupabase: false,
@@ -632,8 +647,35 @@ export function ElementsTab({
       });
       setSaveTargetCategory(targetCat);
       setPublishCategory(targetCat);
+      if (cleanSub) setPublishSubcategory(cleanSub);
     }
-    showCategoryToast(`Saved "${payload.name}" to ${targetCat}`);
+    showCategoryToast(`Saved "${payload.name}" to ${label}`);
+  };
+
+  const handleDropToCategory = (
+    targetCat: Exclude<ElementMainCategory, 'Custom'>,
+    droppedPayload: DraggedElementPayload | null,
+    explicitSubcategory?: HolidaySubcategory | null
+  ) => {
+    const payload = droppedPayload ?? activeDrag;
+    setActiveDrag(null);
+    if (!payload) return;
+
+    if (targetCat === 'Holidays') {
+      if (explicitSubcategory !== undefined) {
+        setPendingHolidayDrop(null);
+        executeDropToCategory(payload, 'Holidays', explicitSubcategory);
+      } else if (selectedCategory === 'Holidays' && selectedHoliday !== 'all') {
+        setPendingHolidayDrop(null);
+        executeDropToCategory(payload, 'Holidays', selectedHoliday);
+      } else {
+        setPendingHolidayDrop(payload);
+      }
+      return;
+    }
+
+    setPendingHolidayDrop(null);
+    executeDropToCategory(payload, targetCat, null);
   };
 
   const handleDropToDelete = (droppedPayload: DraggedElementPayload | null) => {
@@ -930,16 +972,30 @@ export function ElementsTab({
             </select>
           </div>
         )}
-        {/* Interactive Category Drop Bar (Drag-and-Drop Save/Move + Quick Retrieval) */}
+        {/* Interactive Category Drop Bar (Drag-and-Drop Save/Move + Holiday Sub-Category Pills) */}
         <ElementCategoryDropBar
           selectedCategory={selectedCategory}
+          selectedHoliday={selectedHoliday}
           isDraggingItem={Boolean(activeDrag)}
           isDraggingSavedItem={activeDrag?.source === 'saved'}
           categoryCounts={savedCategoryCounts}
+          holidaySubcategoryCounts={holidaySubcategoryCounts}
+          pendingHolidayDrop={pendingHolidayDrop}
+          onConfirmHolidaySubcategory={(sub) => {
+            if (!pendingHolidayDrop) return;
+            const p = pendingHolidayDrop;
+            setPendingHolidayDrop(null);
+            executeDropToCategory(p, 'Holidays', sub);
+          }}
+          onCancelHolidaySubcategory={() => setPendingHolidayDrop(null)}
           onSelectCategory={(cat) => {
             setSelectedCategory(cat);
             setSaveTargetCategory(cat);
             if (cat !== 'Holidays') setSelectedHoliday('all');
+          }}
+          onSelectHoliday={(sub) => {
+            setSelectedHoliday(sub);
+            setSaveTargetSubcategory(sub);
           }}
           onDropToCategory={handleDropToCategory}
           onDropToDelete={handleDropToDelete}
@@ -961,6 +1017,80 @@ export function ElementsTab({
           </div>
         )}
       </div>
+
+      {/* Dedicated "Upload My Own Element / Sticker" Card (with Remove BG + Category/Sub-Category Save) */}
+      <UploadCustomAssetCard
+        itemKind={itemKind}
+        defaultCategory={getDefaultSaveCategory()}
+        defaultSubcategory={
+          selectedCategory === 'Holidays' && selectedHoliday !== 'all'
+            ? selectedHoliday
+            : null
+        }
+        isAdminSignedIn={isAdminSignedIn}
+        downloadAccess={downloadAccess}
+        onRequestUnlockCheckout={onRequestUnlockCheckout}
+        onStartDrag={setActiveDrag}
+        onEndDrag={() => setActiveDrag(null)}
+        onSaveToCategory={(input) => {
+          const res = onSaveBuyerCustomElement({
+            name: input.name,
+            elementUrl: input.elementUrl,
+            mediaType: input.mediaType,
+            itemKind,
+            category: input.category,
+            subcategory: input.subcategory,
+            defaultAnimation: 'none',
+            isFeatured: false,
+            fromSupabase: false,
+          });
+          if (res && !res.ok && res.error) {
+            showCategoryToast(res.error, 'error');
+            return { ok: false, error: res.error };
+          }
+          const label = input.subcategory
+            ? `${input.category} • ${input.subcategory}`
+            : input.category;
+          showCategoryToast(`Saved "${input.name}" to ${label}`);
+          return { ok: true };
+        }}
+        onAddToCanvas={(input) => {
+          onAddElement('custom', {
+            customUrl: input.elementUrl,
+            customLabel: input.name,
+            mediaType: input.mediaType,
+            defaultAnimation: 'none',
+          });
+        }}
+        onDownloadAsset={(url, name, mediaType) => {
+          triggerGatedAssetDownload(
+            url,
+            name,
+            mediaType,
+            downloadAccess,
+            onRequestUnlockCheckout
+          );
+        }}
+        onPublishToStudio={
+          isAdminSignedIn && onPublishToTemplates
+            ? async (input) => {
+                await onPublishToTemplates({
+                  name: input.name,
+                  elementUrl: input.elementUrl,
+                  mediaType: input.mediaType,
+                  itemKind,
+                  category: input.category,
+                  subcategory: input.subcategory,
+                  isFeatured: false,
+                });
+                const label = input.subcategory
+                  ? `${input.category} • ${input.subcategory}`
+                  : input.category;
+                showCategoryToast(`Published "${input.name}" to ${label}`);
+              }
+            : undefined
+        }
+      />
 
       {/* Category-Locked AI Generator (Elements AI in Elements tab; Stickers AI in Stickers tab) */}
       <div className="space-y-2.5 rounded-[14px] border border-[var(--iqc-gold-border)]/60 bg-[var(--iqc-gold-bg)]/25 p-3">
@@ -1193,16 +1323,19 @@ export function ElementsTab({
                 Add to Canvas
               </button>
 
-              {/* Mobile / Touch Fallback: Pick Category & Save Locally in 1 tap */}
-              <div className="col-span-2 flex items-center gap-1.5">
+              {/* Mobile / Touch Fallback: Pick Category & Sub-Category + Save Locally in 1 tap */}
+              <div className="col-span-2 flex flex-wrap items-center gap-1.5">
                 <select
                   aria-label="Save to category"
                   value={saveTargetCategory}
-                  onChange={(e) =>
-                    setSaveTargetCategory(
-                      e.target.value as Exclude<ElementMainCategory, 'Custom'>
-                    )
-                  }
+                  onChange={(e) => {
+                    const nextCat = e.target.value as Exclude<
+                      ElementMainCategory,
+                      'Custom'
+                    >;
+                    setSaveTargetCategory(nextCat);
+                    if (nextCat !== 'Holidays') setSaveTargetSubcategory('all');
+                  }}
                   className="min-h-[44px] flex-1 rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-2.5 text-[12px] font-medium text-[var(--iqc-text)] focus:border-[var(--iqc-accent)] focus:outline-none"
                 >
                   {ELEMENT_DROP_CATEGORIES.map((cat) => (
@@ -1211,6 +1344,25 @@ export function ElementsTab({
                     </option>
                   ))}
                 </select>
+                {saveTargetCategory === 'Holidays' && (
+                  <select
+                    aria-label="Save to holiday sub-category"
+                    value={saveTargetSubcategory}
+                    onChange={(e) =>
+                      setSaveTargetSubcategory(
+                        e.target.value as 'all' | HolidaySubcategory
+                      )
+                    }
+                    className="min-h-[44px] rounded-[10px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] px-2 text-[12px] font-medium text-[var(--iqc-text)] focus:border-[var(--iqc-accent)] focus:outline-none"
+                  >
+                    <option value="all">All Holidays</option>
+                    {MAJOR_HOLIDAY_SUBCATEGORIES.map((sub) => (
+                      <option key={sub} value={sub}>
+                        {sub}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <button
                   type="button"
                   onClick={handleSavePendingLocally}
