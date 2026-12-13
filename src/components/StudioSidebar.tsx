@@ -31,6 +31,10 @@ import type { DownloadAccessState } from '../utils/downloadGate';
 import type { TextElementRole, TextElementStyle } from '../utils/textElements';
 import type { DesignerFontPairing } from '../utils/textSuitePresets';
 import type { AiWordingVariation } from './text-suite/AiWordingAssistant';
+import type {
+  SavedLocalTemplate,
+  SaveTemplateInput,
+} from '../utils/savedTemplatesStorage';
 
 export type StudioTabId =
   | 'templates'
@@ -117,6 +121,25 @@ interface StudioSidebarProps {
   onUploadTemplate: (file: File) => void;
   onApplyGeneratedBackground: (imageUrl: string, suggestedName: string) => void;
   onRemoveCustomTemplate: (templateId: string) => void;
+  onSaveLocalTemplateToCategory?: (
+    input: SaveTemplateInput,
+    category: StudioMainCategory,
+    subcategory?: HolidaySubcategory | null
+  ) => Promise<{ ok: boolean; item?: SavedLocalTemplate; error?: string }>;
+  onMoveLocalTemplateCategory?: (
+    id: string,
+    newCategory: StudioMainCategory,
+    newSubcategory?: HolidaySubcategory | null
+  ) => Promise<{ ok: boolean; item?: SavedLocalTemplate; error?: string }>;
+  onDeleteLocalTemplate?: (id: string) => Promise<{ ok: boolean; error?: string }>;
+  onAdminQuickPublishTemplate?: (input: {
+    name: string;
+    imageUrl: string;
+    category: StudioMainCategory;
+    subcategory?: HolidaySubcategory | null;
+    aspectRatio: StudioStyleConfig['aspectRatio'];
+    draftId?: string;
+  }) => Promise<EviteTemplate>;
   onAdminMoveTemplate?: (
     template: EviteTemplate,
     nextCategory: StudioMainCategory,
@@ -244,6 +267,10 @@ export function StudioSidebar({
   onUploadTemplate,
   onApplyGeneratedBackground,
   onRemoveCustomTemplate,
+  onSaveLocalTemplateToCategory,
+  onMoveLocalTemplateCategory,
+  onDeleteLocalTemplate,
+  onAdminQuickPublishTemplate,
   onAdminMoveTemplate,
   onAdminDeleteTemplate,
   onReset,
@@ -328,6 +355,10 @@ export function StudioSidebar({
             onUploadTemplate={onUploadTemplate}
             onApplyGeneratedBackground={onApplyGeneratedBackground}
             onRemoveCustomTemplate={onRemoveCustomTemplate}
+            onSaveLocalTemplateToCategory={onSaveLocalTemplateToCategory}
+            onMoveLocalTemplateCategory={onMoveLocalTemplateCategory}
+            onDeleteLocalTemplate={onDeleteLocalTemplate}
+            onAdminQuickPublishTemplate={onAdminQuickPublishTemplate}
             onAdminMoveTemplate={onAdminMoveTemplate}
             onAdminDeleteTemplate={onAdminDeleteTemplate}
             onSelectGalleryFrame={onSelectGalleryFrame}

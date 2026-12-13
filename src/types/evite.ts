@@ -497,6 +497,7 @@ export interface EviteTemplate {
   frameMaskScale?: number | null;
   framePosition?: FramePosition | null;
   isCustom?: boolean;
+  isLocalSaved?: boolean;
   fromSupabase?: boolean;
 }
 

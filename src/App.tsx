@@ -69,7 +69,17 @@ import {
   saveAdminCustomElement,
   saveAdminCustomFrame,
   updateTemplateCategory,
+  uploadAdminTemplate,
 } from './services/templateService';
+import {
+  deleteSavedTemplate,
+  listSavedTemplates,
+  moveSavedTemplateCategory,
+  savedLocalTemplateToEviteTemplate,
+  saveTemplateToCategory,
+  type SavedLocalTemplate,
+  type SaveTemplateInput,
+} from './utils/savedTemplatesStorage';
 import { processCustomFrameImage } from './utils/frameTransparency';
 import {
   readArtistDraftsFromStorage,
@@ -272,6 +282,7 @@ export default function App() {
   } = useHistoryState<EviteDesign>(() => initialStudio.design);
 
   const [remoteTemplates, setRemoteTemplates] = useState<EviteTemplate[]>(EVITE_TEMPLATES);
+  const [savedLocalTemplates, setSavedLocalTemplates] = useState<SavedLocalTemplate[]>([]);
   const [customTemplates, setCustomTemplates] = useState<EviteTemplate[]>(
     () => initialStudio.customTemplates
   );
@@ -447,10 +458,25 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [undo, redo]);
 
-  const allTemplates = useMemo(
-    () => [...remoteTemplates, ...customTemplates],
-    [remoteTemplates, customTemplates]
-  );
+  // Load persisted locally saved custom background templates from IndexedDB on mount
+  useEffect(() => {
+    let active = true;
+    void listSavedTemplates().then((rows) => {
+      if (active && rows.length > 0) {
+        setSavedLocalTemplates(rows);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const allTemplates = useMemo(() => {
+    const localEviteTemplates = savedLocalTemplates.map(savedLocalTemplateToEviteTemplate);
+    const localIds = new Set(localEviteTemplates.map((t) => t.id));
+    const uniqueCustom = customTemplates.filter((t) => !localIds.has(t.id));
+    return [...uniqueCustom, ...localEviteTemplates, ...remoteTemplates];
+  }, [remoteTemplates, savedLocalTemplates, customTemplates]);
 
   const activeTemplate = useMemo(
     () => getTemplateById(design.templateId, allTemplates),
@@ -862,11 +888,19 @@ export default function App() {
 
       const applyUploadedTemplate = (mediaUrl: string) => {
         void probeMediaDimensions(mediaUrl, mediaType).then((dims) => {
+          const detectedRatio = dims
+            ? detectOrientationFromDimensions(
+                dims.width,
+                dims.height,
+                design.styleConfig.aspectRatio
+              )
+            : design.styleConfig.aspectRatio;
           const newTemplate: EviteTemplate = {
             id: `custom-${Date.now().toString(36)}`,
             name: baseName || (mediaType === 'video' ? 'Custom Video' : 'Custom Upload'),
-            category: 'Minimalist',
+            category: 'Custom',
             imageUrl: mediaUrl,
+            aspectRatio: detectedRatio,
             defaultTextColor: '#FFFDF8',
             recommendedBackdrop: 'soft',
             mediaType,
@@ -874,13 +908,6 @@ export default function App() {
           };
           setCustomTemplates((prev) => [newTemplate, ...prev]);
           setDesign((prev) => {
-            const detectedRatio = dims
-              ? detectOrientationFromDimensions(
-                  dims.width,
-                  dims.height,
-                  prev.styleConfig.aspectRatio
-                )
-              : prev.styleConfig.aspectRatio;
             return {
               ...prev,
               templateId: newTemplate.id,
@@ -929,24 +956,25 @@ export default function App() {
   const handleApplyGeneratedBackground = useCallback(
     (imageUrl: string, suggestedName: string) => {
       void probeMediaDimensions(imageUrl, 'image').then((dims) => {
+        const detectedRatio = dims
+          ? detectOrientationFromDimensions(
+              dims.width,
+              dims.height,
+              design.styleConfig.aspectRatio
+            )
+          : design.styleConfig.aspectRatio;
         const newTemplate: EviteTemplate = {
           id: `ai-bg-${Date.now().toString(36)}`,
           name: suggestedName || 'AI Background',
-          category: 'Minimalist',
+          category: 'Custom',
           imageUrl,
+          aspectRatio: detectedRatio,
           defaultTextColor: design.styleConfig.headlineColor,
           recommendedBackdrop: 'none',
           isCustom: true,
         };
         setCustomTemplates((prev) => [newTemplate, ...prev]);
         setDesign((prev) => {
-          const detectedRatio = dims
-            ? detectOrientationFromDimensions(
-                dims.width,
-                dims.height,
-                prev.styleConfig.aspectRatio
-              )
-            : prev.styleConfig.aspectRatio;
           const switchedOrientation = detectedRatio !== prev.styleConfig.aspectRatio;
           return {
             ...prev,
@@ -960,7 +988,177 @@ export default function App() {
         });
       });
     },
-    [design.styleConfig.headlineColor, setDesign]
+    [design.styleConfig.aspectRatio, design.styleConfig.headlineColor, setDesign]
+  );
+
+  // IndexedDB Local Custom Background Template handlers (Save, Move, Delete) + Admin Quick Publish
+  const handleSaveLocalTemplateToCategory = useCallback(
+    async (
+      input: SaveTemplateInput,
+      category: StudioMainCategory,
+      subcategory?: HolidaySubcategory | null
+    ): Promise<{ ok: boolean; item?: SavedLocalTemplate; error?: string }> => {
+      let dataUrl = input.mediaDataUrl;
+      let mimeType = input.mimeType || 'image/png';
+      // Convert transient blob: URLs to persistent data URLs before saving to IndexedDB
+      if (dataUrl.startsWith('blob:')) {
+        try {
+          const resp = await fetch(dataUrl);
+          const blob = await resp.blob();
+          mimeType = blob.type || mimeType;
+          dataUrl = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () =>
+              typeof reader.result === 'string'
+                ? resolve(reader.result)
+                : reject(new Error('Failed to read media'));
+            reader.onerror = () => reject(new Error('Failed to read media'));
+            reader.readAsDataURL(blob);
+          });
+        } catch {
+          return { ok: false, error: 'Could not read uploaded media for saving.' };
+        }
+      }
+
+      const res = await saveTemplateToCategory(
+        { ...input, mediaDataUrl: dataUrl, mimeType },
+        category,
+        subcategory
+      );
+      if (res.ok && res.item) {
+        const savedItem = res.item;
+        setSavedLocalTemplates((prev) => [
+          savedItem,
+          ...prev.filter((t) => t.id !== savedItem.id),
+        ]);
+        // Remove transient unsaved session entry and keep canvas pointing at the saved ID
+        setCustomTemplates((prev) =>
+          prev.filter(
+            (t) => t.id !== input.id && t.imageUrl !== input.mediaDataUrl
+          )
+        );
+        setDesign((prev) =>
+          prev.templateId === input.id
+            ? { ...prev, templateId: savedItem.id }
+            : prev
+        );
+      }
+      return res;
+    },
+    [setDesign]
+  );
+
+  const handleMoveLocalTemplateCategory = useCallback(
+    async (
+      id: string,
+      newCategory: StudioMainCategory,
+      newSubcategory?: HolidaySubcategory | null
+    ): Promise<{ ok: boolean; item?: SavedLocalTemplate; error?: string }> => {
+      const res = await moveSavedTemplateCategory(id, newCategory, newSubcategory);
+      if (res.ok && res.item) {
+        const moved = res.item;
+        setSavedLocalTemplates((prev) =>
+          prev.map((t) => (t.id === moved.id ? moved : t))
+        );
+      }
+      return res;
+    },
+    []
+  );
+
+  const handleDeleteLocalTemplate = useCallback(
+    async (id: string): Promise<{ ok: boolean; error?: string }> => {
+      const res = await deleteSavedTemplate(id);
+      if (res.ok) {
+        setSavedLocalTemplates((prev) => prev.filter((t) => t.id !== id));
+        setCustomTemplates((prev) => prev.filter((t) => t.id !== id));
+        setDesign((prev) => {
+          if (prev.templateId !== id) return prev;
+          const fallback = remoteTemplates[0] ?? EVITE_TEMPLATES[0];
+          return {
+            ...prev,
+            templateId: fallback.id,
+            textColor: fallback.defaultTextColor,
+            styleConfig: {
+              ...prev.styleConfig,
+              headlineColor: fallback.defaultTextColor,
+              bodyColor: fallback.defaultTextColor,
+            },
+          };
+        });
+      }
+      return res;
+    },
+    [remoteTemplates, setDesign]
+  );
+
+  const handleAdminQuickPublishTemplate = useCallback(
+    async (input: {
+      name: string;
+      imageUrl: string;
+      category: StudioMainCategory;
+      subcategory?: HolidaySubcategory | null;
+      aspectRatio: StudioStyleConfig['aspectRatio'];
+      draftId?: string;
+    }): Promise<EviteTemplate> => {
+      let published: EviteTemplate;
+      if (input.imageUrl.startsWith('data:') || input.imageUrl.startsWith('blob:')) {
+        const resp = await fetch(input.imageUrl);
+        const blob = await resp.blob();
+        const ext = blob.type.includes('webp')
+          ? 'webp'
+          : blob.type.includes('jpeg')
+            ? 'jpg'
+            : blob.type.includes('gif')
+              ? 'gif'
+              : blob.type.includes('mp4')
+                ? 'mp4'
+                : blob.type.includes('webm')
+                  ? 'webm'
+                  : 'png';
+        const file = new File([blob], `template-${Date.now()}.${ext}`, {
+          type: blob.type || 'image/png',
+        });
+        published = await uploadAdminTemplate({
+          file,
+          name: input.name,
+          category: input.category,
+          subcategory: input.category === 'Holidays' ? (input.subcategory ?? 'Christmas') : null,
+          isFeatured: false,
+          defaultTextColor: design.styleConfig.headlineColor,
+          defaultFontStyle: design.fontStyle,
+          defaultLayout: design.styleConfig.layoutPreset,
+          aspectRatio: input.aspectRatio,
+        });
+      } else {
+        published = await publishTemplateUrl({
+          name: input.name,
+          category: input.category,
+          subcategory: input.category === 'Holidays' ? (input.subcategory ?? 'Christmas') : null,
+          isFeatured: false,
+          imageUrl: input.imageUrl,
+          defaultTextColor: design.styleConfig.headlineColor,
+          defaultFontStyle: design.fontStyle,
+          defaultLayout: design.styleConfig.layoutPreset,
+          aspectRatio: input.aspectRatio,
+        });
+      }
+      setRemoteTemplates((prev) => [
+        published,
+        ...prev.filter((t) => t.id !== published.id),
+      ]);
+      if (input.draftId) {
+        setCustomTemplates((prev) => prev.filter((t) => t.id !== input.draftId));
+      }
+      setDesign((prev) => ({ ...prev, templateId: published.id }));
+      return published;
+    },
+    [
+      design.fontStyle,
+      design.styleConfig.headlineColor,
+      design.styleConfig.layoutPreset,
+      setDesign,
+    ]
   );
 
   const handleRemoveCustomTemplate = useCallback(
@@ -2691,6 +2889,10 @@ export default function App() {
                 onUploadTemplate={handleUploadTemplate}
                 onApplyGeneratedBackground={handleApplyGeneratedBackground}
                 onRemoveCustomTemplate={handleRemoveCustomTemplate}
+                onSaveLocalTemplateToCategory={handleSaveLocalTemplateToCategory}
+                onMoveLocalTemplateCategory={handleMoveLocalTemplateCategory}
+                onDeleteLocalTemplate={handleDeleteLocalTemplate}
+                onAdminQuickPublishTemplate={handleAdminQuickPublishTemplate}
                 onAdminMoveTemplate={handleAdminMoveTemplate}
                 onAdminDeleteTemplate={handleAdminDeleteTemplate}
                 onReset={handleReset}

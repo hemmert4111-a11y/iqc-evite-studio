@@ -1,14 +1,17 @@
-import { lazy, Suspense, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Ban,
+  Bookmark,
   Check,
   CheckCircle2,
   ChevronDown,
   Film,
   FolderInput,
   Frame,
+  GripVertical,
   Image,
   ImagePlus,
+  Loader2,
   RectangleHorizontal,
   RectangleVertical,
   RotateCcw,
@@ -49,6 +52,17 @@ import {
 } from '../../utils/frameTransparency';
 import { TouchSlider } from '../TouchSlider';
 import { AiBackgroundGenerator } from '../AiBackgroundGenerator';
+import {
+  TEMPLATE_DRAG_MIME,
+  TemplateCategoryDropBar,
+  type DraggedTemplatePayload,
+} from '../templates/TemplateCategoryDropBar';
+import { SavedTemplateDeleteModal } from '../templates/SavedTemplateDeleteModal';
+import {
+  TEMPLATE_DROP_CATEGORIES,
+  type SavedLocalTemplate,
+  type SaveTemplateInput,
+} from '../../utils/savedTemplatesStorage';
 
 const LazyTemplateCategoryMoveModal = lazy(() =>
   import('../admin/TemplateManageModals').then((m) => ({
@@ -86,6 +100,25 @@ interface TemplatesTabProps {
   onUploadTemplate: (file: File) => void;
   onApplyGeneratedBackground: (imageUrl: string, suggestedName: string) => void;
   onRemoveCustomTemplate: (templateId: string) => void;
+  onSaveLocalTemplateToCategory?: (
+    input: SaveTemplateInput,
+    category: StudioMainCategory,
+    subcategory?: HolidaySubcategory | null
+  ) => Promise<{ ok: boolean; item?: SavedLocalTemplate; error?: string }>;
+  onMoveLocalTemplateCategory?: (
+    id: string,
+    newCategory: StudioMainCategory,
+    newSubcategory?: HolidaySubcategory | null
+  ) => Promise<{ ok: boolean; item?: SavedLocalTemplate; error?: string }>;
+  onDeleteLocalTemplate?: (id: string) => Promise<{ ok: boolean; error?: string }>;
+  onAdminQuickPublishTemplate?: (input: {
+    name: string;
+    imageUrl: string;
+    category: StudioMainCategory;
+    subcategory?: HolidaySubcategory | null;
+    aspectRatio: StudioStyleConfig['aspectRatio'];
+    draftId?: string;
+  }) => Promise<EviteTemplate>;
   onAdminMoveTemplate?: (
     template: EviteTemplate,
     nextCategory: StudioMainCategory,
@@ -130,6 +163,10 @@ export function TemplatesTab({
   onUploadTemplate,
   onApplyGeneratedBackground,
   onRemoveCustomTemplate,
+  onSaveLocalTemplateToCategory,
+  onMoveLocalTemplateCategory,
+  onDeleteLocalTemplate,
+  onAdminQuickPublishTemplate,
   onAdminMoveTemplate,
   onAdminDeleteTemplate,
   onSelectGalleryFrame,
@@ -155,7 +192,30 @@ export function TemplatesTab({
   >({});
   const [movingTemplate, setMovingTemplate] = useState<EviteTemplate | null>(null);
   const [deletingTemplate, setDeletingTemplate] = useState<EviteTemplate | null>(null);
+  const [deletingSavedTemplate, setDeletingSavedTemplate] =
+    useState<EviteTemplate | null>(null);
   const [adminToast, setAdminToast] = useState<string | null>(null);
+  const [activeDragTemplate, setActiveDragTemplate] =
+    useState<DraggedTemplatePayload | null>(null);
+  const [pendingHolidayDrop, setPendingHolidayDrop] =
+    useState<DraggedTemplatePayload | null>(null);
+  const [adminDropPublishMode, setAdminDropPublishMode] = useState(false);
+  const [isPublishingDrop, setIsPublishingDrop] = useState(false);
+  const [draftNameInput, setDraftNameInput] = useState('');
+  const [mobileSaveCat, setMobileSaveCat] = useState<StudioMainCategory>('Birthdays');
+  const [mobileSaveHoliday, setMobileSaveHoliday] =
+    useState<HolidaySubcategory>('Christmas');
+
+  const latestUploadedDraft = useMemo(
+    () => templates.find((t) => t.isCustom && !t.isLocalSaved) ?? null,
+    [templates]
+  );
+
+  useEffect(() => {
+    if (latestUploadedDraft) {
+      setDraftNameInput(latestUploadedDraft.name);
+    }
+  }, [latestUploadedDraft?.id]);
 
   const showAdminToast = (msg: string) => {
     setAdminToast(msg);
@@ -182,12 +242,14 @@ export function TemplatesTab({
     null;
 
   // Normalize all background templates into unified categories + holiday sub-categories
+  // Locally saved custom templates (isLocalSaved) keep their saved category & holiday subcategory!
   const normalizedTemplates = useMemo(
     () =>
       templates.map((tpl) => {
-        const cat: StudioMainCategory = tpl.isCustom
-          ? 'Custom'
-          : normalizeStudioCategory(tpl.category);
+        const cat: StudioMainCategory =
+          tpl.isCustom && !tpl.isLocalSaved
+            ? 'Custom'
+            : normalizeStudioCategory(tpl.category);
         const sub =
           cat === 'Holidays'
             ? tpl.subcategory ?? inferHolidaySubcategory(tpl.name, tpl.id)
@@ -196,6 +258,117 @@ export function TemplatesTab({
       }),
     [templates]
   );
+
+  // Live badge counts for locally saved custom templates per category pill
+  const savedTemplateCategoryCounts = useMemo<Record<string, number>>(() => {
+    const counts: Record<string, number> = {};
+    for (const cat of TEMPLATE_DROP_CATEGORIES) {
+      counts[cat] = 0;
+    }
+    for (const item of normalizedTemplates) {
+      if (item.tpl.isLocalSaved) {
+        counts[item.cat] = (counts[item.cat] ?? 0) + 1;
+      }
+    }
+    return counts;
+  }, [normalizedTemplates]);
+
+  const executeTemplateCategoryDrop = async (
+    payload: DraggedTemplatePayload,
+    targetCat: StudioMainCategory,
+    holidaySub?: HolidaySubcategory | null
+  ) => {
+    const effectiveSub =
+      targetCat === 'Holidays' ? (holidaySub ?? 'Christmas') : null;
+    const catDisplay = effectiveSub ? `${targetCat} › ${effectiveSub}` : targetCat;
+
+    // Admin-only: Publish directly to Supabase Live Studio when Publish Live toggle is ON
+    if (isAdminSignedIn && adminDropPublishMode && onAdminQuickPublishTemplate) {
+      setIsPublishingDrop(true);
+      try {
+        await onAdminQuickPublishTemplate({
+          name: payload.name,
+          imageUrl: payload.imageUrl,
+          category: targetCat,
+          subcategory: effectiveSub,
+          aspectRatio: payload.aspectRatio,
+          draftId: payload.source === 'draft' ? payload.id : undefined,
+        });
+        showAdminToast(`Published "${payload.name}" live to ${catDisplay}`);
+      } catch (err) {
+        showAdminToast(
+          err instanceof Error ? err.message : 'Could not publish template live.'
+        );
+      } finally {
+        setIsPublishingDrop(false);
+      }
+      return;
+    }
+
+    if (payload.source === 'saved' && payload.id && onMoveLocalTemplateCategory) {
+      const res = await onMoveLocalTemplateCategory(
+        payload.id,
+        targetCat,
+        effectiveSub
+      );
+      if (res.ok) {
+        showAdminToast(`Moved "${payload.name}" to ${catDisplay}`);
+      } else if (res.error) {
+        showAdminToast(res.error);
+      }
+      return;
+    }
+
+    if (onSaveLocalTemplateToCategory) {
+      const res = await onSaveLocalTemplateToCategory(
+        {
+          id: payload.id,
+          name: payload.name,
+          aspectRatio: payload.aspectRatio,
+          mediaDataUrl: payload.imageUrl,
+          mediaType: payload.mediaType,
+        },
+        targetCat,
+        effectiveSub
+      );
+      if (res.ok) {
+        showAdminToast(`Saved "${payload.name}" to ${catDisplay}`);
+      } else if (res.error) {
+        showAdminToast(res.error);
+      }
+    }
+  };
+
+  const handleDropTemplateToCategory = (
+    targetCat: StudioMainCategory,
+    dropped: DraggedTemplatePayload | null
+  ) => {
+    const payload = dropped ?? activeDragTemplate;
+    setActiveDragTemplate(null);
+    if (!payload) return;
+
+    if (targetCat === 'Holidays') {
+      if (bgCategory === 'Holidays' && bgHolidaySub !== 'All') {
+        void executeTemplateCategoryDrop(payload, 'Holidays', bgHolidaySub);
+      } else {
+        setPendingHolidayDrop(payload);
+      }
+      return;
+    }
+
+    setPendingHolidayDrop(null);
+    void executeTemplateCategoryDrop(payload, targetCat, null);
+  };
+
+  const handleDropTemplateToDelete = (dropped: DraggedTemplatePayload | null) => {
+    const payload = dropped ?? activeDragTemplate;
+    setActiveDragTemplate(null);
+    if (!payload?.id) return;
+    const match = templates.find((t) => t.id === payload.id && t.isLocalSaved);
+    if (match) {
+      setDeletingSavedTemplate(match);
+    }
+  };
 
   // Featured Spotlight: exactly 1 featured background per main category
   const featuredBackgrounds = useMemo(() => {
@@ -382,10 +555,34 @@ export function TemplatesTab({
   ) => {
     const isSelected = design.templateId === tpl.id;
     const mediaType = detectMediaTypeFromUrl(tpl.imageUrl, tpl.mediaType);
+    const isLocalSaved = tpl.isLocalSaved === true;
+    const cardCategory = normalizeStudioCategory(tpl.category);
+
     return (
       <div
         key={`${badgeLabel ?? 'cat'}-${tpl.id}`}
+        draggable={isLocalSaved}
+        data-saved-template-card={isLocalSaved ? tpl.id : undefined}
+        onDragStart={(e) => {
+          if (!isLocalSaved) return;
+          const payload: DraggedTemplatePayload = {
+            source: 'saved',
+            id: tpl.id,
+            name: tpl.name,
+            imageUrl: tpl.imageUrl,
+            mediaType,
+            aspectRatio: tpl.aspectRatio ?? '5:7',
+            currentCategory: cardCategory,
+          };
+          setActiveDragTemplate(payload);
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData(TEMPLATE_DRAG_MIME, JSON.stringify(payload));
+          e.dataTransfer.setData('text/plain', JSON.stringify(payload));
+        }}
+        onDragEnd={() => setActiveDragTemplate(null)}
         className={`group relative flex flex-col items-start rounded-[12px] p-1.5 text-left transition-[border-color,box-shadow,background-color] duration-200 ${
+          isLocalSaved ? 'cursor-grab active:cursor-grabbing' : ''
+        } ${
           isSelected
             ? 'bg-[var(--iqc-gold-bg)] ring-2 ring-[var(--iqc-accent)]'
             : 'bg-[var(--iqc-input-bg)] ring-1 ring-[var(--iqc-border)] hover:ring-[var(--iqc-accent)]'
@@ -446,6 +643,12 @@ export function TemplatesTab({
               </span>
             )}
             <div className="pointer-events-none absolute bottom-1.5 left-1.5 flex flex-wrap items-center gap-1">
+              {isLocalSaved && (
+                <span className="inline-flex items-center gap-1 rounded bg-[#0F1C2E]/85 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-[#F3D89B] backdrop-blur-xs">
+                  <Bookmark className="h-2.5 w-2.5" />
+                  Saved
+                </span>
+              )}
               {mediaType !== 'image' && (
                 <span className="inline-flex items-center gap-1 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white backdrop-blur-xs">
                   <Film className="h-2.5 w-2.5 text-[#F3D89B]" />
@@ -473,7 +676,21 @@ export function TemplatesTab({
           </span>
         </button>
 
-        {tpl.isCustom && (
+        {isLocalSaved ? (
+          <button
+            type="button"
+            data-delete-saved-template={tpl.id}
+            aria-label={`Delete saved background ${tpl.name}`}
+            title="Delete saved background"
+            onClick={(e) => {
+              e.stopPropagation();
+              setDeletingSavedTemplate(tpl);
+            }}
+            className="absolute left-2 top-2 z-10 flex h-7 w-7 items-center justify-center rounded-full border border-red-400/50 bg-[#0F1C2E]/90 text-red-300 shadow-sm backdrop-blur-xs transition-colors hover:bg-red-600 hover:text-white"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        ) : tpl.isCustom ? (
           <button
             type="button"
             aria-label={`Remove ${tpl.name}`}
@@ -483,7 +700,7 @@ export function TemplatesTab({
           >
             <X className="h-3.5 w-3.5" />
           </button>
-        )}
+        ) : null}
 
         {/* Admin-Only Quick Move & Delete Controls (strictly hidden for public visitors and built-in starters) */}
         {isAdminSignedIn && tpl.fromSupabase && !tpl.isCustom && (
@@ -916,6 +1133,181 @@ export function TemplatesTab({
             </div>
           )}
 
+          {/* Quick Category Drop Bar (synced with dropdown + drag-and-drop save/move/delete) */}
+          <TemplateCategoryDropBar
+            selectedCategory={bgCategory}
+            isDraggingTemplate={Boolean(activeDragTemplate)}
+            isDraggingSavedTemplate={activeDragTemplate?.source === 'saved'}
+            categoryCounts={savedTemplateCategoryCounts}
+            isAdminSignedIn={isAdminSignedIn}
+            adminPublishMode={adminDropPublishMode}
+            onToggleAdminPublishMode={setAdminDropPublishMode}
+            pendingHolidayDropPayload={pendingHolidayDrop}
+            onConfirmHolidaySubcategory={(sub) => {
+              if (!pendingHolidayDrop) return;
+              const p = pendingHolidayDrop;
+              setPendingHolidayDrop(null);
+              void executeTemplateCategoryDrop(p, 'Holidays', sub);
+            }}
+            onCancelHolidaySubcategory={() => setPendingHolidayDrop(null)}
+            onSelectCategory={(cat) => {
+              setBgCategory(cat);
+              if (cat !== 'Holidays') setBgHolidaySub('All');
+            }}
+            onDropToCategory={handleDropTemplateToCategory}
+            onDropToDelete={handleDropTemplateToDelete}
+          />
+
+          {/* Draggable "My Uploaded Background" Tray (shown whenever a new upload or AI bg is ready to file) */}
+          {latestUploadedDraft && (
+            <div
+              draggable
+              data-uploaded-template-tray="true"
+              onDragStart={(e) => {
+                const payload: DraggedTemplatePayload = {
+                  source: 'draft',
+                  id: latestUploadedDraft.id,
+                  name: draftNameInput.trim() || latestUploadedDraft.name,
+                  imageUrl: latestUploadedDraft.imageUrl,
+                  mediaType: detectMediaTypeFromUrl(
+                    latestUploadedDraft.imageUrl,
+                    latestUploadedDraft.mediaType
+                  ),
+                  aspectRatio:
+                    latestUploadedDraft.aspectRatio ??
+                    design.styleConfig.aspectRatio,
+                };
+                setActiveDragTemplate(payload);
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData(TEMPLATE_DRAG_MIME, JSON.stringify(payload));
+                e.dataTransfer.setData('text/plain', JSON.stringify(payload));
+              }}
+              onDragEnd={() => setActiveDragTemplate(null)}
+              className="cursor-grab space-y-2.5 rounded-[14px] border border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)]/35 p-3 transition-colors active:cursor-grabbing hover:border-[var(--iqc-accent)]"
+            >
+              <div className="flex items-center gap-2.5">
+                <span
+                  title="Drag onto a category pill above to save"
+                  className="flex h-8 w-5 shrink-0 items-center justify-center text-[var(--iqc-accent-text)]"
+                >
+                  <GripVertical className="h-4 w-4" />
+                </span>
+                <div className="relative h-16 w-12 shrink-0 overflow-hidden rounded-[8px] border border-[var(--iqc-border)] bg-black/20">
+                  {detectMediaTypeFromUrl(
+                    latestUploadedDraft.imageUrl,
+                    latestUploadedDraft.mediaType
+                  ) === 'video' ? (
+                    <video
+                      src={latestUploadedDraft.imageUrl}
+                      muted
+                      playsInline
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <img
+                      src={latestUploadedDraft.imageUrl}
+                      alt={latestUploadedDraft.name}
+                      draggable={false}
+                      className="h-full w-full object-cover"
+                    />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--iqc-accent-text)]">
+                      My Uploaded Background
+                    </span>
+                    <span className="rounded bg-[var(--iqc-surface)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--iqc-text-muted)]">
+                      {latestUploadedDraft.aspectRatio ??
+                        design.styleConfig.aspectRatio}
+                    </span>
+                  </div>
+                  <input
+                    type="text"
+                    aria-label="Uploaded background name"
+                    value={draftNameInput}
+                    onChange={(e) => setDraftNameInput(e.target.value)}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    className="min-h-[34px] w-full rounded-[8px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-2.5 text-[12.5px] font-medium text-[var(--iqc-text)] focus:border-[var(--iqc-accent)] focus:outline-none"
+                  />
+                  <p className="text-[11px] text-[var(--iqc-text-muted)]">
+                    Drag onto a category pill above to save, or pick below
+                  </p>
+                </div>
+              </div>
+
+              {/* Mobile / Touch Tap-to-Save Fallback */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <select
+                  aria-label="Save uploaded background to category"
+                  data-mobile-save-template-cat="true"
+                  value={mobileSaveCat}
+                  onChange={(e) =>
+                    setMobileSaveCat(e.target.value as StudioMainCategory)
+                  }
+                  className="min-h-[38px] flex-1 rounded-[8px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-2.5 text-[12px] font-medium text-[var(--iqc-text)] focus:border-[var(--iqc-accent)] focus:outline-none"
+                >
+                  {TEMPLATE_DROP_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      Save to: {cat}
+                    </option>
+                  ))}
+                </select>
+                {mobileSaveCat === 'Holidays' && (
+                  <select
+                    aria-label="Holiday sub-category for saved background"
+                    value={mobileSaveHoliday}
+                    onChange={(e) =>
+                      setMobileSaveHoliday(e.target.value as HolidaySubcategory)
+                    }
+                    className="min-h-[38px] rounded-[8px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-surface)] px-2 text-[12px] font-medium text-[var(--iqc-text)] focus:border-[var(--iqc-accent)] focus:outline-none"
+                  >
+                    {[...MAJOR_HOLIDAY_SUBCATEGORIES, ...MINOR_HOLIDAY_SUBCATEGORIES].map(
+                      (sub) => (
+                        <option key={sub} value={sub}>
+                          {sub}
+                        </option>
+                      )
+                    )}
+                  </select>
+                )}
+                <button
+                  type="button"
+                  data-mobile-save-template-btn="true"
+                  disabled={isPublishingDrop}
+                  onClick={() => {
+                    const payload: DraggedTemplatePayload = {
+                      source: 'draft',
+                      id: latestUploadedDraft.id,
+                      name: draftNameInput.trim() || latestUploadedDraft.name,
+                      imageUrl: latestUploadedDraft.imageUrl,
+                      mediaType: detectMediaTypeFromUrl(
+                        latestUploadedDraft.imageUrl,
+                        latestUploadedDraft.mediaType
+                      ),
+                      aspectRatio:
+                        latestUploadedDraft.aspectRatio ??
+                        design.styleConfig.aspectRatio,
+                    };
+                    void executeTemplateCategoryDrop(
+                      payload,
+                      mobileSaveCat,
+                      mobileSaveCat === 'Holidays' ? mobileSaveHoliday : null
+                    );
+                  }}
+                  className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-[8px] bg-[var(--iqc-accent)] px-3 text-[12px] font-semibold text-[var(--iqc-on-accent)] transition-colors hover:bg-[var(--iqc-accent-hover)] disabled:opacity-60"
+                >
+                  {isPublishingDrop ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Bookmark className="h-3.5 w-3.5" />
+                  )}
+                  {isAdminSignedIn && adminDropPublishMode ? 'Publish' : 'Save'}
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Background Display Grid: Featured Spotlight (1 per category) OR Selected Category */}
           {bgCategory === 'featured' ? (
             <div className="space-y-2">
@@ -1160,6 +1552,23 @@ export function TemplatesTab({
           />
         </Suspense>
       )}
+      {/* Confirmed Delete Modal for Locally Saved Custom Background Templates */}
+      <SavedTemplateDeleteModal
+        template={deletingSavedTemplate}
+        onClose={() => setDeletingSavedTemplate(null)}
+        onConfirmDelete={(tpl) => {
+          setDeletingSavedTemplate(null);
+          if (onDeleteLocalTemplate) {
+            void onDeleteLocalTemplate(tpl.id).then((res) => {
+              if (res.ok) {
+                showAdminToast(`Deleted "${tpl.name}" from ${tpl.category}`);
+              } else if (res.error) {
+                showAdminToast(res.error);
+              }
+            });
+          }
+        }}
+      />
     </div>
   );
 }
