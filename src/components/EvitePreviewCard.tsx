@@ -61,6 +61,7 @@ import {
 } from '../utils/artistTextStyles';
 import {
   buildTextSuiteCss,
+  CURVED_TEXT_SVG_MAX_FONT_PX,
   resolveHiddenFields,
   resolveTextTargetStyle,
 } from '../utils/textSuitePresets';
@@ -1119,6 +1120,8 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
             fontFamily: headlineFont.titleFontFamily,
             fontSize: `${opts.fontSizePx}px`,
             lineHeight: opts.lineHeightVal,
+            overflowWrap: 'break-word',
+            wordBreak: 'break-word',
             letterSpacing: `${styleConfig.letterSpacing}em`,
             ...titleFinishStyle,
             ...headlineBoldStyle,
@@ -1181,6 +1184,8 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
             fontFamily: bodyFont.bodyFontFamily,
             fontSize: `${opts.fontSizePx}px`,
             lineHeight: styleConfig.lineHeight,
+            overflowWrap: 'break-word',
+            wordBreak: 'break-word',
             ...getBodyTextColorStyle(styleConfig.bodyColor, bodyEffectShadow),
             ...bodyBoldStyle,
             ...bodySuiteCss,
@@ -1803,7 +1808,10 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
               <div className="relative z-[1] flex flex-col items-center text-center">
                 {showTitle &&
                   renderEditableHeadline({
-                    fontSizePx: Math.min(34, Math.max(18, Math.round(computedTitlePx * 0.88))),
+                    fontSizePx: Math.min(
+                      CURVED_TEXT_SVG_MAX_FONT_PX,
+                      Math.max(18, Math.round(computedTitlePx * 0.88))
+                    ),
                     lineHeightVal: 1.12,
                     defaultCurve: 55,
                     className: 'mb-1',

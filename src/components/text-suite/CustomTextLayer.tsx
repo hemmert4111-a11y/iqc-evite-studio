@@ -330,6 +330,8 @@ export function CustomTextLayer({
                   fontFamily: fontOpt.bodyFontFamily,
                   fontSize: `${box.fontSize}px`,
                   fontWeight: box.fontWeight,
+                  overflowWrap: 'break-word',
+                  wordBreak: 'break-word',
                   ...finishStyle,
                   ...suiteCss,
                 }}

@@ -26,6 +26,10 @@ import {
   type TextElementStyle,
 } from '../../utils/textElements';
 import { FontStyleDropdown } from '../FontStyleDropdown';
+import {
+  FONT_SCALE_MAX,
+  FONT_SCALE_MIN_UNLINKED,
+} from '../../utils/textSuitePresets';
 import { SpectrumColorPicker } from '../SpectrumColorPicker';
 import { TouchSlider } from '../TouchSlider';
 
@@ -190,8 +194,8 @@ export function UnlinkedTextControls({
           id={`slider-unlinked-size-${activeRole}`}
           label={`${roleMeta.label} size`}
           value={activeStyle.fontSize}
-          min={60}
-          max={180}
+          min={FONT_SCALE_MIN_UNLINKED}
+          max={FONT_SCALE_MAX}
           step={2}
           valueLabel={`${activeStyle.fontSize}%`}
           onChange={(fontSize, opts) =>

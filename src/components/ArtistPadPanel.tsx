@@ -60,6 +60,10 @@ import {
 import { hasActiveLayerFx } from '../utils/artistEffects';
 import type { DownloadAccessState } from '../utils/downloadGate';
 import { SpectrumColorPicker } from './SpectrumColorPicker';
+import {
+  ARTIST_PAD_TEXT_FONT_MAX,
+  ARTIST_PAD_TEXT_FONT_MIN,
+} from '../utils/textSuitePresets';
 import { TouchSlider } from './TouchSlider';
 import { ArtStylePicker } from './shared/ArtStylePicker';
 import { InfoTooltip } from './shared/InfoTooltip';
@@ -1169,8 +1173,8 @@ export function ArtistPadPanel({
                   id="artist-text-size"
                   label="Text Size"
                   value={selectedText.fontSize}
-                  min={14}
-                  max={64}
+                  min={ARTIST_PAD_TEXT_FONT_MIN}
+                  max={ARTIST_PAD_TEXT_FONT_MAX}
                   step={2}
                   valueLabel={`${selectedText.fontSize}px`}
                   onChange={(v) => handleUpdateSelectedText({ fontSize: v })}

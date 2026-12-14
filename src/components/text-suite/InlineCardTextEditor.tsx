@@ -71,6 +71,9 @@ export function InlineCardTextEditor({
     backgroundColor: 'rgba(15, 23, 42, 0.14)',
     outline: '1.5px dashed #C8A23A',
     outlineOffset: '3px',
+    maxWidth: '100%',
+    boxSizing: 'border-box',
+    overflowWrap: 'break-word',
   };
 
   const handleKeyDown = (

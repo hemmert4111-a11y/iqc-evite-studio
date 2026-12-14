@@ -9,6 +9,10 @@ import {
   Type,
 } from 'lucide-react';
 import type { CustomTextBox, FontStyle } from '../../types/evite';
+import {
+  CUSTOM_TEXT_BOX_FONT_MAX,
+  CUSTOM_TEXT_BOX_FONT_MIN,
+} from '../../utils/textSuitePresets';
 import { FontStyleDropdown } from '../FontStyleDropdown';
 import { SpectrumColorPicker } from '../SpectrumColorPicker';
 import { TouchSlider } from '../TouchSlider';
@@ -174,8 +178,8 @@ export function CustomTextBoxManager({
             id={`ctb-size-${selectedBox.id}`}
             label="Font size"
             value={selectedBox.fontSize}
-            min={10}
-            max={48}
+            min={CUSTOM_TEXT_BOX_FONT_MIN}
+            max={CUSTOM_TEXT_BOX_FONT_MAX}
             step={1}
             valueLabel={`${selectedBox.fontSize}px`}
             onChange={(fontSize, opts) =>

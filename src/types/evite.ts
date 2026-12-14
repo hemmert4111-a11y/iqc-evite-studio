@@ -347,7 +347,7 @@ export interface CustomTextBox {
   /** Box width percentage of card (20 - 95) */
   width: number;
   fontFamily: FontStyle;
-  /** Font size in preview px (10 - 48) */
+  /** Font size in preview px (10 - 96) */
   fontSize: number;
   /** Font weight (100 - 900) */
   fontWeight: number;
@@ -468,9 +468,9 @@ export interface StudioStyleConfig {
   bgPanY: number;
   layoutPreset: TextLayoutPreset;
   bodyFontStyle: FontStyle;
-  /** Title scale percentage (70 - 150) */
+  /** Title scale percentage (70 - 200) */
   titleSize: number;
-  /** Body scale percentage (80 - 130) */
+  /** Body scale percentage (80 - 200) */
   bodySize: number;
   /** Headline font weight / boldness (100 - 900, step 50, default 500) */
   headlineWeight: number;

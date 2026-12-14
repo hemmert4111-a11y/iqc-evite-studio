@@ -1755,6 +1755,7 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
                     style={{
                       left: `${item.x}%`,
                       top: `${item.y}%`,
+                      maxWidth: '94%',
                       transform: 'translate(-50%, -50%)',
                     }}
                   >
@@ -1763,19 +1764,20 @@ export const ArtistPadCanvas = forwardRef<ArtistPadCanvasHandle, ArtistPadCanvas
                         src={item.stylizedImageUrl}
                         alt={item.text}
                         draggable={false}
-                        className="pointer-events-none block h-auto max-w-[260px] select-none object-contain"
+                        className="pointer-events-none block h-auto max-w-full select-none object-contain"
                         style={{
-                          width: `${Math.min(260, Math.max(96, item.fontSize * 6.2))}px`,
+                          width: `${Math.min(440, Math.max(96, item.fontSize * 5.2))}px`,
                         }}
                       />
                     ) : (
                       <span
-                        className="block"
+                        className="block break-words"
                         style={{
                           fontFamily: item.fontFamily,
                           fontSize: `${item.fontSize}px`,
                           fontWeight: item.fontWeight,
                           lineHeight: 1.18,
+                          overflowWrap: 'break-word',
                           ...artisticCss,
                         }}
                       >

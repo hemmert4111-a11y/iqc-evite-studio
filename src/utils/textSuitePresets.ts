@@ -12,6 +12,27 @@ import type {
 } from '../types/evite';
 import { getFallbackSolidColor } from './colorGradients';
 
+/**
+ * Centralized Font Size Limits (200% / 2x ceiling across the entire studio).
+ * Starting defaults remain unchanged (100% / 15px / 28px) for 100% backward
+ * compatibility with existing templates and saved drafts.
+ */
+export const FONT_SCALE_MIN_TITLE = 70;
+export const FONT_SCALE_MIN_BODY = 80;
+export const FONT_SCALE_MIN_UNLINKED = 60;
+export const FONT_SCALE_DEFAULT = 100;
+export const FONT_SCALE_MAX = 200;
+
+export const CUSTOM_TEXT_BOX_FONT_MIN = 10;
+export const CUSTOM_TEXT_BOX_FONT_DEFAULT = 15;
+export const CUSTOM_TEXT_BOX_FONT_MAX = 96;
+
+export const ARTIST_PAD_TEXT_FONT_MIN = 14;
+export const ARTIST_PAD_TEXT_FONT_DEFAULT = 28;
+export const ARTIST_PAD_TEXT_FONT_MAX = 128;
+
+export const CURVED_TEXT_SVG_MAX_FONT_PX = 96;
+
 export interface DesignerFontPairing {
   id: string;
   name: string;

@@ -3,6 +3,7 @@ import type { CSSProperties, MouseEventHandler } from 'react';
 import type { TextEffectMode, TextSuiteTransform } from '../../types/evite';
 import { getSvgFinishConfig } from '../../utils/artistTextStyles';
 import { getFallbackSolidColor } from '../../utils/colorGradients';
+import { CURVED_TEXT_SVG_MAX_FONT_PX } from '../../utils/textSuitePresets';
 
 interface CurvedTextRendererProps {
   text: string;
@@ -102,23 +103,37 @@ export function CurvedTextRenderer({
 
   const singleLineText = applyTransform(text.replace(/\s*\n+\s*/g, ' '), textTransform);
   const charCount = Math.max(4, singleLineText.length);
-  const svgFontSize = Math.max(12, Math.min(48, Math.round(fontSize)));
+  const svgFontSize = Math.max(
+    12,
+    Math.min(CURVED_TEXT_SVG_MAX_FONT_PX, Math.round(fontSize))
+  );
   const estTextWidth =
-    charCount * svgFontSize * (0.58 + Math.max(0, letterSpacing) * 0.9);
-  const viewW = Math.max(300, Math.min(540, Math.round(estTextWidth + 68)));
-  const padX = 24;
+    charCount * svgFontSize * (0.62 + Math.max(0, letterSpacing) * 0.9);
+  const padX = Math.max(28, Math.round(svgFontSize * 0.55));
+  const viewW = Math.max(
+    300,
+    Math.min(860, Math.round(estTextWidth + padX * 2 + 24))
+  );
 
   // Smooth quadratic arc bend proportional to curveAmount (-100..+100)
-  const maxBend = Math.min(96, viewW * 0.28);
+  const maxBend = Math.min(150, viewW * 0.28);
   const bend = (clampedCurve / 100) * maxBend;
   const absBend = Math.abs(bend);
 
-  // Generous vertical padding so script ascenders & descenders never clip
-  const topPad = Math.round(svgFontSize * 1.35 + (bend > 0 ? absBend : 8));
-  const bottomPad = Math.round(svgFontSize * 0.72 + (bend < 0 ? absBend : 8));
+  // Generous vertical padding (including outline & shadow allowance) so tall 200% script ascenders/descenders never clip
+  const fxAllowance = Math.round(
+    (outlineEnabled ? Math.max(4, outlineWidth * 2) : 0) +
+      (shadowEnabled ? Math.max(6, shadowBlur * 0.8 + Math.abs(shadowOffsetY)) : 0)
+  );
+  const topPad = Math.round(
+    svgFontSize * 1.48 + (bend > 0 ? absBend : 10) + fxAllowance
+  );
+  const bottomPad = Math.round(
+    svgFontSize * 0.86 + (bend < 0 ? absBend : 10) + fxAllowance
+  );
   const baseY = topPad;
   const controlY = Math.round(baseY - bend * 2);
-  const viewH = Math.max(Math.round(svgFontSize * 2.2), topPad + bottomPad);
+  const viewH = Math.max(Math.round(svgFontSize * 2.5), topPad + bottomPad);
 
   const pathD = `M ${padX} ${baseY} Q ${Math.round(viewW / 2)} ${controlY} ${
     viewW - padX

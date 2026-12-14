@@ -19,7 +19,12 @@ import {
   TEXT_OFFSET_MIN,
 } from '../../utils/textPositioning';
 import type { TextElementRole, TextElementStyle } from '../../utils/textElements';
-import type { DesignerFontPairing } from '../../utils/textSuitePresets';
+import {
+  FONT_SCALE_MAX,
+  FONT_SCALE_MIN_BODY,
+  FONT_SCALE_MIN_TITLE,
+  type DesignerFontPairing,
+} from '../../utils/textSuitePresets';
 import { FontStyleDropdown } from '../FontStyleDropdown';
 import { SpectrumColorPicker } from '../SpectrumColorPicker';
 import { TouchSlider } from '../TouchSlider';
@@ -323,8 +328,8 @@ export function TypographyTab({
           id="slider-title-size"
           label="Title size"
           value={styleConfig.titleSize}
-          min={70}
-          max={150}
+          min={FONT_SCALE_MIN_TITLE}
+          max={FONT_SCALE_MAX}
           step={2}
           valueLabel={`${styleConfig.titleSize}%`}
           onChange={(v, opts) => onUpdateStyle('titleSize', v, opts)}
@@ -334,8 +339,8 @@ export function TypographyTab({
           id="slider-body-size"
           label="Body size"
           value={styleConfig.bodySize}
-          min={80}
-          max={130}
+          min={FONT_SCALE_MIN_BODY}
+          max={FONT_SCALE_MAX}
           step={2}
           valueLabel={`${styleConfig.bodySize}%`}
           onChange={(v, opts) => onUpdateStyle('bodySize', v, opts)}

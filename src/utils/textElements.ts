@@ -17,6 +17,7 @@ import {
   parseColorGradient,
 } from './colorGradients';
 import { clampTextOffset, resolveTextOffsets } from './textPositioning';
+import { FONT_SCALE_MAX } from './textSuitePresets';
 
 export type TextElementRole = 'headline' | 'accent' | 'body';
 export type TextElementAlign = 'left' | 'center' | 'right';
@@ -275,7 +276,7 @@ export function createInitialUnlinkedStyles(design: EviteDesign): {
 
   const accentStyle: TextElementStyle = {
     fontFamily: sc.bodyFontStyle ?? 'serif',
-    fontSize: Math.max(80, Math.min(130, sc.bodySize ?? 100)),
+    fontSize: Math.max(80, Math.min(FONT_SCALE_MAX, sc.bodySize ?? 100)),
     fontWeight: Math.min(900, Math.max(500, sc.bodyWeight ?? 500)),
     textFinish: sc.textEffect ?? 'none',
     effectIntensity: sc.effectIntensity ?? 65,
