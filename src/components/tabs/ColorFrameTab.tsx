@@ -35,6 +35,7 @@ import {
 } from '../../utils/frameTransparency';
 import { SpectrumColorPicker } from '../SpectrumColorPicker';
 import { TouchSlider } from '../TouchSlider';
+import { InfoTooltip } from '../shared/InfoTooltip';
 
 interface ColorFrameTabProps {
   design: EviteDesign;
@@ -471,9 +472,35 @@ export function ColorFrameTab({
         {/* Upload Custom Frame (PNG/SVG) + Inner Photo Shape Selector */}
         <div className="space-y-2.5 rounded-[12px] border border-[var(--iqc-border)] bg-[var(--iqc-input-bg)]/60 p-3">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <span className="text-[12px] font-semibold text-[var(--iqc-text)]">
-              Custom transparent frame overlay
-            </span>
+            <div className="inline-flex items-center gap-1.5">
+              <span className="text-[12px] font-semibold text-[var(--iqc-text)]">
+                Custom transparent frame overlay
+              </span>
+              <InfoTooltip
+                ariaLabel="How Custom Frame Overlays Work"
+                dataTestId="custom-frame-overlay-info"
+                title="How Custom Frame Overlays Work"
+                description="Layer a decorative frame on top of your photo so it fits neatly inside the opening."
+                bullets={[
+                  {
+                    label: 'Upload / Pick a Frame',
+                    text: 'Choose a saved frame below or upload your own decorative border.',
+                  },
+                  {
+                    label: 'Auto-remove white background',
+                    text: 'Check this before uploading if your frame has a solid white center or edges.',
+                  },
+                  {
+                    label: 'Photo Cutout Shape',
+                    text: "Pick the shape (Arch, Circle, Heart, etc.) that matches your frame's inner window.",
+                  },
+                  {
+                    label: 'Inner Photo Mask Scale',
+                    text: 'Slide down if photo edges poke past the frame, or up to close gaps around the rim.',
+                  },
+                ]}
+              />
+            </div>
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
@@ -563,34 +590,46 @@ export function ColorFrameTab({
           </div>
 
           {/* Inner Photo Mask Scale Slider (50% - 100%, default 82%) */}
-          <TouchSlider
-            id="custom-frame-mask-scale"
-            label="Inner Photo Mask Scale"
-            value={
-              activeFrame?.presetId === 'custom'
-                ? activeFrame.photoMaskScale ?? customMaskScale
-                : customMaskScale
-            }
-            min={50}
-            max={100}
-            step={1}
-            buttonStep={2}
-            valueLabel={`${
-              activeFrame?.presetId === 'custom'
-                ? activeFrame.photoMaskScale ?? customMaskScale
-                : customMaskScale
-            }%`}
-            onChange={(nextScale, opts) => {
-              setCustomMaskScale(nextScale);
-              if (activeFrame?.presetId === 'custom') {
-                onUpdatePhotoFrame(
-                  activeFrame.uid,
-                  { photoMaskScale: nextScale },
-                  opts
-                );
+          <div className="space-y-1">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11.5px] font-medium text-[var(--iqc-text-muted)]">
+                Inner Photo Mask Scale
+              </span>
+              <InfoTooltip
+                ariaLabel="How Inner Photo Mask Scale works"
+                dataTestId="inner-mask-scale-info"
+                description="Adjusts the size of your photo cutout behind the frame—slide down to hide poking corners or up to fill inner gaps."
+              />
+            </div>
+            <TouchSlider
+              id="custom-frame-mask-scale"
+              label="Mask scale"
+              value={
+                activeFrame?.presetId === 'custom'
+                  ? activeFrame.photoMaskScale ?? customMaskScale
+                  : customMaskScale
               }
-            }}
-          />
+              min={50}
+              max={100}
+              step={1}
+              buttonStep={2}
+              valueLabel={`${
+                activeFrame?.presetId === 'custom'
+                  ? activeFrame.photoMaskScale ?? customMaskScale
+                  : customMaskScale
+              }%`}
+              onChange={(nextScale, opts) => {
+                setCustomMaskScale(nextScale);
+                if (activeFrame?.presetId === 'custom') {
+                  onUpdatePhotoFrame(
+                    activeFrame.uid,
+                    { photoMaskScale: nextScale },
+                    opts
+                  );
+                }
+              }}
+            />
+          </div>
 
           {/* My Custom Frames Saved Library Row */}
           {savedCustomFrames.length > 0 && (
