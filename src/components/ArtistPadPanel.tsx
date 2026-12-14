@@ -62,6 +62,8 @@ import type { DownloadAccessState } from '../utils/downloadGate';
 import { SpectrumColorPicker } from './SpectrumColorPicker';
 import { TouchSlider } from './TouchSlider';
 import { ArtStylePicker } from './shared/ArtStylePicker';
+import { InfoTooltip } from './shared/InfoTooltip';
+import { STUDIO_HELP_GUIDES } from '../utils/studioHelpGuides';
 import {
   buildArtistPadStylePrompt,
   type AssetArtStyleId,
@@ -508,6 +510,13 @@ export function ArtistPadPanel({
                 <h1 className="font-iqc-display text-[20px] font-semibold leading-tight text-[var(--iqc-text)]">
                   AI Artist Pad
                 </h1>
+                <InfoTooltip
+                  ariaLabel={STUDIO_HELP_GUIDES.artistPad.title}
+                  dataTestId="artist-pad-panel-help"
+                  title={STUDIO_HELP_GUIDES.artistPad.title}
+                  description={STUDIO_HELP_GUIDES.artistPad.description}
+                  bullets={STUDIO_HELP_GUIDES.artistPad.bullets}
+                />
                 <span className="rounded-full border border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--iqc-accent-text)]">
                   Standalone Studio
                 </span>

@@ -35,6 +35,11 @@ import type {
   SavedLocalTemplate,
   SaveTemplateInput,
 } from '../utils/savedTemplatesStorage';
+import {
+  STUDIO_HELP_GUIDES,
+  type StudioHelpGuideKey,
+} from '../utils/studioHelpGuides';
+import { InfoTooltip } from './shared/InfoTooltip';
 
 export type StudioTabId =
   | 'templates'
@@ -208,6 +213,15 @@ interface StudioSidebarProps {
   onDeletePhotoFrame: (uid: string) => void;
 }
 
+const TAB_TO_HELP_KEY: Record<StudioTabId, StudioHelpGuideKey> = {
+  templates: 'templates',
+  details: 'details',
+  typography: 'type',
+  colors: 'frames',
+  elements: 'elements',
+  stickers: 'stickers',
+};
+
 const STUDIO_TABS: {
   id: StudioTabId;
   shortLabel: string;
@@ -337,10 +351,17 @@ export function StudioSidebar({
         aria-labelledby={`tab-${activeTab}`}
         className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-5"
       >
-        <div className="mb-4">
+        <div className="mb-4 flex items-center gap-2">
           <h1 className="font-iqc-display text-[22px] font-semibold leading-tight tracking-[-0.015em] text-[var(--iqc-text)]">
             {currentTabMeta.fullLabel}
           </h1>
+          <InfoTooltip
+            ariaLabel={STUDIO_HELP_GUIDES[TAB_TO_HELP_KEY[activeTab]].title}
+            dataTestId={`tab-help-${TAB_TO_HELP_KEY[activeTab]}`}
+            title={STUDIO_HELP_GUIDES[TAB_TO_HELP_KEY[activeTab]].title}
+            description={STUDIO_HELP_GUIDES[TAB_TO_HELP_KEY[activeTab]].description}
+            bullets={STUDIO_HELP_GUIDES[TAB_TO_HELP_KEY[activeTab]].bullets}
+          />
         </div>
 
         {activeTab === 'templates' && (

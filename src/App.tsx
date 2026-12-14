@@ -134,6 +134,8 @@ import {
 } from './types/artistPad';
 import { ChunkErrorBoundary } from './components/shared/ChunkErrorBoundary';
 import { LazyLoadingFallback } from './components/shared/LazyLoadingFallback';
+import { InfoTooltip } from './components/shared/InfoTooltip';
+import { STUDIO_HELP_GUIDES } from './utils/studioHelpGuides';
 import { isElementAnimated } from './utils/elementAnimationEngine';
 import {
   EVITE_PRICE_DISPLAY,
@@ -2690,30 +2692,39 @@ export default function App() {
               )}
             </div>
 
-            {/* Standalone AI Artist Pad Header Toggle */}
-            <button
-              type="button"
-              aria-pressed={isArtistPadOpen}
-              onMouseEnter={preloadArtistPad}
-              onFocus={preloadArtistPad}
-              onClick={() => {
-                preloadArtistPad();
-                setIsArtistPadOpen((prev) => !prev);
-              }}
-              title={
-                isArtistPadOpen
-                  ? 'Return to E-Vite Studio'
-                  : 'Open standalone AI Artist Pad drawing & lettering studio'
-              }
-              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border px-3 text-[13px] font-semibold transition-[background-color,border-color,color] duration-150 ${
-                isArtistPadOpen
-                  ? 'border-[var(--iqc-accent)] bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)] shadow-[var(--iqc-shadow-cta)]'
-                  : 'border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] text-[var(--iqc-accent-text)] hover:border-[var(--iqc-accent)] hover:bg-[var(--iqc-accent)] hover:text-[var(--iqc-on-accent)]'
-              }`}
-            >
-              <Palette className="h-4 w-4 shrink-0" />
-              <span>AI Artist Pad</span>
-            </button>
+            {/* Standalone AI Artist Pad Header Toggle + How to Use Info Tooltip */}
+            <div className="inline-flex items-center gap-1.5">
+              <button
+                type="button"
+                aria-pressed={isArtistPadOpen}
+                onMouseEnter={preloadArtistPad}
+                onFocus={preloadArtistPad}
+                onClick={() => {
+                  preloadArtistPad();
+                  setIsArtistPadOpen((prev) => !prev);
+                }}
+                title={
+                  isArtistPadOpen
+                    ? 'Return to E-Vite Studio'
+                    : 'Open standalone AI Artist Pad drawing & lettering studio'
+                }
+                className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border px-3 text-[13px] font-semibold transition-[background-color,border-color,color] duration-150 ${
+                  isArtistPadOpen
+                    ? 'border-[var(--iqc-accent)] bg-[var(--iqc-accent)] text-[var(--iqc-on-accent)] shadow-[var(--iqc-shadow-cta)]'
+                    : 'border-[var(--iqc-gold-border)] bg-[var(--iqc-gold-bg)] text-[var(--iqc-accent-text)] hover:border-[var(--iqc-accent)] hover:bg-[var(--iqc-accent)] hover:text-[var(--iqc-on-accent)]'
+                }`}
+              >
+                <Palette className="h-4 w-4 shrink-0" />
+                <span>AI Artist Pad</span>
+              </button>
+              <InfoTooltip
+                ariaLabel={STUDIO_HELP_GUIDES.artistPad.title}
+                dataTestId="artist-pad-header-help"
+                title={STUDIO_HELP_GUIDES.artistPad.title}
+                description={STUDIO_HELP_GUIDES.artistPad.description}
+                bullets={STUDIO_HELP_GUIDES.artistPad.bullets}
+              />
+            </div>
 
             {/* Manual Reset Studio Button */}
             <button
