@@ -920,6 +920,44 @@ export async function toggleCustomFrameFeatured(
 }
 
 /**
+ * Moves an admin-published custom frame in `public.custom_frames` to a new
+ * category (and optional Holiday sub-category; clears subcategory when moving
+ * out of Holidays).
+ */
+export async function updateAdminCustomFrameCategory(
+  frameId: string,
+  nextCategory: StudioMainCategory,
+  nextSubcategory: HolidaySubcategory | null
+): Promise<void> {
+  if (!supabase) {
+    throw new Error('Supabase is not configured.');
+  }
+  if (frameId.startsWith('frames/')) {
+    throw new Error('This legacy storage frame cannot be moved in the database.');
+  }
+
+  const normalizedCat = normalizeCategory(nextCategory);
+  const resolvedSub =
+    normalizedCat === 'Holidays'
+      ? normalizeHolidaySubcategory(nextSubcategory)
+      : null;
+
+  const { error } = await supabase
+    .from('custom_frames')
+    .update({
+      category: normalizedCat,
+      subcategory: resolvedSub,
+    })
+    .eq('id', frameId);
+
+  if (error) {
+    throw new Error(
+      formatSupabaseError('Failed to update custom frame category', error)
+    );
+  }
+}
+
+/**
  * Removes a saved frame from `public.custom_frames` and deletes its underlying
  * file from Supabase Storage only if no template still references it.
  */

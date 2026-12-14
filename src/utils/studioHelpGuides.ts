@@ -82,21 +82,25 @@ export const STUDIO_HELP_GUIDES: Record<StudioHelpGuideKey, StudioHelpGuide> = {
     ],
   },
   frames: {
-    title: 'How to Use Frames & Colors',
+    title: 'How to Use Frames, Photos & Colors',
     description:
-      'Coordinate your color palette in one click and layer decorative photo frames.',
+      'Browse or AI-design transparent picture frames, style your framed photos, and coordinate card colors & borders.',
     bullets: [
       {
-        label: '4-Color Palettes',
-        text: 'Click a Solid or Gradient palette to coordinate Headline, Accent, Body, and Frame colors together.',
+        label: 'Picture Frames Library & Upload',
+        text: 'Browse Featured Spotlight & categories, upload your own transparent frame, or drag saved frames onto category pills.',
       },
       {
-        label: 'Borders & Photo Frames',
-        text: 'Add card borders or layer a Custom Transparent Frame Overlay over a photo.',
+        label: 'AI Frame Designer Agent',
+        text: 'Pick an Opening Shape and Artistic Style to generate a custom transparent picture frame with auto-matched cutout.',
       },
       {
-        label: 'Perfect Photo Fit',
-        text: 'Match the Photo Cutout Shape (Arch, Circle, Heart, etc.) and adjust Inner Photo Mask Scale to fit your photo cleanly.',
+        label: 'Photo & Frame FX',
+        text: 'Upload a photo, choose Cutout Shape & Mask Scale, apply Photo Filters, adjust Shadow/Glow/Opacity, Lock Position, or place Above/Behind Text.',
+      },
+      {
+        label: 'Colors & Full-Card Borders',
+        text: 'Apply 4-Color Solid or Gradient Palettes and customize full-card outer borders (Double Classic, Ornate Corners, Inset Mat, and more).',
       },
     ],
   },

@@ -155,7 +155,22 @@ export type TextBackdropStyle =
 
 export type BackdropCornerRadius = 'sharp' | 'rounded' | 'arch';
 
-export type BorderFrameStyle = 'none' | 'solid' | 'double' | 'corners';
+export type BorderFrameStyle =
+  | 'none'
+  | 'solid'
+  | 'double'
+  | 'dashed'
+  | 'dotted'
+  | 'corners'
+  | 'inset-mat';
+
+export type PhotoFilterPreset =
+  | 'none'
+  | 'bw'
+  | 'vintage'
+  | 'sepia'
+  | 'airy'
+  | 'moody';
 
 export type PictureFramePresetId =
   | 'gold-ornate'
@@ -195,6 +210,7 @@ export interface SavedCustomFrame {
   subcategory?: HolidaySubcategory | null;
   isFeatured?: boolean;
   fromSupabase?: boolean;
+  isLocalSaved?: boolean;
 }
 
 export interface FramePosition {
@@ -237,6 +253,44 @@ export interface PlacedPhotoFrame {
   photoPanX: number;
   /** Photo vertical pan (-50 to 50%) */
   photoPanY: number;
+  /** Photo rotation in degrees (-180 to 180, default 0) */
+  photoRotation?: number;
+  /** Flip photo horizontally */
+  photoFlipX?: boolean;
+  /** Flip photo vertically */
+  photoFlipY?: boolean;
+  /** Quick photo filter preset */
+  photoFilter?: PhotoFilterPreset;
+  /** Photo brightness percentage (50 - 150, default 100) */
+  photoBrightness?: number;
+  /** Photo contrast percentage (50 - 150, default 100) */
+  photoContrast?: number;
+  /** Photo saturation percentage (0 - 200, default 100) */
+  photoSaturation?: number;
+  /** Frame rotation in degrees (-180 to 180, default 0) */
+  frameRotation?: number;
+  /** Frame opacity percentage (10 - 100, default 100) */
+  frameOpacity?: number;
+  /** Enable subtle color tint overlay on the frame */
+  frameTintEnabled?: boolean;
+  /** Solid hex color for frame tint */
+  frameTintColor?: string;
+  /** Enable frame drop shadow */
+  frameShadowEnabled?: boolean;
+  /** Frame drop shadow blur in px (0 - 36, default 14) */
+  frameShadowBlur?: number;
+  /** Frame drop shadow opacity percentage (0 - 100, default 45) */
+  frameShadowOpacity?: number;
+  /** Enable frame outer glow */
+  frameGlowEnabled?: boolean;
+  /** Frame outer glow radius in px (2 - 32, default 12) */
+  frameGlowSize?: number;
+  /** Solid hex color for frame outer glow */
+  frameGlowColor?: string;
+  /** Lock frame position on canvas to prevent accidental dragging */
+  locked?: boolean;
+  /** Layer stacking order relative to invitation text */
+  layerOrder?: 'behind-text' | 'above-text';
   /** True when auto-attached from a template's default_frame_id */
   fromTemplate?: boolean;
 }
@@ -469,6 +523,12 @@ export interface StudioStyleConfig {
   accentColor: string;
   frameColor: string;
   borderFrame: BorderFrameStyle;
+  /** Outer card border line thickness in px (1 - 12, default 2) */
+  borderWidth?: number;
+  /** Outer card border inset margin in px (4 - 36, default 14) */
+  borderInset?: number;
+  /** Outer card border corner radius in px (0 - 40, default 12) */
+  borderRadius?: number;
   photoFrames: PlacedPhotoFrame[];
   elements: PlacedElement[];
 }

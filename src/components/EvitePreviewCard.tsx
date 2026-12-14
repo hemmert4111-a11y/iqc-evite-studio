@@ -52,6 +52,7 @@ import { MotionOverlayCanvas } from './MotionOverlayCanvas';
 import { UnlinkedTextLayer } from './UnlinkedTextLayer';
 import { CustomTextLayer } from './text-suite/CustomTextLayer';
 import { CurvedTextRenderer } from './text-suite/CurvedTextRenderer';
+import { buildPhotoCssFilter } from './frames/FrameStudioControls';
 import { InlineCardTextEditor } from './text-suite/InlineCardTextEditor';
 import type { TextElementRole, TextElementStyle } from '../utils/textElements';
 import {
@@ -584,6 +585,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
       const pointerY = ((e.clientY - rect.top) / rect.height) * 100;
 
       onSelectPhotoFrame?.(frame.uid);
+      if (frame.locked) return;
       frameDragRef.current = {
         uid: frame.uid,
         containerRect: rect,
@@ -1307,12 +1309,15 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
           <DecorativeBorderFrame
             style={styleConfig.borderFrame}
             color={styleConfig.frameColor || styleConfig.accentColor}
+            borderWidth={styleConfig.borderWidth ?? 2}
+            borderInset={styleConfig.borderInset ?? 14}
+            borderRadius={styleConfig.borderRadius ?? 12}
           />
         )}
 
-        {/* Placed Picture Frames & Framed Photos Layer (z-[7]: cleanly between background and top text/stickers) */}
+        {/* Placed Picture Frames & Framed Photos Layer (z-[7] behind text or z-[16] above text) */}
         {(styleConfig.photoFrames?.length ?? 0) > 0 && (
-          <div className="pointer-events-none absolute inset-0 z-[7]">
+          <>
             <input
               ref={framePhotoUploadInputRef}
               type="file"
@@ -1326,17 +1331,25 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
               const isSelected = !isExporting && selectedFrameUid === frame.uid;
               const baseW = def ? def.defaultWidth : 190;
               const baseH = def ? def.defaultHeight : 190;
-              const borderRadius = def
-                ? def.photoBorderRadius
-                : getCustomFrameBorderRadius(frame.customShape);
-              const activeClipPathD = def
-                ? def.svgClipPathD
-                : frame.customShape === 'heart'
+              const effectiveCustomShape = frame.customShape;
+              const borderRadius = effectiveCustomShape
+                ? getCustomFrameBorderRadius(effectiveCustomShape)
+                : def
+                  ? def.photoBorderRadius
+                  : getCustomFrameBorderRadius(frame.customShape);
+              const activeClipPathD =
+                effectiveCustomShape === 'heart'
                   ? HEART_CLIP_PATH_D
-                  : undefined;
+                  : effectiveCustomShape
+                    ? undefined
+                    : def
+                      ? def.svgClipPathD
+                      : undefined;
               const clipId = `pf-clip-${frame.uid}`;
-              const maskScalePct = Math.max(50, Math.min(100, frame.photoMaskScale ?? 82));
-              const isCustomCircle = !def && frame.customShape === 'circle';
+              const maskScalePct = Math.max(40, Math.min(115, frame.photoMaskScale ?? 82));
+              const isCustomCircle =
+                (!def && frame.customShape === 'circle') ||
+                effectiveCustomShape === 'circle';
               const resolvedSilhouetteMask =
                 frame.silhouetteMaskUrl ||
                 (frame.customFrameUrl ? computedRemoteMasks[frame.customFrameUrl] : undefined);
@@ -1354,27 +1367,51 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                     }
                   : {};
 
+              const frameFilterParts: string[] = [];
+              if (frame.frameShadowEnabled) {
+                const blur = frame.frameShadowBlur ?? 14;
+                const alpha = Math.max(0.05, Math.min(1, (frame.frameShadowOpacity ?? 45) / 100));
+                frameFilterParts.push(`drop-shadow(0 6px ${blur}px rgba(0,0,0,${alpha.toFixed(2)}))`);
+              }
+              if (frame.frameGlowEnabled) {
+                const size = frame.frameGlowSize ?? 12;
+                const glowCol = frame.frameGlowColor || '#E5C567';
+                frameFilterParts.push(`drop-shadow(0 0 ${size}px ${glowCol})`);
+              }
+              if (isSelected) {
+                frameFilterParts.push('drop-shadow(0 0 8px rgba(200,162,58,0.9))');
+              }
+
+              const photoFilterCss = buildPhotoCssFilter(frame);
+              const photoTransformCss = `scale(${frame.photoZoom}) translate(${frame.photoPanX}%, ${frame.photoPanY}%) rotate(${frame.photoRotation ?? 0}deg) scaleX(${frame.photoFlipX ? -1 : 1}) scaleY(${frame.photoFlipY ? -1 : 1})`;
+              const frameZClass =
+                frame.layerOrder === 'above-text' ? 'z-[16]' : 'z-[7]';
+
               return (
                 <div
                   key={frame.uid}
                   role="button"
                   tabIndex={0}
-                  aria-label={`${def ? def.label : 'Custom'} picture frame. Drag to move or click to upload photo.`}
+                  data-placed-photo-frame={frame.uid}
+                  data-frame-locked={frame.locked ? 'true' : 'false'}
+                  data-frame-layer={frame.layerOrder ?? 'behind-text'}
+                  aria-label={`${def ? def.label : 'Custom'} picture frame.${frame.locked ? ' Position locked.' : ' Drag to move or click to upload photo.'}`}
                   onPointerDown={(e) => handleFramePointerDown(e, frame)}
                   onPointerMove={handleFramePointerMove}
                   onPointerUp={(e) => handleFramePointerUp(e, frame)}
                   onClick={(e) => e.stopPropagation()}
-                  className="pointer-events-auto absolute touch-none cursor-grab border-0 bg-transparent shadow-none outline-none active:cursor-grabbing"
+                  className={`pointer-events-auto absolute touch-none border-0 bg-transparent shadow-none outline-none ${frameZClass} ${
+                    frame.locked ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
+                  }`}
                   style={{
                     left: `${frame.x}%`,
                     top: `${frame.y}%`,
                     width: frame.widthPct ? `${frame.widthPct}%` : `${baseW}px`,
                     height: frame.heightPct ? `${frame.heightPct}%` : `${baseH}px`,
                     background: 'transparent',
-                    transform: `translate(-50%, -50%) scale(${frame.scale})`,
-                    filter: isSelected
-                      ? 'drop-shadow(0 0 8px rgba(200,162,58,0.9))'
-                      : undefined,
+                    opacity: Math.max(0.1, Math.min(1, (frame.frameOpacity ?? 100) / 100)),
+                    transform: `translate(-50%, -50%) rotate(${frame.frameRotation ?? 0}deg) scale(${frame.scale})`,
+                    filter: frameFilterParts.length > 0 ? frameFilterParts.join(' ') : undefined,
                   }}
                 >
                   {/* Optional SVG objectBoundingBox clipPath (Romantic Heart / Custom Heart) */}
@@ -1411,7 +1448,7 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                           : ''
                       }`}
                       style={
-                        def
+                        def && !effectiveCustomShape && frame.photoMaskScale === undefined
                           ? {
                               position: 'absolute',
                               top: `${def.photoInset.top}%`,
@@ -1443,8 +1480,9 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                           draggable={false}
                           className="pointer-events-none h-full w-full select-none object-cover"
                           style={{
-                            transform: `scale(${frame.photoZoom}) translate(${frame.photoPanX}%, ${frame.photoPanY}%)`,
+                            transform: photoTransformCss,
                             transformOrigin: 'center center',
+                            filter: photoFilterCss,
                           }}
                         />
                       ) : !isExporting ? (
@@ -1464,21 +1502,47 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
                       viewBox={def.viewBox}
                       aria-hidden="true"
                       className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+                      style={
+                        frame.frameTintEnabled && frame.frameTintColor
+                          ? { filter: `drop-shadow(0 0 0 ${frame.frameTintColor})` }
+                          : undefined
+                      }
                       dangerouslySetInnerHTML={{ __html: def.svgOverlay }}
                     />
                   ) : frame.customFrameUrl ? (
-                    <img
-                      src={frame.customFrameUrl}
-                      alt="Custom frame overlay"
-                      crossOrigin="anonymous"
-                      draggable={false}
-                      className="pointer-events-none absolute inset-0 h-full w-full object-contain"
-                    />
+                    <>
+                      <img
+                        src={frame.customFrameUrl}
+                        alt="Custom frame overlay"
+                        crossOrigin="anonymous"
+                        draggable={false}
+                        className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+                      />
+                      {frame.frameTintEnabled && frame.frameTintColor && (
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0"
+                          style={{
+                            backgroundColor: frame.frameTintColor,
+                            opacity: 0.42,
+                            mixBlendMode: 'color',
+                            maskImage: `url(${frame.customFrameUrl})`,
+                            WebkitMaskImage: `url(${frame.customFrameUrl})`,
+                            maskSize: 'contain',
+                            WebkitMaskSize: 'contain',
+                            maskRepeat: 'no-repeat',
+                            WebkitMaskRepeat: 'no-repeat',
+                            maskPosition: 'center',
+                            WebkitMaskPosition: 'center',
+                          }}
+                        />
+                      )}
+                    </>
                   ) : null}
                 </div>
               );
             })}
-          </div>
+          </>
         )}
 
         {/* Custom Text Layer: Independent Unlinked Layers OR Unified Linked Text Layout */}
@@ -2618,19 +2682,29 @@ export const EvitePreviewCard = forwardRef<HTMLDivElement, EvitePreviewCardProps
 function DecorativeBorderFrame({
   style,
   color,
+  borderWidth = 2,
+  borderInset = 14,
+  borderRadius = 12,
 }: {
-  style: 'solid' | 'double' | 'corners';
+  style: Exclude<import('../types/evite').BorderFrameStyle, 'none'>;
   color: string;
+  borderWidth?: number;
+  borderInset?: number;
+  borderRadius?: number;
 }) {
   const isGrad = isGradientValue(color);
+  const solidFallback = getFallbackSolidColor(color);
+  const w = Math.max(1, Math.min(12, borderWidth));
+  const insetPx = Math.max(4, Math.min(36, borderInset));
+  const radiusPx = Math.max(0, Math.min(40, borderRadius));
 
   // Render gradient borders as 4 thin edge bars so html-to-image (SVG foreignObject)
   // NEVER fills the interior card rectangle the way `border-image` can during PNG export.
-  const renderGradientRect = (thicknessPx: number, insetClass: string, opacity: number) => (
+  const renderGradientRect = (thicknessPx: number, offsetPx: number, opacity: number) => (
     <div
       aria-hidden="true"
-      className={`pointer-events-none absolute ${insetClass} z-[5]`}
-      style={{ opacity }}
+      className="pointer-events-none absolute z-[5]"
+      style={{ inset: `${offsetPx}px`, opacity }}
     >
       <span
         className="absolute inset-x-0 top-0"
@@ -2653,76 +2727,205 @@ function DecorativeBorderFrame({
 
   if (style === 'solid') {
     if (isGrad) {
-      return renderGradientRect(2, 'inset-3.5', 0.88);
+      return renderGradientRect(w, insetPx, 0.9);
     }
     return (
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-3.5 z-[5] rounded-xl border-2"
-        style={{ borderColor: color, opacity: 0.85 }}
+        data-card-border-rendered="solid"
+        className="pointer-events-none absolute z-[5]"
+        style={{
+          inset: `${insetPx}px`,
+          borderRadius: `${radiusPx}px`,
+          borderWidth: `${w}px`,
+          borderStyle: 'solid',
+          borderColor: color,
+          opacity: 0.88,
+        }}
+      />
+    );
+  }
+
+  if (style === 'dashed' || style === 'dotted') {
+    return (
+      <div
+        aria-hidden="true"
+        data-card-border-rendered={style}
+        className="pointer-events-none absolute z-[5]"
+        style={{
+          inset: `${insetPx}px`,
+          borderRadius: `${radiusPx}px`,
+          borderWidth: `${w}px`,
+          borderStyle: style,
+          borderColor: isGrad ? solidFallback : color,
+          opacity: 0.9,
+        }}
       />
     );
   }
 
   if (style === 'double') {
+    const innerGap = Math.max(4, w + 4);
     if (isGrad) {
       return (
         <>
-          {renderGradientRect(1.5, 'inset-3', 0.88)}
-          {renderGradientRect(1, 'inset-[18px]', 0.62)}
+          {renderGradientRect(w, insetPx, 0.9)}
+          {renderGradientRect(Math.max(1, Math.round(w * 0.65)), insetPx + innerGap, 0.65)}
         </>
       );
     }
     return (
-      <div aria-hidden="true" className="pointer-events-none absolute inset-3 z-[5]">
+      <div
+        aria-hidden="true"
+        data-card-border-rendered="double"
+        className="pointer-events-none absolute z-[5]"
+        style={{ inset: `${insetPx}px` }}
+      >
         <div
-          className="h-full w-full rounded-xl border"
-          style={{ borderColor: color, opacity: 0.85 }}
+          className="h-full w-full"
+          style={{
+            borderRadius: `${radiusPx}px`,
+            borderWidth: `${w}px`,
+            borderStyle: 'solid',
+            borderColor: color,
+            opacity: 0.88,
+          }}
         />
         <div
-          className="absolute inset-1.5 rounded-[9px] border"
-          style={{ borderColor: color, opacity: 0.6 }}
+          className="absolute"
+          style={{
+            inset: `${innerGap}px`,
+            borderRadius: `${Math.max(0, radiusPx - 3)}px`,
+            borderWidth: `${Math.max(1, Math.round(w * 0.65))}px`,
+            borderStyle: 'solid',
+            borderColor: color,
+            opacity: 0.62,
+          }}
         />
       </div>
     );
   }
 
+  if (style === 'inset-mat') {
+    const matStroke = Math.max(8, w * 4);
+    if (isGrad) {
+      return (
+        <>
+          {renderGradientRect(matStroke, 0, 0.32)}
+          {renderGradientRect(Math.max(1, w), insetPx + 4, 0.88)}
+        </>
+      );
+    }
+    return (
+      <div
+        aria-hidden="true"
+        data-card-border-rendered="inset-mat"
+        className="pointer-events-none absolute inset-0 z-[5]"
+      >
+        <div
+          className="absolute inset-0"
+          style={{
+            borderWidth: `${matStroke}px`,
+            borderStyle: 'solid',
+            borderColor: color,
+            opacity: 0.28,
+          }}
+        />
+        <div
+          className="absolute"
+          style={{
+            inset: `${insetPx + 4}px`,
+            borderRadius: `${radiusPx}px`,
+            borderWidth: `${w}px`,
+            borderStyle: 'solid',
+            borderColor: color,
+            opacity: 0.85,
+          }}
+        />
+      </div>
+    );
+  }
+
+  // Ornate Corners
+  const armLen = Math.max(24, 24 + w * 2);
   if (isGrad) {
     return (
-      <div aria-hidden="true" className="pointer-events-none absolute inset-4 z-[5]">
+      <div
+        aria-hidden="true"
+        data-card-border-rendered="corners"
+        className="pointer-events-none absolute z-[5]"
+        style={{ inset: `${insetPx}px` }}
+      >
         {/* Top-left */}
-        <span className="absolute left-0 top-0 h-[2px] w-7" style={{ backgroundImage: color }} />
-        <span className="absolute left-0 top-0 h-7 w-[2px]" style={{ backgroundImage: color }} />
+        <span className="absolute left-0 top-0" style={{ height: `${w}px`, width: `${armLen}px`, backgroundImage: color }} />
+        <span className="absolute left-0 top-0" style={{ height: `${armLen}px`, width: `${w}px`, backgroundImage: color }} />
         {/* Top-right */}
-        <span className="absolute right-0 top-0 h-[2px] w-7" style={{ backgroundImage: color }} />
-        <span className="absolute right-0 top-0 h-7 w-[2px]" style={{ backgroundImage: color }} />
+        <span className="absolute right-0 top-0" style={{ height: `${w}px`, width: `${armLen}px`, backgroundImage: color }} />
+        <span className="absolute right-0 top-0" style={{ height: `${armLen}px`, width: `${w}px`, backgroundImage: color }} />
         {/* Bottom-left */}
-        <span className="absolute bottom-0 left-0 h-[2px] w-7" style={{ backgroundImage: color }} />
-        <span className="absolute bottom-0 left-0 h-7 w-[2px]" style={{ backgroundImage: color }} />
+        <span className="absolute bottom-0 left-0" style={{ height: `${w}px`, width: `${armLen}px`, backgroundImage: color }} />
+        <span className="absolute bottom-0 left-0" style={{ height: `${armLen}px`, width: `${w}px`, backgroundImage: color }} />
         {/* Bottom-right */}
-        <span className="absolute bottom-0 right-0 h-[2px] w-7" style={{ backgroundImage: color }} />
-        <span className="absolute bottom-0 right-0 h-7 w-[2px]" style={{ backgroundImage: color }} />
+        <span className="absolute bottom-0 right-0" style={{ height: `${w}px`, width: `${armLen}px`, backgroundImage: color }} />
+        <span className="absolute bottom-0 right-0" style={{ height: `${armLen}px`, width: `${w}px`, backgroundImage: color }} />
       </div>
     );
   }
 
   return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-4 z-[5]">
+    <div
+      aria-hidden="true"
+      data-card-border-rendered="corners"
+      className="pointer-events-none absolute z-[5]"
+      style={{ inset: `${insetPx}px` }}
+    >
       <span
-        className="absolute left-0 top-0 h-7 w-7 border-l-2 border-t-2"
-        style={{ borderColor: color }}
+        className="absolute left-0 top-0"
+        style={{
+          height: `${armLen}px`,
+          width: `${armLen}px`,
+          borderLeftWidth: `${w}px`,
+          borderTopWidth: `${w}px`,
+          borderStyle: 'solid',
+          borderColor: color,
+          borderTopLeftRadius: `${Math.min(radiusPx, 16)}px`,
+        }}
       />
       <span
-        className="absolute right-0 top-0 h-7 w-7 border-r-2 border-t-2"
-        style={{ borderColor: color }}
+        className="absolute right-0 top-0"
+        style={{
+          height: `${armLen}px`,
+          width: `${armLen}px`,
+          borderRightWidth: `${w}px`,
+          borderTopWidth: `${w}px`,
+          borderStyle: 'solid',
+          borderColor: color,
+          borderTopRightRadius: `${Math.min(radiusPx, 16)}px`,
+        }}
       />
       <span
-        className="absolute bottom-0 left-0 h-7 w-7 border-b-2 border-l-2"
-        style={{ borderColor: color }}
+        className="absolute bottom-0 left-0"
+        style={{
+          height: `${armLen}px`,
+          width: `${armLen}px`,
+          borderBottomWidth: `${w}px`,
+          borderLeftWidth: `${w}px`,
+          borderStyle: 'solid',
+          borderColor: color,
+          borderBottomLeftRadius: `${Math.min(radiusPx, 16)}px`,
+        }}
       />
       <span
-        className="absolute bottom-0 right-0 h-7 w-7 border-b-2 border-r-2"
-        style={{ borderColor: color }}
+        className="absolute bottom-0 right-0"
+        style={{
+          height: `${armLen}px`,
+          width: `${armLen}px`,
+          borderBottomWidth: `${w}px`,
+          borderRightWidth: `${w}px`,
+          borderStyle: 'solid',
+          borderColor: color,
+          borderBottomRightRadius: `${Math.min(radiusPx, 16)}px`,
+        }}
       />
     </div>
   );

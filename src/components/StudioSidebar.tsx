@@ -35,6 +35,7 @@ import type {
   SavedLocalTemplate,
   SaveTemplateInput,
 } from '../utils/savedTemplatesStorage';
+import type { SaveLocalFrameInput } from '../utils/savedFramesStorage';
 import {
   STUDIO_HELP_GUIDES,
   type StudioHelpGuideKey,
@@ -183,13 +184,6 @@ interface StudioSidebarProps {
   ) => void;
   onMatchElementToTheme: (uid: string) => void;
   onDeleteElement: (uid: string) => void;
-  onAddPhotoFrame: (
-    presetId: PictureFramePresetId,
-    customFrameUrl?: string,
-    customShape?: CustomFramePhotoShape,
-    silhouetteMaskUrl?: string,
-    photoMaskScale?: number
-  ) => void;
   onSelectGalleryFrame: (
     selection:
       | { kind: 'none' }
@@ -202,8 +196,31 @@ interface StudioSidebarProps {
           photoMaskScale?: number;
         }
   ) => void;
-  onSaveCustomFrame: (frame: Omit<SavedCustomFrame, 'id'>) => void;
-  onRemoveSavedCustomFrame: (id: string) => void;
+  onSaveLocalFrameToCategory: (
+    input: SaveLocalFrameInput,
+    category: StudioMainCategory,
+    subcategory?: HolidaySubcategory | null
+  ) => Promise<{ ok: boolean; error?: string }>;
+  onMoveLocalFrameCategory: (
+    id: string,
+    newCategory: StudioMainCategory,
+    newSubcategory?: HolidaySubcategory | null
+  ) => Promise<{ ok: boolean; error?: string }>;
+  onDeleteLocalFrame: (id: string) => Promise<{ ok: boolean; error?: string }>;
+  onAdminPublishFrame?: (input: {
+    name: string;
+    imageUrl: string;
+    defaultShape: CustomFramePhotoShape;
+    photoMaskScale: number;
+    category: StudioMainCategory;
+    subcategory: HolidaySubcategory | null;
+  }) => Promise<void>;
+  onAdminMoveFrameCategory?: (
+    frame: SavedCustomFrame,
+    nextCategory: StudioMainCategory,
+    nextSubcategory: HolidaySubcategory | null
+  ) => Promise<void>;
+  onAdminDeletePublishedFrame?: (frame: SavedCustomFrame) => Promise<void>;
   onSelectPhotoFrame: (uid: string | null) => void;
   onUpdatePhotoFrame: (
     uid: string,
@@ -300,10 +317,13 @@ export function StudioSidebar({
   onUpdateElement,
   onMatchElementToTheme,
   onDeleteElement,
-  onAddPhotoFrame,
   onSelectGalleryFrame,
-  onSaveCustomFrame,
-  onRemoveSavedCustomFrame,
+  onSaveLocalFrameToCategory,
+  onMoveLocalFrameCategory,
+  onDeleteLocalFrame,
+  onAdminPublishFrame,
+  onAdminMoveFrameCategory,
+  onAdminDeletePublishedFrame,
   onSelectPhotoFrame,
   onUpdatePhotoFrame,
   onDeletePhotoFrame,
@@ -368,8 +388,6 @@ export function StudioSidebar({
           <TemplatesTab
             design={design}
             templates={templates}
-            savedCustomFrames={savedCustomFrames}
-            selectedFrameUid={selectedFrameUid}
             isAdminSignedIn={isAdminSignedIn}
             isAdminSandboxActive={isAdminSandboxActive}
             onSelectTemplate={onSelectTemplate}
@@ -382,9 +400,6 @@ export function StudioSidebar({
             onAdminQuickPublishTemplate={onAdminQuickPublishTemplate}
             onAdminMoveTemplate={onAdminMoveTemplate}
             onAdminDeleteTemplate={onAdminDeleteTemplate}
-            onSelectGalleryFrame={onSelectGalleryFrame}
-            onSaveCustomFrame={onSaveCustomFrame}
-            onRemoveSavedCustomFrame={onRemoveSavedCustomFrame}
             onUpdateStyle={onUpdateStyle}
           />
         )}
@@ -445,15 +460,23 @@ export function StudioSidebar({
             recentColors={recentColors}
             selectedFrameUid={selectedFrameUid}
             savedCustomFrames={savedCustomFrames}
+            isAdminSignedIn={isAdminSignedIn}
+            isAdminSandboxActive={isAdminSandboxActive}
+            downloadAccess={downloadAccess}
+            onRequestUnlockCheckout={onRequestUnlockCheckout}
             onRecordRecentColor={onRecordRecentColor}
             onRemoveRecentColor={onRemoveRecentColor}
             onClearRecentColors={onClearRecentColors}
             onUpdateStyle={onUpdateStyle}
             onSyncAllTextColors={onSyncAllTextColors}
             onApplyColorPreset={onApplyColorPreset}
-            onAddPhotoFrame={onAddPhotoFrame}
-            onSaveCustomFrame={onSaveCustomFrame}
-            onRemoveSavedCustomFrame={onRemoveSavedCustomFrame}
+            onSelectGalleryFrame={onSelectGalleryFrame}
+            onSaveLocalFrameToCategory={onSaveLocalFrameToCategory}
+            onMoveLocalFrameCategory={onMoveLocalFrameCategory}
+            onDeleteLocalFrame={onDeleteLocalFrame}
+            onAdminPublishFrame={onAdminPublishFrame}
+            onAdminMoveFrameCategory={onAdminMoveFrameCategory}
+            onAdminDeletePublishedFrame={onAdminDeletePublishedFrame}
             onSelectPhotoFrame={onSelectPhotoFrame}
             onUpdatePhotoFrame={onUpdatePhotoFrame}
             onDeletePhotoFrame={onDeletePhotoFrame}

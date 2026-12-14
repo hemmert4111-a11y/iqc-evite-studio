@@ -60,6 +60,7 @@ import {
 } from './services/eviteService';
 import {
   deleteAdminCustomElement,
+  deleteAdminCustomFrame,
   deleteTemplate,
   fetchTemplatesWithFallback,
   listSavedSupabaseCustomElements,
@@ -68,9 +69,18 @@ import {
   publishTemplateUrl,
   saveAdminCustomElement,
   saveAdminCustomFrame,
+  updateAdminCustomFrameCategory,
   updateTemplateCategory,
   uploadAdminTemplate,
 } from './services/templateService';
+import {
+  deleteSavedLocalFrame,
+  listSavedLocalFrames,
+  moveLocalFrameCategory,
+  savedLocalFrameToCustomFrame,
+  saveLocalFrameToCategory,
+  type SaveLocalFrameInput,
+} from './utils/savedFramesStorage';
 import {
   deleteSavedTemplate,
   listSavedTemplates,
@@ -460,12 +470,17 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [undo, redo]);
 
-  // Load persisted locally saved custom background templates from IndexedDB on mount
+  // Load persisted locally saved custom background templates & frames from IndexedDB on mount
   useEffect(() => {
     let active = true;
     void listSavedTemplates().then((rows) => {
       if (active && rows.length > 0) {
         setSavedLocalTemplates(rows);
+      }
+    });
+    void listSavedLocalFrames().then((rows) => {
+      if (active && rows.length > 0) {
+        setSavedCustomFrames(rows.map(savedLocalFrameToCustomFrame));
       }
     });
     return () => {
@@ -1906,11 +1921,6 @@ export default function App() {
     }
   }, []);
 
-  const handleSaveCustomFrame = useCallback((frame: Omit<SavedCustomFrame, 'id'>) => {
-    const id = `cf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-    setSavedCustomFrames((prev) => [{ ...frame, id }, ...prev]);
-  }, []);
-
   const allSavedCustomFrames = useMemo(() => {
     const seen = new Set<string>();
     const merged: SavedCustomFrame[] = [];
@@ -1923,9 +1933,120 @@ export default function App() {
     return merged;
   }, [savedCustomFrames, remoteCustomFrames]);
 
-  const handleRemoveSavedCustomFrame = useCallback((id: string) => {
-    setSavedCustomFrames((prev) => prev.filter((f) => f.id !== id));
+  const handleSaveLocalFrameToCategory = useCallback(
+    async (
+      input: SaveLocalFrameInput,
+      category: StudioMainCategory,
+      subcategory?: HolidaySubcategory | null
+    ) => {
+      const res = await saveLocalFrameToCategory(input, category, subcategory);
+      if (res.ok && res.item) {
+        const mapped = savedLocalFrameToCustomFrame(res.item);
+        setSavedCustomFrames((prev) => [
+          mapped,
+          ...prev.filter((f) => f.id !== mapped.id),
+        ]);
+      }
+      return { ok: res.ok, error: res.error };
+    },
+    []
+  );
+
+  const handleMoveLocalFrameCategory = useCallback(
+    async (
+      id: string,
+      newCategory: StudioMainCategory,
+      newSubcategory?: HolidaySubcategory | null
+    ) => {
+      const res = await moveLocalFrameCategory(id, newCategory, newSubcategory);
+      if (res.ok && res.item) {
+        const mapped = savedLocalFrameToCustomFrame(res.item);
+        setSavedCustomFrames((prev) =>
+          prev.map((f) => (f.id === mapped.id ? mapped : f))
+        );
+      }
+      return { ok: res.ok, error: res.error };
+    },
+    []
+  );
+
+  const handleDeleteLocalFrame = useCallback(async (id: string) => {
+    const res = await deleteSavedLocalFrame(id);
+    if (res.ok) {
+      setSavedCustomFrames((prev) => prev.filter((f) => f.id !== id));
+    }
+    return res;
   }, []);
+
+  const handleAdminPublishFrame = useCallback(
+    async (input: {
+      name: string;
+      imageUrl: string;
+      defaultShape: CustomFramePhotoShape;
+      photoMaskScale: number;
+      category: StudioMainCategory;
+      subcategory: HolidaySubcategory | null;
+    }) => {
+      const res = await fetch(input.imageUrl);
+      const blob = await res.blob();
+      const mime = blob.type || 'image/png';
+      const ext = mime.includes('svg')
+        ? 'svg'
+        : mime.includes('webp')
+          ? 'webp'
+          : 'png';
+      const published = await saveAdminCustomFrame(
+        blob,
+        input.name,
+        ext,
+        mime,
+        input.defaultShape,
+        input.photoMaskScale,
+        input.category,
+        input.subcategory,
+        false
+      );
+      setRemoteCustomFrames((prev) => [
+        published,
+        ...prev.filter((f) => f.id !== published.id),
+      ]);
+    },
+    []
+  );
+
+  const handleAdminMoveFrameCategory = useCallback(
+    async (
+      frame: SavedCustomFrame,
+      nextCategory: StudioMainCategory,
+      nextSubcategory: HolidaySubcategory | null
+    ) => {
+      await updateAdminCustomFrameCategory(
+        frame.id,
+        nextCategory,
+        nextSubcategory
+      );
+      setRemoteCustomFrames((prev) =>
+        prev.map((f) =>
+          f.id === frame.id
+            ? {
+                ...f,
+                category: nextCategory,
+                subcategory: nextCategory === 'Holidays' ? nextSubcategory : null,
+              }
+            : f
+        )
+      );
+    },
+    []
+  );
+
+  const handleAdminDeletePublishedFrame = useCallback(
+    async (frame: SavedCustomFrame) => {
+      await deleteAdminCustomFrame(frame);
+      setRemoteCustomFrames((prev) => prev.filter((f) => f.id !== frame.id));
+    },
+    []
+  );
 
   /**
    * Smart frame switcher for the Picture Frames gallery panel:
@@ -2158,20 +2279,21 @@ export default function App() {
       hour: '2-digit',
       minute: '2-digit',
     })}`;
-    handleSaveCustomFrame({
-      name,
-      imageUrl: finalUrl,
-      defaultShape: 'circle',
-      silhouetteMaskUrl,
-      photoMaskScale: 82,
-      category: 'Custom',
-      subcategory: null,
-      isFeatured: false,
-      fromSupabase: false,
-    });
+    void handleSaveLocalFrameToCategory(
+      {
+        name,
+        imageUrl: finalUrl,
+        silhouetteMaskUrl,
+        defaultShape: 'circle',
+        photoMaskScale: 82,
+      },
+      'Custom',
+      null
+    );
     handleAddPhotoFrame('custom', finalUrl, 'circle', silhouetteMaskUrl, 82);
+    setActiveTab('colors');
     setIsArtistPadOpen(false);
-  }, [handleAddPhotoFrame, handleSaveCustomFrame]);
+  }, [handleAddPhotoFrame, handleSaveLocalFrameToCategory]);
 
   const handleArtistSaveAsTransparentElement = useCallback(
     async (kind: 'element' | 'sticker' = 'element') => {
@@ -2943,10 +3065,13 @@ export default function App() {
                 onUpdateElement={handleUpdateElement}
                 onMatchElementToTheme={handleMatchElementToTheme}
                 onDeleteElement={handleDeleteElement}
-                onAddPhotoFrame={handleAddPhotoFrame}
                 onSelectGalleryFrame={handleSelectGalleryFrame}
-                onSaveCustomFrame={handleSaveCustomFrame}
-                onRemoveSavedCustomFrame={handleRemoveSavedCustomFrame}
+                onSaveLocalFrameToCategory={handleSaveLocalFrameToCategory}
+                onMoveLocalFrameCategory={handleMoveLocalFrameCategory}
+                onDeleteLocalFrame={handleDeleteLocalFrame}
+                onAdminPublishFrame={handleAdminPublishFrame}
+                onAdminMoveFrameCategory={handleAdminMoveFrameCategory}
+                onAdminDeletePublishedFrame={handleAdminDeletePublishedFrame}
                 onSelectPhotoFrame={setSelectedFrameUid}
                 onUpdatePhotoFrame={handleUpdatePhotoFrame}
                 onDeletePhotoFrame={handleDeletePhotoFrame}
