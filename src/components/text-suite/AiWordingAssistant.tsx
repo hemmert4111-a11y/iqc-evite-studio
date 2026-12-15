@@ -8,6 +8,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import type { EviteDesign } from '../../types/evite';
+import { trackStudioEvent } from '../../services/analyticsService';
 
 export interface AiWordingVariation {
   styleLabel: string;
@@ -290,6 +291,10 @@ export function AiWordingAssistant({
     setAppliedIdx(null);
 
     try {
+      trackStudioEvent('ai_generate', {
+        category: 'AI Wording',
+        label: occasion,
+      });
       const res = await fetch('/.netlify/functions/create-ai-wording', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

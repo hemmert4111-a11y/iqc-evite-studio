@@ -33,6 +33,7 @@ import {
 } from '../../utils/downloadGate';
 import { FRAME_DROP_CATEGORIES } from '../../utils/savedFramesStorage';
 import { ArtStylePicker } from '../shared/ArtStylePicker';
+import { trackStudioEvent } from '../../services/analyticsService';
 import { FRAME_DRAG_MIME, type DraggedFramePayload } from './FrameCategoryDropBar';
 
 const AI_FRAME_USAGE_KEY = 'iqc_ai_frame_gen_count';
@@ -168,6 +169,10 @@ export function AiFrameAgentPanel({
     setPromptError(null);
     setApiError(null);
     setIsGenerating(true);
+    trackStudioEvent('ai_generate', {
+      category: 'AI Frame',
+      label: openingShape,
+    });
 
     try {
       const styleClause =

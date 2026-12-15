@@ -1,4 +1,5 @@
 import type { AspectRatioMode } from '../types/evite';
+import { trackStudioEvent } from './analyticsService';
 
 export type AiArtStyle =
   | 'Watercolor'
@@ -76,6 +77,10 @@ export interface GenerateBackgroundResponse {
 export async function generateAiBackground(
   req: GenerateBackgroundRequest
 ): Promise<GenerateBackgroundResponse> {
+  trackStudioEvent('ai_generate', {
+    category: 'AI Background',
+    label: `${req.artStyle} (${req.aspectRatio})`,
+  });
   const response = await fetch('/.netlify/functions/create-ai-bg', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

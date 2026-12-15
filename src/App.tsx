@@ -146,6 +146,10 @@ import { ChunkErrorBoundary } from './components/shared/ChunkErrorBoundary';
 import { LazyLoadingFallback } from './components/shared/LazyLoadingFallback';
 import { InfoTooltip } from './components/shared/InfoTooltip';
 import { STUDIO_HELP_GUIDES } from './utils/studioHelpGuides';
+import {
+  setAnalyticsAdminFlag,
+  trackStudioEvent,
+} from './services/analyticsService';
 import { isElementAnimated } from './utils/elementAnimationEngine';
 import {
   EVITE_PRICE_DISPLAY,
@@ -407,6 +411,27 @@ export default function App() {
     };
   }, []);
 
+  // Keep analytics service aware of authenticated Admin sessions (for Exclude Admin Activity)
+  useEffect(() => {
+    setAnalyticsAdminFlag(isAdminSignedIn);
+  }, [isAdminSignedIn]);
+
+  // Track anonymized landing_view / studio_enter once per tab session
+  useEffect(() => {
+    if (view === 'landing') {
+      trackStudioEvent('landing_view');
+    } else if (view === 'studio') {
+      trackStudioEvent('studio_enter');
+    }
+  }, [view]);
+
+  // Track opening standalone AI Artist Pad
+  useEffect(() => {
+    if (isArtistPadOpen) {
+      trackStudioEvent('artist_pad_open');
+    }
+  }, [isArtistPadOpen]);
+
   // Persist buyer's My Saved Elements & My Saved Stickers collections to localStorage
   useEffect(() => {
     try {
@@ -540,6 +565,7 @@ export default function App() {
 
       if (initialRow?.isPaid === true) {
         if (!cancelled) {
+          trackStudioEvent('payment_verified', { category: 'Stripe', label: '$1.99' });
           setIsVerifyingPayment(false);
           setCheckoutNotice(null);
           removePaymentParamFromUrl();
@@ -561,6 +587,7 @@ export default function App() {
         if (cancelled) return;
 
         if (isPaidInSupabase === true) {
+          trackStudioEvent('payment_verified', { category: 'Stripe', label: '$1.99' });
           setDesign((prev) => ({ ...prev, isPaid: true }), { record: false });
           setIsVerifyingPayment(false);
           setCheckoutNotice(null);
@@ -627,6 +654,12 @@ export default function App() {
       value: StudioStyleConfig[K],
       options?: { coalesce?: boolean }
     ) => {
+      if (key === 'aspectRatio') {
+        trackStudioEvent('aspect_ratio_change', {
+          category: 'Canvas',
+          label: String(value),
+        });
+      }
       setDesign(
         (prev) => {
           const isFoilEffect =
@@ -874,6 +907,10 @@ export default function App() {
       const nextLayout = tpl.defaultLayout ?? 'classic';
       const preAttached = buildTemplatePreAttachedFrames(tpl);
       const mediaType = tpl.mediaType ?? detectMediaTypeFromUrl(tpl.imageUrl);
+      trackStudioEvent('template_select', {
+        category: tpl.category,
+        label: tpl.name,
+      });
 
       void probeMediaDimensions(tpl.imageUrl, mediaType).then((dims) => {
         setDesign((prev) => {
@@ -2164,6 +2201,10 @@ export default function App() {
 
   const handleStripeCheckout = async () => {
     setIsCheckingOut(true);
+    trackStudioEvent('checkout_start', {
+      category: 'Stripe',
+      label: design.styleConfig.aspectRatio,
+    });
     setCheckoutNotice(null);
     try {
       // Save current Artist Pad draft too if open so nothing is lost when returning from Stripe
@@ -2516,6 +2557,10 @@ export default function App() {
         downloadAccess
       );
       if (!ok) return;
+      trackStudioEvent('download_complete', {
+        category: 'PNG',
+        label: design.styleConfig.aspectRatio,
+      });
 
       // Wipe checkout draft, clean URL, and reset studio back to DEFAULT_STUDIO_STATE (skipped in Admin Sandbox Mode)
       if (!isAdminSandboxActive) {
@@ -2597,6 +2642,10 @@ export default function App() {
         downloadAccess
       );
       if (!ok) return;
+      trackStudioEvent('download_complete', {
+        category: 'Animated Video',
+        label: result.extension.toUpperCase(),
+      });
 
       // Wipe checkout draft, clean URL, and reset studio back to DEFAULT_STUDIO_STATE (skipped in Admin Sandbox Mode)
       if (!isAdminSandboxActive) {

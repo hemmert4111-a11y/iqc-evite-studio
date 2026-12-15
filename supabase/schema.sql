@@ -287,3 +287,50 @@ create policy "Authenticated delete template-backgrounds"
   for delete
   to authenticated
   using (bucket_id = 'template-backgrounds');
+
+-- ------------------------------------------------------------
+-- Built-In Studio Analytics & Activity Events (`public.studio_analytics_events`)
+-- Anonymous per-tab session tracking (no cookies or PII).
+-- Public visitors (`anon`) may INSERT anonymized events only;
+-- SELECT and DELETE are strictly restricted to authenticated Admins.
+-- ------------------------------------------------------------
+create table if not exists public.studio_analytics_events (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  session_id text not null,
+  event_type text not null,
+  category text,
+  label text,
+  device_type text not null default 'desktop',
+  referrer text not null default 'direct',
+  is_admin boolean not null default false
+);
+
+create index if not exists studio_analytics_events_created_at_idx
+  on public.studio_analytics_events (created_at desc);
+
+create index if not exists studio_analytics_events_event_type_idx
+  on public.studio_analytics_events (event_type);
+
+alter table public.studio_analytics_events enable row level security;
+
+drop policy if exists "Anyone can insert studio analytics events" on public.studio_analytics_events;
+create policy "Anyone can insert studio analytics events"
+  on public.studio_analytics_events
+  for insert
+  to anon, authenticated
+  with check (true);
+
+drop policy if exists "Authenticated admin can read studio analytics events" on public.studio_analytics_events;
+create policy "Authenticated admin can read studio analytics events"
+  on public.studio_analytics_events
+  for select
+  to authenticated
+  using (true);
+
+drop policy if exists "Authenticated admin can delete studio analytics events" on public.studio_analytics_events;
+create policy "Authenticated admin can delete studio analytics events"
+  on public.studio_analytics_events
+  for delete
+  to authenticated
+  using (true);

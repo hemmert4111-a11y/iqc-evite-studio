@@ -24,6 +24,7 @@ import {
 } from '../../utils/motionEngine';
 import { DEFAULT_PARTICLE_TUNING } from '../../utils/particlePresets';
 import { ParticleTuningControls } from './ParticleTuningControls';
+import { trackStudioEvent } from '../../services/analyticsService';
 
 export interface AiParticleAgentResult {
   name: string;
@@ -149,6 +150,10 @@ export function AiParticleAgentPanel({
     setError(null);
 
     try {
+      trackStudioEvent('ai_generate', {
+        category: 'AI Particles',
+        label: prompt.trim().slice(0, 60),
+      });
       const res = await fetch('/.netlify/functions/create-ai-particle', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

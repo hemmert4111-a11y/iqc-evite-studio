@@ -96,6 +96,7 @@ import {
   type AdminStudioTab,
 } from './admin/AdminStudioHeader';
 import { AdminPublishedLibrary } from './admin/AdminPublishedLibrary';
+import { AdminAnalyticsTab } from './admin/AdminAnalyticsTab';
 import type { AdminLibraryCardItem } from './admin/AdminLibraryCard';
 import {
   AdminAssetDropzone,
@@ -1011,6 +1012,9 @@ export function AdminUploaderModal({
                 {authLoading ? 'Signing in...' : 'Sign In to Admin Studio'}
               </button>
             </form>
+          ) : activeTab === 'analytics' ? (
+            /* Authenticated Admin-Only Analytics & Activity Dashboard */
+            <AdminAnalyticsTab />
           ) : (
             /* Authenticated Two-Column Admin Studio Dashboard */
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">

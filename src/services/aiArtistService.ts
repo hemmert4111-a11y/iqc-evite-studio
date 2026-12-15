@@ -1,5 +1,6 @@
 import type { AspectRatioMode } from '../types/evite';
 import { processCustomFrameImage } from '../utils/frameTransparency';
+import { trackStudioEvent } from './analyticsService';
 
 export type AiArtistMode = 'enhance' | 'sketch' | 'stylize-text';
 
@@ -13,6 +14,10 @@ export async function runAiStylizeText(params: {
     throw new Error('Please type text first before stylizing.');
   }
 
+  trackStudioEvent('ai_generate', {
+    category: 'AI Artist Pad',
+    label: 'Stylize Text',
+  });
   let response: Response;
   try {
     response = await fetch('/.netlify/functions/create-ai-artist', {
@@ -72,6 +77,10 @@ export async function runAiArtistAssistant(params: {
     );
   }
 
+  trackStudioEvent('ai_generate', {
+    category: 'AI Artist Pad',
+    label: 'Stylize Text',
+  });
   let response: Response;
   try {
     response = await fetch('/.netlify/functions/create-ai-artist', {

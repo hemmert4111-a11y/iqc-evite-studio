@@ -1,5 +1,6 @@
 import type { CustomItemKind } from '../types/evite';
 import { processCustomFrameImage } from '../utils/frameTransparency';
+import { trackStudioEvent } from './analyticsService';
 import {
   buildAssetStylePrompt,
   type AssetArtStyleId,
@@ -127,6 +128,10 @@ export async function generateCategoryLockedAiAsset(
       )
     : null;
 
+  trackStudioEvent('ai_generate', {
+    category: agentKind === 'sticker' ? 'AI Stickers' : 'AI Elements',
+    label: isRestyle ? 'Restyle' : styleInfo?.styleLabel ?? prompt.trim().slice(0, 50),
+  });
   let response: Response;
   try {
     response = await fetch('/.netlify/functions/create-ai-asset', {

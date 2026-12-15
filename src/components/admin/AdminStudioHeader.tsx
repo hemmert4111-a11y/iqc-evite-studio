@@ -1,4 +1,5 @@
 import {
+  BarChart3,
   FlaskConical,
   Frame,
   LayoutGrid,
@@ -15,7 +16,8 @@ export type AdminStudioTab =
   | 'templates'
   | 'frames'
   | 'elements'
-  | 'particles';
+  | 'particles'
+  | 'analytics';
 
 export const ADMIN_STUDIO_TABS: {
   id: AdminStudioTab;
@@ -36,6 +38,12 @@ export const ADMIN_STUDIO_TABS: {
     label: 'Particle Overlays',
     shortLabel: 'Particles',
     Icon: Wind,
+  },
+  {
+    id: 'analytics',
+    label: 'Analytics',
+    shortLabel: 'Analytics',
+    Icon: BarChart3,
   },
 ];
 
@@ -157,12 +165,12 @@ export function AdminStudioHeader({
         </div>
       </div>
 
-      {/* Center / Bottom Row: 4-Tab Segmented Asset-Type Switcher */}
+      {/* Center / Bottom Row: 5-Tab Segmented Asset & Analytics Switcher */}
       {isAuthenticated && (
         <div
           role="tablist"
           aria-label="Admin Studio asset sections"
-          className="grid grid-cols-2 gap-1.5 rounded-[14px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] p-1 sm:grid-cols-4"
+          className="grid grid-cols-2 gap-1.5 rounded-[14px] border border-[var(--iqc-border-strong)] bg-[var(--iqc-input-bg)] p-1 sm:grid-cols-5"
         >
           {ADMIN_STUDIO_TABS.map(({ id, label, shortLabel, Icon }) => {
             const active = activeTab === id;
